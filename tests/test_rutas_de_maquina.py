@@ -30,6 +30,8 @@ PUBLICAS.update({"/perfil", "/consentimientos", "/consentimientos/<tipo>", "/cue
                  "/clave-api", "/clave-api/<proveedor>"})
 # Match routes (rutas_encaje.py): token de Google; tests/test_rutas_encaje.py comprueba el 401.
 PUBLICAS.update({"/ofertas/<oferta_id>/encaje", "/encajes"})
+# rutas_rag.py: token de Google y solo la duena; tests/test_rutas_rag.py comprueba 401 y 403.
+PUBLICAS.add("/rag/preguntar")
 DATOS = {"email": "a@b.com", "empresa": "ACME", "puesto": "Frontend", "descripcion": "React"}
 
 

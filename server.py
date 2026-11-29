@@ -1760,6 +1760,14 @@ import rutas_encaje  # noqa: E402
 
 app.register_blueprint(rutas_encaje.crear_blueprint(con_usuaria))
 
+import rutas_rag  # noqa: E402
+
+# Lambdas: the names are looked up on each call, so tests can replace them.
+app.register_blueprint(rutas_rag.crear_blueprint(
+    con_usuaria,
+    lambda email: buscar_usuario_por_email(email),
+    lambda usuario, idioma, email: _resolver_master(usuario, idioma, email)))
+
 
 # ══════════════════════════════════════════════
 if __name__ == "__main__":
