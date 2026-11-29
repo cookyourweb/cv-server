@@ -709,29 +709,11 @@ def resumen_pendientes():
 
 @app.post("/rag/preguntar")
 def rag_preguntar(req: RagPregunta, user=Depends(get_current_user)):
-    """RAG con citas sobre el CV master de la usuaria. Delega en rag.py.
-
-    La identidad del token es la fuente de verdad para el email (anti-IDOR):
-    se ignora req.email si no coincide.
-    """
-    identidad, usuario_id = user
-    email = (identidad.email or "").strip().lower()
-    if not email:
-        raise HTTPException(status_code=401, detail="no autorizado")
-    if req.email and req.email.strip().lower() != email:
-        raise HTTPException(status_code=403, detail="no autorizado")
-    usuario = server.buscar_usuario_por_email(email)
-    if not usuario:
-        raise HTTPException(status_code=404, detail="usuario no encontrado")
+    """RAG con citas sobre el CV master, solo para la duena. Las reglas: rag.preguntar_de_duena."""
+    identidad, _ = user
     try:
-        master = server._resolver_master(usuario, req.idioma, email)
-        cv_texto = master.texto
-    except Exception:
-        cv_texto = ""
-    if not cv_texto:
-        raise HTTPException(status_code=404, detail="no hay CV master")
-    try:
-        return rag.preguntar_cv(email, req.pregunta, cv_texto)
+        return rag.preguntar_de_duena(identidad, req.pregunta, req.idioma, req.email,
+                                      server.buscar_usuario_por_email, server._resolver_master)
     except CVError as e:
         raise HTTPException(status_code=e.status, detail=e.message)
 

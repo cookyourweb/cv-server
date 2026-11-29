@@ -6,6 +6,7 @@ import logging
 import os
 import re
 
+import cuota
 import llm
 from embeddings import embeddings as embed
 from errores import CVError
@@ -15,6 +16,7 @@ logger = logging.getLogger(__name__)
 TAMANO_CHUNK = 500
 SOLAPE = 80
 TOP_K = 4
+MAX_PREGUNTA = 500
 
 
 def chunkear(texto: str, tamano: int = TAMANO_CHUNK, solape: int = SOLAPE) -> list[str]:
@@ -104,3 +106,32 @@ def preguntar_cv(email: str, pregunta: str, cv_texto: str) -> dict:
     recuperados = recuperar(pregunta, chunks, vecs)
     return responder(pregunta, recuperados)
 
+
+def preguntar_de_duena(identidad, pregunta: str, idioma: str, email_pedido: str,
+                       buscar_usuario, resolver_master) -> dict:
+    """The only door to the RAG, shared by Flask and FastAPI.
+
+    Order matters: every refusal happens before reading the master or spending a token.
+    Owner only (`cuota.es_exenta`, fail closed): the pipeline sends the CV to Gemini, and
+    the consent of an invited user does not name Google (ADR-010, ADR-011).
+    """
+    email = (identidad.email or "").strip().lower()
+    if not email:
+        raise CVError(401, "no autenticada")
+    pedido = (email_pedido or "").strip().lower()
+    if pedido and pedido != email:
+        raise CVError(403, "acceso no permitido")
+    if not cuota.es_exenta(email):
+        raise CVError(403, "acceso no permitido")
+    pregunta = (pregunta or "").strip()
+    if not pregunta or len(pregunta) > MAX_PREGUNTA:
+        raise CVError(400, "pregunta no valida")
+    usuario = buscar_usuario(email)
+    if not usuario:
+        raise CVError(404, "usuario no encontrado")
+    try:
+        texto = resolver_master(usuario, idioma, email).texto
+    except Exception as e:
+        logger.warning("rag: master no disponible: %s", type(e).__name__)
+        raise CVError(503, "servicio no disponible")
+    return preguntar_cv(email, pregunta, texto)
