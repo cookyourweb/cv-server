@@ -64,6 +64,19 @@ touching the prompt f-string in `server.py`.
 
 ## Unreleased
 
+### Quota: units come back when the model answered but the CV or letter was not delivered
+
+`cuota.generar` closes the reservation as `completada` as soon as the model answers, but the
+route still builds the DOCX and uploads it to Drive. A failure there cost the invited user
+her units without a CV, and the retry charged her again. Now `generar` takes
+`al_reservar(id)` and the routes wrap everything after the model in
+`cuota.devolver_si_falla`: on any error the row goes `completada` -> `fallida`
+(`cuota.devolver_unidades`). `coste_real` is kept, so the global EUR cap still counts the tokens
+that were spent (ADR-010 rule 4, extended to this case). A Notion annotation failure does NOT
+refund: the CV was delivered. No schema change. Also, the Drive upload error no longer echoes
+the exception text to the client. Out of scope: the BYOK trial is consumed before the quota
+and is not refunded.
+
 ### Faster GET /yo: legacy Notion lookup no longer queries missing properties
 
 **Fixed**

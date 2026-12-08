@@ -43,6 +43,9 @@ for their generations for now, with limits that make the worst month a known num
 4. **Refunds in units, not in euros.** A failed generation (the call raised) gives the
    user's units back, but its estimate keeps counting toward the cap, because the call may
    have been billed. Same rule as the extraction ledger.
+   The same holds when the model answered but the route failed before delivering the result
+   (DOCX build, Drive upload): the row goes from `completada` to `fallida` keeping its real cost.
+   A failed Notion annotation does not refund, because the CV was delivered.
 5. **Refusals are structured.** HTTP **429** for both limits, body
    `{"ok": false, "error": "...", "motivo": "cuota" | "tope", "se_renueva": "YYYY-MM-01"}`;
    `se_renueva` is the first day of the next UTC month. 429 because the request is valid and

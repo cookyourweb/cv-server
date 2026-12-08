@@ -34,7 +34,7 @@ def test_generar_cv_usa_key_propia(mock_llm, mock_resolver, cliente, monkeypatch
     monkeypatch.setattr("base_de_datos.configurada", lambda: True)
     monkeypatch.setattr("base_de_datos.motor", lambda: type("M", (), {"begin": lambda self: _FakeConn()})())
     monkeypatch.setattr("cuota.es_exenta", lambda email: True)
-    monkeypatch.setattr("cuota.generar", lambda email, tipo, prompt, *, modelo, max_tokens, llamar, llamar_invitada=None, ahora=None: llamar_invitada() if llamar_invitada else llamar())
+    monkeypatch.setattr("cuota.generar", lambda email, tipo, prompt, *, modelo, max_tokens, llamar, llamar_invitada=None, al_reservar=None, ahora=None: llamar_invitada() if llamar_invitada else llamar())
 
     mock_resolver.return_value = {
         "permitido": True,
@@ -82,7 +82,7 @@ def test_generar_cv_trial_pasa_api_key_none(mock_llm, mock_resolver, cliente, mo
     monkeypatch.setattr("base_de_datos.configurada", lambda: True)
     monkeypatch.setattr("base_de_datos.motor", lambda: type("M", (), {"begin": lambda self: _FakeConn()})())
     monkeypatch.setattr("cuota.es_exenta", lambda email: True)
-    monkeypatch.setattr("cuota.generar", lambda email, tipo, prompt, *, modelo, max_tokens, llamar, llamar_invitada=None, ahora=None: llamar_invitada() if llamar_invitada else llamar())
+    monkeypatch.setattr("cuota.generar", lambda email, tipo, prompt, *, modelo, max_tokens, llamar, llamar_invitada=None, al_reservar=None, ahora=None: llamar_invitada() if llamar_invitada else llamar())
 
     mock_resolver.return_value = {
         "permitido": True,

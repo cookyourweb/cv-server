@@ -17,6 +17,8 @@ and never under-counts.
 Closing the row:
 - `completada`: the real cost from the usage the provider reported (the estimate when it
   reported none, never a made-up zero).
+- `completada` can still flip to `fallida` (`devolver_unidades`) when the model answered but the
+  route failed before delivering the result (DOCX, Drive): units back, real cost still counted.
 - `fallida`: the call raised. The user gets her UNITS back (a failed generation is not her
   application) but the cost keeps counting at the estimate, because the call may have been
   billed. Same rule as the extraction ledger.
@@ -38,6 +40,7 @@ never blocks a generation.
 """
 import logging
 import os
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -233,6 +236,18 @@ def marcar_fallida(reserva_id) -> bool:
             {"i": reserva_id}).rowcount == 1
 
 
+def devolver_unidades(reserva_id) -> bool:
+    """Give the user her units back for a generation the model answered but she never received.
+
+    Only a `completada` row flips to `fallida`; `coste_real` stays, so the global cap keeps the
+    tokens that were really spent (same rule as `marcar_fallida`). False if it was not completed.
+    """
+    with base_de_datos.transaccion() as c:
+        return c.execute(
+            text("UPDATE gastos_generacion SET estado = 'fallida' WHERE id = :i AND estado = 'completada'"),
+            {"i": reserva_id}).rowcount == 1
+
+
 # --- the state shown to the user ---------------------------------------------------------------------
 def _una_decima(valor: Decimal) -> float:
     return float(valor.quantize(Decimal("0.1")))
@@ -352,14 +367,32 @@ def _cerrar(accion, *args) -> None:
         registrar_fallo(logger, "generation ledger not closed", error)  # stays `reservada`: over-counts
 
 
+@contextmanager
+def devolver_si_falla(reservas: list):
+    """Wrap what the route does AFTER the model answered and BEFORE the user has her result.
+
+    If it raises, every reservation in `reservas` (filled by `generar(al_reservar=...)`) gives
+    its units back and the error propagates untouched. Empty for exempt and legacy users.
+    """
+    try:
+        yield
+    except BaseException:
+        for reserva_id in reservas:
+            _cerrar(devolver_unidades, reserva_id)
+        raise
+
+
 def generar(email: str, tipo: str, prompt: str, *, modelo: str, max_tokens: int,
-            llamar: Callable, llamar_invitada: Optional[Callable] = None, ahora=None):
+            llamar: Callable, llamar_invitada: Optional[Callable] = None, al_reservar: Optional[Callable] = None,
+            ahora=None):
     """Run the model call inside the quota and cap of the user behind `email`.
 
     Not subject (legacy, exempt, unknown mailbox): just `llamar()`, nothing counted, no
     exception altered. Subject: reserve first (`Rechazada` BEFORE the model on a refusal),
     then call `llamar_invitada` (Claude and Groq only; falls back to `llamar` when not given),
     and close the row with the real cost, or as failed if it raised (re-raised as is).
+    `al_reservar(reserva_id)`, when given, is called once the reservation exists (never for a
+    user not subject), so the route can return the units with `devolver_si_falla`.
     """
     usuario_id = _usuaria_sujeta(email)
     if usuario_id is None:
@@ -372,6 +405,8 @@ def generar(email: str, tipo: str, prompt: str, *, modelo: str, max_tokens: int,
         raise Rechazada(Rechazo("indisponible")) from None
     if isinstance(reserva, Rechazo):
         raise Rechazada(reserva)
+    if al_reservar is not None:
+        al_reservar(reserva.id)
 
     cerrada = False
     try:
