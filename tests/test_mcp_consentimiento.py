@@ -184,13 +184,17 @@ def test_a_consent_page_without_a_request_id_is_a_clean_400(mundo, params):
 
 
 def test_a_request_of_a_client_that_no_longer_exists_shows_an_error(mundo):
-    s = _solicitud(mundo)
+    s = "sol-" + uuid.uuid4().hex
     with mundo.motor.begin() as c:
-        c.execute(text("UPDATE mcp_codigos SET client_id='cli-desconocido' WHERE solicitud_hash=:h"), {"h": hash_token(s)})
-    r = mundo.http.get("/oauth/consentimiento", params={"solicitud": s})
-    assert r.status_code == 400 and "set-cookie" not in r.headers
-    with mundo.motor.begin() as c:
-        c.execute(text("UPDATE mcp_codigos SET client_id=:c WHERE solicitud_hash=:h"), {"c": mundo.client_id, "h": hash_token(s)})
+        almacen.guardar_solicitud(c, solicitud_hash=hash_token(s), client_id="cli-desconocido", redirect_uri=REDIRECT,
+                                  redirect_explicito=True, code_challenge="c" * 43, state_cliente=None,
+                                  alcances=["cv"], recurso=f"{BASE}/mcp", caduca_en=_ahora() + timedelta(minutes=10))
+    try:
+        r = mundo.http.get("/oauth/consentimiento", params={"solicitud": s})
+        assert r.status_code == 400 and "set-cookie" not in r.headers
+    finally:
+        with mundo.motor.begin() as c:
+            c.execute(text("DELETE FROM mcp_codigos WHERE solicitud_hash=:h"), {"h": hash_token(s)})
 
 
 def test_the_button_without_the_consent_cookie_does_not_go_to_google(mundo):

@@ -48,10 +48,10 @@ El MCP remoto mantiene la regla de hoy: solo genera para usuarias que existen en
 - [x] 3.3 RED: token: `code_verifier` malo -> `invalid_grant`; `resource` ajeno -> `invalid_target` (R4, R5, R8). MUT.
 - [x] 3.4 RED: `load_access_token` con `aud` ajena, caducado o revocado -> 401 (`validate_token_resource=True`) (R6, R3). MUT.
 ### PR3b: Google + montaje
-- [ ] 3.5 RED: `consentimiento.py`: pantalla por cliente (nombre, host de vuelta), cookie `__Host-`, `state` propio hacia Google; `state` distinto aborta (R9b, R7). Google simulado.
-- [ ] 3.6 RED: callback usa `autenticacion.verificar_token`; no invitada -> `access_denied` sin código; `email_verified` false rechazado (R11, R12). MUT. `[VERO]` crear/rotar client secret de Google, añadir la redirect URI nueva, confirmar tipo "Web application"; el secreto va solo a variables de entorno de Render.
-- [ ] 3.7 RED: metadatos PRM y AS propios con `client_id_metadata_document_supported` (test detecta si el SDK lo cambia); `registration_endpoint` ausente con DCR apagado (R1, R2).
-- [ ] 3.8 RED: `montaje.py`: `MCP_REMOTO_ACTIVO=0` no monta nada; `/register` -> 404; el token de Google nunca vale (R14, R17, R7).
+- [x] 3.5 RED: `consentimiento.py`: pantalla por cliente (nombre, host de vuelta), cookie `__Host-`, `state` propio hacia Google; `state` distinto aborta (R9b, R7). Google simulado.
+- [x] 3.6 RED: callback usa `autenticacion.verificar_token`; no invitada -> `access_denied` sin código; `email_verified` false rechazado (R11, R12). MUT. `[VERO]` crear/rotar client secret de Google, añadir la redirect URI nueva, confirmar tipo "Web application"; el secreto va solo a variables de entorno de Render.
+- [x] 3.7 RED: metadatos PRM y AS propios con `client_id_metadata_document_supported` (test detecta si el SDK lo cambia); `registration_endpoint` ausente con DCR apagado (R1, R2).
+- [x] 3.8 RED: `montaje.py`: `MCP_REMOTO_ACTIVO=0` no monta nada; `/register` -> 404; el token de Google nunca vale (R14, R17, R7).
 
 ## PR4: registro de clientes (depende de PR3b)
 - [ ] 4.1 RED: `cimd.py` SSRF: http, puerto != 443, IP privada, redirección, > 64 KB, `client_id` distinto, timeout -> rechazo (R13). MUT.
