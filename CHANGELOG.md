@@ -16,6 +16,26 @@ Service in production: `https://cv-server-ggd8.onrender.com` (Render).
 > places**. The good command, with the timeout that CV generation needs:
 >
 >     gunicorn server:app --bind 0.0.0.0:$PORT --timeout 120
+> **9 Dec 2026: the repo now starts with uvicorn (PR0 of `mcp-remoto-oauth`).** The
+> `Procfile` and the `Dockerfile` already say `uvicorn api:app`, but Render still runs
+> whatever the dashboard says, so nothing changes in production until someone edits
+> *Settings, Start Command* by hand. Why: the remote MCP (`/mcp`) needs an ASGI server, and
+> uvicorn has no per-request timeout (gunicorn's `--timeout 120` could kill a CV
+> generation). One worker only, because the executor and the limits live in memory.
+> `--timeout-graceful-shutdown 20` stays under Render's 30 s grace period.
+> Parity with Flask is guarded by `tests/test_paridad_flask_fastapi.py`.
+>
+> New Start Command (paste in the dashboard):
+>
+>     uvicorn api:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers --forwarded-allow-ips='*' --timeout-graceful-shutdown 20
+>
+> Rollback (paste the old one back, no redeploy of code needed):
+>
+>     gunicorn server:app --bind 0.0.0.0:$PORT --timeout 120
+>
+> After the change check `/health`, `/` and one panel call with CORS. Local dev with the
+> panel now needs `CORS_ORIGENES=http://localhost:4200` (FastAPI no longer adds it by itself).
+
 Main file: `server.py`. Offer ranking: `real_jobs.py`.
 
 **28 Aug 2026. The main file was split into six and renamed.** It was
