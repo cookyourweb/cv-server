@@ -32,6 +32,23 @@ Step 2 is not ceremony. On 28 Aug 2026 a test written here passed on the first r
 while the code was wrong: it compared with `not in` and the substring it was looking for
 was contained in the correct form. Seeing it red first is what exposes that.
 
+## The test database (local, disposable)
+
+Tests marked `bd` need a real PostgreSQL with pgvector. They run against a **local** one, never
+against a remote database: remote runs were slow (45-80 min) and died with `OperationalError`.
+
+```bash
+scripts/bd-pruebas.sh up        # starts it (Docker if the daemon is up, else Postgres.app) and migrates to head
+export DATABASE_URL_PRUEBAS="$(scripts/bd-pruebas.sh url)"
+export ALLOW_DESTRUCTIVE_DB_TESTS=1   # only valid for a local database
+.venv/bin/python -m pytest -q
+scripts/bd-pruebas.sh down      # stops it and deletes everything
+```
+
+It listens on `127.0.0.1:54329` only. The destructive tests (`downgrade base`) abort the session
+if the host is not `localhost`/`127.0.0.1` (CI is the exception: its service container). Run one
+pytest at a time against the same database. CI uses a `pgvector/pgvector:pg18` service container.
+
 ## Where the tests live
 
 In `tests/`, at the root of the repository. Not next to the code they test.
