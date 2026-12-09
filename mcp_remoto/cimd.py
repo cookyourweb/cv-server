@@ -8,7 +8,7 @@ Como el `client_id` lo escribe un extrano, la URL no es de fiar. Defensas, en or
   6. tiempos: 3 s para conectar, 5 s en total.
 Despues se reutiliza `validar_documento_cimd` (client_id == URL, cliente publico, redirect_uris).
 Riesgo residual aceptado (D8): el DNS contesta una vez y nos fiamos de esa respuesta; no se valida contra una
-lista de hosts (`MCP_CIMD_HOSTS_PERMITIDOS` queda fuera de este PR).
+lista de hosts (no implementado, no existe `MCP_CIMD_HOSTS_PERMITIDOS`).
 """
 import http.client
 import ipaddress

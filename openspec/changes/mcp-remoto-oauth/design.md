@@ -94,7 +94,7 @@ Detalles:
 **Limpieza perezosa (sin cron)**:
 
 - al emitir un código o un token se borran los códigos caducados hace más de 1 día y los tokens caducados hace más de 7 días;
-- al crear un trabajo se borran los de más de `MCP_RETENCION_TRABAJOS_HORAS` (48).
+- al crear un trabajo se borran los vencidos: 7 d los `listo` y 24 h los `fallido`/`rechazado`/`interrumpido` (manda la spec; no hay variable `MCP_RETENCION_TRABAJOS_HORAS`).
 
 `repositorio.borrar_cuenta` añade `trabajos_cv`, `mcp_tokens` y `mcp_codigos` a su lista explícita.
 
@@ -126,7 +126,7 @@ class ResultadoCV(TypedDict):
     mensaje: str            # español, listo para enseñar
 
 generar_cv(empresa: str, puesto: str, descripcion: str, idioma: Literal["es","en"] | None = None) -> ResultadoCV
-consultar_cv(trabajo_id: str | None = None) -> ResultadoCV | list[ResultadoCV]   # sin id: últimos 5 en 48 h
+consultar_cv(trabajo_id: str | None = None) -> ResultadoCV | list[ResultadoCV]   # sin id: últimos 5 dentro de la retención (7 d listo / 24 h fallido-rechazado-interrumpido)
 # server.generar_cv_core(..., al_reservar: Callable[[object], None] | None = None)
 ```
 
