@@ -394,6 +394,17 @@ def cerrar_interrumpida(reserva_id) -> bool:
     return marcar_fallida(reserva_id) or devolver_unidades(reserva_id)
 
 
+def generar_con_clave_propia(llamar_propia: Callable):
+    """Run a generation paid by HER OWN provider key: it touches neither her quota nor the cap.
+
+    The owner pays nothing here (ADR-010, amended 9-dic), so there is no reservation and no
+    ledger row, for any user (exempt or not). `llamar_propia` must be a call bound to her key and
+    to a chain WITHOUT fallback to the owner's keys (`llm.call_llm_invitada(api_key=...)`).
+    Its errors propagate untouched.
+    """
+    return llamar_propia()
+
+
 def generar(email: str, tipo: str, prompt: str, *, modelo: str, max_tokens: int,
             llamar: Callable, llamar_invitada: Optional[Callable] = None, al_reservar: Optional[Callable] = None,
             ahora=None):

@@ -397,6 +397,19 @@ _RECHAZOS_DE_CUOTA = {
 }
 
 
+def _clave_propia_de(decision: dict):
+    """Her own key when the BYOK gate resolved to mode "key", else None (trial, owner, legacy).
+
+    Mode "key" WITHOUT a key value fails closed (503): with `api_key=None` the invited chain would
+    quietly use the OWNER's Claude and Groq keys, and nobody may pay for a "key" generation but her.
+    """
+    if decision.get("modo") != "key":
+        return None
+    if not decision.get("clave"):
+        raise CVError(503, "No se pudo verificar tu acceso; inténtalo más tarde.")
+    return decision["clave"]
+
+
 def _rechazo_de_cuota(rechazada) -> tuple:
     """(status, message, extra body fields) of a `cuota.Rechazada`."""
     rechazo = rechazada.rechazo
@@ -908,7 +921,7 @@ def generar_cv_core(email: str, empresa: str, puesto: str,
                     403,
                     decision.get("motivo", "No puedes generar sin clave propia ni generaciones gratuitas."),
                 )
-            byok_api_key = decision.get("clave") if decision.get("modo") == "key" else None
+            byok_api_key = _clave_propia_de(decision)
     except CVError:
         raise
     except Exception as exc:
@@ -1002,10 +1015,14 @@ def generar_cv_core(email: str, empresa: str, puesto: str,
         # invitada (con cuenta en Neon) va por call_llm_invitada: Claude y Groq, nunca Gemini.
         # La cuota y el tope mensual se miran ANTES de llamar a ningun modelo (ADR-010);
         # para la duena y para el modo heredado `cuota.generar` es solo la llamada.
-        respuesta_llm = cuota.generar(
-            email, "cv", prompt, modelo=CV_MODEL, max_tokens=4096, al_reservar=_reservada,
-            llamar=lambda: call_llm_calidad(prompt, model=CV_MODEL, max_tokens=4096),
-            llamar_invitada=lambda: call_llm_invitada(prompt, model=CV_MODEL, max_tokens=4096, api_key=byok_api_key))
+        llamar_invitada = lambda: call_llm_invitada(prompt, model=CV_MODEL, max_tokens=4096, api_key=byok_api_key)
+        if byok_api_key:  # her own key: she pays the provider, so no quota, no cap, no owner fallback
+            respuesta_llm = cuota.generar_con_clave_propia(llamar_invitada)
+        else:
+            respuesta_llm = cuota.generar(
+                email, "cv", prompt, modelo=CV_MODEL, max_tokens=4096, al_reservar=_reservada,
+                llamar=lambda: call_llm_calidad(prompt, model=CV_MODEL, max_tokens=4096),
+                llamar_invitada=llamar_invitada)
         contenido_cv  = respuesta_llm.contenido
         logger.info("CONSUMO cv %s", consumo_de(respuesta_llm))
     except cuota.Rechazada as r:
@@ -1276,7 +1293,7 @@ def generar_carta_core(email: str, empresa: str, puesto: str,
             byok.registrar_modo_generacion(decision.get("modo", "denegado"), decision.get("motivo"), "anthropic", email)
             if not decision.get("permitido", True):
                 raise CVError(403, decision.get("motivo", "No puedes generar sin clave propia ni generaciones gratuitas."))
-            byok_api_key = decision.get("clave") if decision.get("modo") == "key" else None
+            byok_api_key = _clave_propia_de(decision)
     except CVError:
         raise
     except Exception as exc:
@@ -1328,10 +1345,16 @@ def generar_carta_core(email: str, empresa: str, puesto: str,
 
     reservas = []  # ids of the quota rows of THIS request, to refund them if the letter is not delivered
     try:
-        respuesta_llm = cuota.generar(
-            email, "carta", prompt, modelo=CARTA_MODEL, max_tokens=cuota.MAX_TOKENS_CARTA, al_reservar=reservas.append,
-            llamar=lambda: call_llm_calidad(prompt, model=CARTA_MODEL, max_tokens=cuota.MAX_TOKENS_CARTA),
-            llamar_invitada=lambda: call_llm_invitada(prompt, model=CARTA_MODEL, max_tokens=cuota.MAX_TOKENS_CARTA, api_key=byok_api_key))
+        llamar_invitada = lambda: call_llm_invitada(
+            prompt, model=CARTA_MODEL, max_tokens=cuota.MAX_TOKENS_CARTA, api_key=byok_api_key)
+        if byok_api_key:  # her own key: she pays the provider, so no quota, no cap, no owner fallback
+            respuesta_llm = cuota.generar_con_clave_propia(llamar_invitada)
+        else:
+            respuesta_llm = cuota.generar(
+                email, "carta", prompt, modelo=CARTA_MODEL, max_tokens=cuota.MAX_TOKENS_CARTA,
+                al_reservar=reservas.append,
+                llamar=lambda: call_llm_calidad(prompt, model=CARTA_MODEL, max_tokens=cuota.MAX_TOKENS_CARTA),
+                llamar_invitada=llamar_invitada)
         carta = respuesta_llm.contenido
         logger.info("CONSUMO carta %s", consumo_de(respuesta_llm))
     except cuota.Rechazada as r:
