@@ -59,8 +59,8 @@ El MCP remoto mantiene la regla de hoy: solo genera para usuarias que existen en
 - [x] 4.3 RED: DCR con flag: solo públicos, rechaza pedir secreto (R14).
 
 ## J1: migración 0009 (depende de PR0, PR-T)
-- [ ] J1.1 RED (BD): `trabajos_cv` con estados CHECK, índice único parcial `(usuario_id, huella)` activo, `reserva_id` SET NULL, `downgrade` (R22, R35). GREEN: `0009_trabajos_cv.py` + `trabajos_almacen.py`. No se guarda la descripción.
-- [ ] J1.2 Alinear nombres de estado spec/diseño (ver Riesgos). `[VERO]` aplicar 0009 en Neon prod tras OK.
+- [x] J1.1 RED (BD): `trabajos_cv` con estados CHECK, índice único parcial `(usuario_id, huella)` activo, `reserva_id` SET NULL, `downgrade` (R22, R35). GREEN: `0009_trabajos_cv.py` (el `trabajos_almacen.py` se difiere a J2a/J2b, donde se conoce qué funciones necesita el ejecutor). No se guarda la descripción.
+- [x] J1.2 Alinear nombres de estado spec/diseño (ver Riesgos). Hecho: manda la spec. `[VERO]` aplicar 0009 en Neon prod tras OK (con backup) PENDIENTE.
 
 ## J2: ejecutor desacoplado (depende de J1). Se prevé > 400: se parte en J2a y J2b
 ### J2a: huella y cuota

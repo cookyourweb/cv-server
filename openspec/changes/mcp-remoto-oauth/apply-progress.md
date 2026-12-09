@@ -91,3 +91,17 @@ Rama `mcp/pr4-registro-clientes` (desde `mcp/pr3b-google-montaje`). 6 commits de
 - Suite completa (BD local): 2245 passed, 4 skipped, 2 failed (flaky conocidos `test_yo_modos.py`), 122 s.
 - Tests existentes modificados: ninguno (solo se anadieron tests a `test_mcp_montaje_api.py`).
 
+
+
+# apply-progress: slice J1 (migracion 0009 trabajos_cv)
+
+Rama `mcp/j1-migracion-0009` (desde `mcp/pr4-registro-clientes`). Codigo: migracion 50 lineas; tests `tests/test_migracion_0009.py` 156 lineas, 12 tests.
+
+- [x] J1.1 `migraciones/versions/0009_trabajos_cv.py` (aditiva, `IF NOT EXISTS`, `downgrade` = DROP TABLE). Columnas: id uuid aleatorio, `usuario_id` NOT NULL CASCADE, `client_id`, `huella` NOT NULL, `estado` CHECK, `empresa/puesto/idioma` (solo para listar), `reserva_id` -> `gastos_generacion` ON DELETE SET NULL, `resultado jsonb`, `error_codigo`, `instancia`, `latido`, `creado_en`, `terminado_en`. SIN descripcion ni contenido del CV (test lo vigila). Indices: `(usuario_id, creado_en DESC)`, UNICO PARCIAL `(usuario_id, huella) WHERE estado IN ('en_cola','generando')`, `(estado, latido)`.
+- [x] J1.2 Desajuste spec/diseno resuelto: MANDA LA SPEC. Estados `en_cola/generando/listo/fallido/interrumpido/rechazado` (el diseno decia `pendiente/en_curso/hecho` y no tenia `rechazado`; `rechazado` es necesario para el texto de cuota agotada, R32). Retencion 7 d / 24 h (R28) es logica de limpieza (J3.9), no de la migracion; el valor de 48 h del diseno queda sin efecto. Activos para el indice unico = `en_cola` y `generando`.
+- `trabajos_almacen.py` (citado en J1.1) NO se hizo: las funciones se deciden con el ejecutor (J2); escribirlas ahora seria codigo especulativo sin consumidor.
+- RED: la tabla no existia; 9 de 11 tests fallan por `NoSuchTable` (2 tests de rechazo "pasaban" por vacuidad porque cualquier error cuenta; quedan cubiertos por la mutacion). Test de downgrade 0009->0008->head compara una foto de columnas, checks, FKs e indices de TODAS las tablas existentes (mismo patron que 0008; solo corre con `ALLOW_DESTRUCTIVE_DB_TESTS=1`).
+- MUT 25/25 mueren: CHECK a `true`, sin `rechazado`, nombres del diseno; indice unico sin huella / sin usuaria / no parcial / solo `en_cola` / incluyendo `listo`; CASCADE quitado o cambiado a SET NULL; `reserva_id` sin FK, con CASCADE o sin ON DELETE; NOT NULL de usuaria/client/huella; sin default de id o de estado; `resultado` text; indices de usuario y de latido; columna `descripcion` anadida; sin `latido`; downgrade vacio; tocar una tabla existente (ALTER usuarios con downgrade simetrico, lo caza la foto). Nota: una mutacion que anade una columna a `usuarios` SIN deshacerla en el downgrade no la caza la foto (la columna ya existe antes de fotografiar); la foto solo caza cambios reversibles.
+- `[VERO]` pendiente: aplicar 0009 en Neon prod (con backup) cuando se decida.
+- Suite completa (BD local): 2256 passed, 5 skipped, 2 failed (flaky conocidos `test_yo_modos.py`), 211 s (maquina lenta ese rato; antes ~120 s).
+- Tests existentes modificados: ninguno.

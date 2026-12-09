@@ -1,6 +1,6 @@
 # Retomar `mcp-remoto-oauth` (para cualquier agente: Claude Code, OpenCode…)
 
-Actualizado: 9-dic-2026 (PR4 hecho). Léelo entero antes de tocar nada.
+Actualizado: 9-dic-2026 (J1 hecho). Léelo entero antes de tocar nada.
 
 ## Qué es
 
@@ -29,11 +29,12 @@ Ramas encadenadas, cada una sale de la anterior. Todas están subidas a `origin`
 | `mcp/pr2-logica-oauth` | Lógica pura (`mcp_remoto/oauth_puro.py`, `config.py`) | ✅ |
 | `mcp/pr3a-proveedor-nucleo` | Almacén + proveedor del SDK (`almacen.py`, `proveedor.py`) | ✅ |
 | `mcp/pr3b-google-montaje` | Consentimiento, callback de Google, metadatos, montaje tras flag (`consentimiento.py`, `montaje.py`) | ✅ |
-| `mcp/pr4-registro-clientes` | Clientes: CIMD con protección SSRF, prerregistro (claude.ai, Claude Code, OpenCode), DCR tras flag (`cimd.py`, `clientes.py`) | ✅ (sin subir) |
+| `mcp/pr4-registro-clientes` | Clientes: CIMD con protección SSRF, prerregistro (claude.ai, Claude Code, OpenCode), DCR tras flag (`cimd.py`, `clientes.py`) | ✅ |
+| `mcp/j1-migracion-0009` | Tabla `trabajos_cv` (migración 0009, estados de la spec, índice único de trabajo en vuelo) | ✅ (sin subir; 0009 sin aplicar en Neon) |
 
-**Siguiente: J1**, migración 0009 `trabajos_cv` (tareas J1.x de `tasks.md`). Crear la rama desde `mcp/pr4-registro-clientes`. Con el flag encendido ya hay clientes (prerregistrados y CIMD) pero todavía no existe `/mcp`: el flag sigue apagado hasta J3.
+**Siguiente: J2a** (huella HMAC, `al_reservar` en `generar_cv_core`, `cuota.cerrar_interrumpida`; tareas J2.1-J2.3). Crear la rama desde `mcp/j1-migracion-0009`. `trabajos_almacen.py` (funciones de la tabla) se escribe en J2, no se hizo en J1. Estados de `trabajos_cv`: `en_cola/generando/listo/fallido/interrumpido/rechazado` (manda la spec; el diseño con `pendiente/en_curso/hecho` quedó superado). Retención (7 d `listo`, 24 h `fallido`/`rechazado`) es lógica de J3.9, no de la migración; la variable `MCP_RETENCION_TRABAJOS_HORAS`(48) del diseño ya no aplica.
 
-Después vienen J1, J2a y J2b (trabajos largos), J3a y J3b (`/mcp`) y PR6 (documentación). Ver «Orden y paralelismo» en `tasks.md`.
+Después vienen J2a y J2b (trabajos largos), J3a y J3b (`/mcp`) y PR6 (documentación). Ver «Orden y paralelismo» en `tasks.md`.
 
 ## Cómo trabajar (obligatorio)
 
