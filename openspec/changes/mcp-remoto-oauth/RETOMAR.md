@@ -30,13 +30,13 @@ Ramas encadenadas, cada una sale de la anterior. Todas están subidas a `origin`
 | `mcp/pr3a-proveedor-nucleo` | Almacén + proveedor del SDK (`almacen.py`, `proveedor.py`) | ✅ |
 | `mcp/pr3b-google-montaje` | Consentimiento, callback de Google, metadatos, montaje tras flag (`consentimiento.py`, `montaje.py`) | ✅ |
 | `mcp/pr4-registro-clientes` | Clientes: CIMD con protección SSRF, prerregistro (claude.ai, Claude Code, OpenCode), DCR tras flag (`cimd.py`, `clientes.py`) | ✅ |
-| `mcp/j1-migracion-0009` | Tabla `trabajos_cv` (migración 0009, estados de la spec, índice único de trabajo en vuelo) | ✅ (sin subir; 0009 sin aplicar en Neon) |
-| `mcp/j2a-huella-cuota` | Huella HMAC (`mcp_remoto/huella.py`), `al_reservar` en `generar_cv_core` + `ReservaUnica` (`reserva_trabajo.py`), `cuota.cerrar_interrumpida` | ✅ (sin subir) |
+| `mcp/j1-migracion-0009` | Tabla `trabajos_cv` (migración 0009, estados de la spec, índice único de trabajo en vuelo) | ✅ (subida, sin fusionar; 0009 sin aplicar en Neon) |
+| `mcp/j2a-huella-cuota` | Huella HMAC (`mcp_remoto/huella.py`), `al_reservar` en `generar_cv_core` + `ReservaUnica` (`reserva_trabajo.py`), `cuota.cerrar_interrumpida` | ✅ (subida, sin fusionar) |
 | `mcp/j2b-ejecutor` | `trabajos_almacen.py` (estados, reserva única, barrido), `ejecutor.py` (1 hilo, cola 3, latido) y `trabajos.py` (idempotencia por huella, ventana 30 min, IDOR) | ✅ (subida) |
-| `mcp/j3a1-errores-limites` | `errores.py` (catálogo R32 + `ToolError`), `limites.py` (6/h y 60/h), y el arreglo `rechazado` de J2b (`96cc593`, cae aquí por orden de commits) | ✅ (sin subir) |
-| `mcp/j3a2-herramientas` | `identidad.py`, `resumen.py`, `recientes`, `herramientas.py` (`generar_cv`/`consultar_cv`, anotaciones, descripción) | ✅ (sin subir) |
-| `mcp/j3b1-retencion-espera` | Retención de trabajos (7 d / 24 h, limpieza perezosa), `borrar_cuenta` con tablas MCP, `espera.py` (20 s + progreso), variables de espera/hosts/orígenes | ✅ (sin subir) |
-| `mcp/j3b2-transporte` | `transporte.py` (adaptador MCP), `/mcp` sin sesión con Origin/Host, ciclo de vida en el lifespan, `servicios.py`, cableado en `api.py`, e2e | ✅ (sin subir) |
+| `mcp/j3a1-errores-limites` | `errores.py` (catálogo R32 + `ToolError`), `limites.py` (6/h y 60/h), y el arreglo `rechazado` de J2b (`96cc593`, cae aquí por orden de commits) | ✅ (subida, sin fusionar) |
+| `mcp/j3a2-herramientas` | `identidad.py`, `resumen.py`, `recientes`, `herramientas.py` (`generar_cv`/`consultar_cv`, anotaciones, descripción) | ✅ (subida, sin fusionar) |
+| `mcp/j3b1-retencion-espera` | Retención de trabajos (7 d / 24 h, limpieza perezosa), `borrar_cuenta` con tablas MCP, `espera.py` (20 s + progreso), variables de espera/hosts/orígenes | ✅ (subida, sin fusionar) |
+| `mcp/j3b2-transporte` | `transporte.py` (adaptador MCP), `/mcp` sin sesión con Origin/Host, ciclo de vida en el lifespan, `servicios.py`, cableado en `api.py`, e2e | ✅ (subida, sin fusionar) |
 | `mcp/pr6-docs` | `docs/ADR-013-mcp-remoto-oauth.md`, `docs/RUNBOOK-mcp-remoto.md`, README, CHANGELOG, AGENTS | ✅ (sin subir) |
 
 **Siguiente: `sdd-verify`** del cambio y después la puesta en marcha `[VERO]` (lista de abajo; versión ordenada en `docs/RUNBOOK-mcp-remoto.md`). PR6 está hecho en `mcp/pr6-docs`.

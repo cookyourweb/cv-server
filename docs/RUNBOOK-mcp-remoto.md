@@ -40,7 +40,7 @@ Cada rama sale de la anterior; se fusionan EN ESTE ORDEN (revisando cada una):
 16. `mcp/pr6-docs`
 
 Con el flag apagado (por defecto) producción no cambia, salvo que Render ya use uvicorn.
-Varias ramas aún no están subidas a `origin`: hay que subirlas antes de abrir los PRs.
+Todas están ya subidas a `origin` salvo `mcp/pr6-docs`: súbela antes de abrir los PRs.
 
 ## 2. Copia de seguridad de Neon y migraciones [TU OK]
 
