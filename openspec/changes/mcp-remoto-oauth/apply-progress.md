@@ -105,3 +105,27 @@ Rama `mcp/j1-migracion-0009` (desde `mcp/pr4-registro-clientes`). Codigo: migrac
 - `[VERO]` pendiente: aplicar 0009 en Neon prod (con backup) cuando se decida.
 - Suite completa (BD local): 2256 passed, 5 skipped, 2 failed (flaky conocidos `test_yo_modos.py`), 211 s (maquina lenta ese rato; antes ~120 s).
 - Tests existentes modificados: ninguno.
+
+
+# apply-progress: slice J2a (huella y cuota)
+
+Rama `mcp/j2a-huella-cuota` (desde `mcp/j1-migracion-0009`). Codigo ~95 lineas (huella 47, reserva_trabajo 17, cuota +20, server +12); tests ~275.
+
+- [x] J2.1 `mcp_remoto/huella.py`: `huella(usuario, empresa, puesto, descripcion, idioma)` = HMAC-SHA256(`MCP_HUELLA_SECRETO`, campos normalizados unidos con `\x1f`), hex. Clave leida AL LLAMAR; vacia o ausente -> `ErrorHuella` (solo nombra la variable). `iguales` con `hmac.compare_digest`. Normalizacion: NFC + `casefold` + recortar y colapsar espacios (`split()`, que ademas parte por `\x1c-\x1f`: el separador no puede colarse dentro de un campo). NO se usa NFKC (cambiaria el significado de simbolos) ni se quitan signos de puntuacion/acentos (otra oferta). MUT 21: 20 mueren; 1 equivalente (poner el valor de la clave en el mensaje del error: ya esta vacio cuando se lanza).
+- [x] J2.2 `generar_cv_core(..., al_reservar=None)`: se encadena con la lista `reservas` de d4782c3 (el reembolso por fallo tras el modelo sigue igual). `cuota.generar`: si `al_reservar` lanza, la reserva se cierra `fallida` (si nadie guarda el id, quedaria cobrada para siempre). `mcp_remoto/reserva_trabajo.py::ReservaUnica`: gancho del trabajo; un 2.o id lanza `ErrorDobleReserva`. La decision de NO volver a llamar al nucleo si el trabajo ya tiene reserva es del ejecutor (J2.6).
+- [x] J2.3 `cuota.cerrar_interrumpida(reserva_id)`: `reservada` -> `marcar_fallida`; si no, `completada` -> `devolver_unidades`; `None` -> False; errores de BD NO se tragan. MUT 11 (mc) + 3 (server) + 3 (reserva_trabajo): todas mueren. Escenarios: Drive cae tras el modelo -> fallida, reintento = 1 unidad neta; Notion falla tras entregar -> NO devuelve.
+- Nota: el nucleo convierte `RuntimeError` en `CVError(503, str(e))` (comportamiento previo); un fallo del gancho con `RuntimeError` filtraria su texto. El ejecutor debe lanzar otro tipo.
+- Tests existentes modificados: ninguno. Los dos commits de J2.2 y J2.3 van juntos (`feat(cuota)`) porque comparten fichero de tests y `cuota.py`.
+
+
+# apply-progress: slice J2b (ejecutor, latido y barrido)
+
+Rama `mcp/j2b-ejecutor` (desde `mcp/j2a-huella-cuota`). Codigo ~456 lineas (`trabajos_almacen` 151, `trabajos` 208, `ejecutor` 97); tests ~538. Supera la estimacion (~300): el desglose de tareas se queda, pero avisar del presupuesto de revision si se abre PR.
+
+- [x] J2.4 `mcp_remoto/ejecutor.py`: `ThreadPoolExecutor(max_workers=1)`; `encolar` cuenta trabajos en vuelo y lanza `Ocupado` con `COLA_MAXIMA=3`; `Parado` tras `parar()`. `Latido(paso, intervalo=30)`: hilo daemon, un fallo no lo mata. El future nunca se espera con `await`: test de cancelacion de la espera (D10) confirma que el trabajo sigue.
+- [x] J2.5 `trabajos_almacen.interrumpir_instancia` (solo los activos de ESTE `instancia`) e `interrumpir_caducados` (`COALESCE(latido, creado_en) < ahora-3min`). `Trabajos.barrer()` corre al arrancar y `Trabajos.parar()` en el apagado; ambos cierran la reserva con `cuota.cerrar_interrumpida`. Latido periodico por instancia (incluye `en_cola`: empiezan a latir al crearse).
+- [x] J2.6 `mcp_remoto/trabajos.py`: `Trabajos.pedir` calcula la huella, devuelve el `listo` de los ultimos 30 min sin cobrar ni encolar, engancha el `en_cola/generando` existente (mismo id) y si no crea con `INSERT ... ON CONFLICT DO NOTHING` (el indice unico parcial decide la carrera). `consultar(usuario_id, id)` filtra por dueña (IDOR). El gancho del ejecutor llama a `ReservaUnica` y ademas guarda con `guardar_reserva` (una sola vez en BD). Si la cola esta llena, el trabajo queda `fallido`/`ocupado`.
+- Errores: `_codigo_de_error` traduce por `status` del `CVError` (429 cuota, 500 drive, 502 master_ilegible, 503 modelo_no_disponible, resto interno). El mapeo fino a mensajes es J3.
+- MUT (5): quitar `reserva_id IS NULL`; cola con `>`; barrido sin los 3 min; parada sin filtrar instancia; ignorar el `listo` reciente. Las 5 mueren. Tambien se re-verifico J2a con 2 mutaciones (huella fail-open, no liberar la reserva): mueren.
+- Suite completa (BD local): 2338 passed, 5 skipped, solo los 2 flaky conocidos de `test_yo_modos.py`, 121 s.
+- Tests existentes modificados: ninguno.

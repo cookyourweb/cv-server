@@ -64,13 +64,13 @@ El MCP remoto mantiene la regla de hoy: solo genera para usuarias que existen en
 
 ## J2: ejecutor desacoplado (depende de J1). Se prevé > 400: se parte en J2a y J2b
 ### J2a: huella y cuota
-- [ ] J2.1 RED: huella HMAC con normalización; otro puesto, otra huella (R23, R37).
-- [ ] J2.2 RED: `al_reservar` en `generar_cv_core` guarda el id; a lo sumo una reserva por trabajo (R24).
-- [ ] J2.3 RED: `cuota.cerrar_interrumpida`: `marcar_fallida` o `devolver_unidades`; fallo de Drive tras modelo -> fallido, unidades devueltas, reintento = 1 unidad neta; Notion falla no devuelve (R31). MUT.
+- [x] J2.1 RED: huella HMAC con normalización; otro puesto, otra huella (R23, R37). GREEN: `mcp_remoto/huella.py` (`normalizar` NFC+casefold+espacios; HMAC leído al llamar, falla cerrado). MUT: falla abierto -> muere.
+- [x] J2.2 RED: `al_reservar` en `generar_cv_core` guarda el id; a lo sumo una reserva por trabajo (R24). GREEN: `_reservada` encadenada con `reservas` (d4782c3) + `ReservaUnica`; si el gancho revienta, la reserva se cierra `fallida`. MUT: no liberar -> muere.
+- [x] J2.3 RED: `cuota.cerrar_interrumpida`: `marcar_fallida` o `devolver_unidades`; fallo de Drive tras modelo -> fallido, unidades devueltas, reintento = 1 unidad neta; Notion falla no devuelve (R31). MUT. GREEN: `cerrar_interrumpida` (propaga errores de BD).
 ### J2b: ejecutor
-- [ ] J2.4 RED: `ejecutor.py` `max_workers=1`, cola 3 (`ocupado`); cancelar la espera NO cancela el trabajo (R25).
-- [ ] J2.5 RED: latido 30 s; barrido al arrancar solo con latido > 3 min; SIGTERM marca `interrumpido` y devuelve unidades (R27). MUT.
-- [ ] J2.6 RED: mismo `generar_cv` con trabajo en curso = mismo id y UNA reserva; repetido tras terminar = mismo link sin cobro (R23).
+- [x] J2.4 RED: `ejecutor.py` `max_workers=1`, cola 3 (`ocupado`); cancelar la espera NO cancela el trabajo (R25). GREEN: `Ejecutor` (future nunca se `await`ea) + `Latido`. MUT: cola con `>` -> muere.
+- [x] J2.5 RED: latido 30 s; barrido al arrancar solo con latido > 3 min; SIGTERM marca `interrumpido` y devuelve unidades (R27). MUT. GREEN: `trabajos_almacen.interrumpir_{instancia,caducados}` + `Trabajos.{barrer,parar}`. MUT: barrido sin los 3 min y parada sin filtrar instancia -> mueren.
+- [x] J2.6 RED: mismo `generar_cv` con trabajo en curso = mismo id y UNA reserva; repetido tras terminar = mismo link sin cobro (R23). GREEN: `Trabajos.pedir` (INSERT ... ON CONFLICT + ventana 30 min) y `consultar` con `usuario_id` (IDOR). MUT: ignorar el `listo` reciente -> muere.
 
 ## J3/PR5: `/mcp` (depende de PR4, J2). Se prevé > 400: J3a y J3b
 ### J3a: herramientas

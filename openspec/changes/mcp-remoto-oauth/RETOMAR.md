@@ -1,6 +1,6 @@
 # Retomar `mcp-remoto-oauth` (para cualquier agente: Claude Code, OpenCode…)
 
-Actualizado: 9-dic-2026 (J1 hecho). Léelo entero antes de tocar nada.
+Actualizado: 9-dic-2026 (J2b hecho). Léelo entero antes de tocar nada.
 
 ## Qué es
 
@@ -31,10 +31,12 @@ Ramas encadenadas, cada una sale de la anterior. Todas están subidas a `origin`
 | `mcp/pr3b-google-montaje` | Consentimiento, callback de Google, metadatos, montaje tras flag (`consentimiento.py`, `montaje.py`) | ✅ |
 | `mcp/pr4-registro-clientes` | Clientes: CIMD con protección SSRF, prerregistro (claude.ai, Claude Code, OpenCode), DCR tras flag (`cimd.py`, `clientes.py`) | ✅ |
 | `mcp/j1-migracion-0009` | Tabla `trabajos_cv` (migración 0009, estados de la spec, índice único de trabajo en vuelo) | ✅ (sin subir; 0009 sin aplicar en Neon) |
+| `mcp/j2a-huella-cuota` | Huella HMAC (`mcp_remoto/huella.py`), `al_reservar` en `generar_cv_core` + `ReservaUnica` (`reserva_trabajo.py`), `cuota.cerrar_interrumpida` | ✅ (sin subir) |
+| `mcp/j2b-ejecutor` | `trabajos_almacen.py` (estados, reserva única, barrido), `ejecutor.py` (1 hilo, cola 3, latido) y `trabajos.py` (idempotencia por huella, ventana 30 min, IDOR) | ✅ (sin subir) |
 
-**Siguiente: J2a** (huella HMAC, `al_reservar` en `generar_cv_core`, `cuota.cerrar_interrumpida`; tareas J2.1-J2.3). Crear la rama desde `mcp/j1-migracion-0009`. `trabajos_almacen.py` (funciones de la tabla) se escribe en J2, no se hizo en J1. Estados de `trabajos_cv`: `en_cola/generando/listo/fallido/interrumpido/rechazado` (manda la spec; el diseño con `pendiente/en_curso/hecho` quedó superado). Retención (7 d `listo`, 24 h `fallido`/`rechazado`) es lógica de J3.9, no de la migración; la variable `MCP_RETENCION_TRABAJOS_HORAS`(48) del diseño ya no aplica.
+**Siguiente: J3a** (`/mcp`): `mcp_remoto/{herramientas,errores,limites}.py` + `api.py` (lifespan y montaje) + `repositorio.borrar_cuenta`. Crear la rama desde `mcp/j2b-ejecutor`. Cableado listo en J2b: `Trabajos(abrir=motor.begin, ejecutor, ...)` (abrir es un contextmanager), `Ejecutor(trabajos.ejecutar)` (entrada pública del worker), `trabajos.arrancar()` (barrido + latido) y `trabajos.parar()` en el lifespan; `trabajos.pedir(...)` devuelve `Pedido(trabajo, nuevo, repetido)` y `consultar(usuario_id, id)` ya filtra por dueña. Error codes de `trabajos_cv`: `cuota/drive/master_ilegible/modelo_no_disponible/interno/ocupado`; el catálogo de mensajes (R32) es J3. Estados de `trabajos_cv`: `en_cola/generando/listo/fallido/interrumpido/rechazado` (manda la spec). Retención (7 d `listo`, 24 h `fallido`/`rechazado`) es lógica de J3.9; `MCP_RETENCION_TRABAJOS_HORAS` ya no aplica.
 
-Después vienen J2a y J2b (trabajos largos), J3a y J3b (`/mcp`) y PR6 (documentación). Ver «Orden y paralelismo» en `tasks.md`.
+Después vienen J3a y J3b (`/mcp`) y PR6 (documentación). Ver «Orden y paralelismo» en `tasks.md`.
 
 ## Cómo trabajar (obligatorio)
 
