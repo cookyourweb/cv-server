@@ -135,6 +135,13 @@ def test_the_revocation_endpoint_is_mounted(api):
     assert api.post("/revoke", data={"token": "x", "client_id": "nadie"}).status_code != 404
 
 
+def test_the_mounted_token_endpoint_rejects_a_foreign_resource_with_invalid_target(api):
+    r = api.post("/token", data={"grant_type": "authorization_code", "resource": "https://otro.example/mcp",
+                                 "client_id": "x", "code": "y", "code_verifier": "z" * 43,
+                                 "redirect_uri": "https://app.example/cb"})
+    assert r.status_code == 400 and r.json()["error"] == "invalid_target"
+
+
 def test_the_consent_and_google_callback_routes_are_mounted(api):
     assert api.get("/oauth/consentimiento").status_code == 400  # existe; sin solicitud es un error nuestro
     assert api.get("/oauth/google/callback").status_code == 400
@@ -202,7 +209,8 @@ def test_the_google_exchange_sends_the_pkce_verifier_and_keeps_only_the_id_token
                               "redirect_uri": f"{BASE}/oauth/google/callback"}
 
 
-@pytest.mark.parametrize("respuesta", [_Resp(400, {"error": "invalid_grant"}), _Resp(200, {}), _Resp(200, {"id_token": ""})])
+@pytest.mark.parametrize("respuesta", [_Resp(400, {"error": "invalid_grant"}), _Resp(200, {}), _Resp(200, {"id_token": ""}),
+                                       _Resp(200, {"access_token": "solo-esto"})])
 def test_a_failed_google_exchange_raises_without_leaking_the_secret(respuesta):
     with pytest.raises(RuntimeError) as e:
         montaje.canjear_con_google(GOOGLE_CLIENT, "secreto-g", "cod", "ver", "https://r", post=lambda *a, **k: respuesta)

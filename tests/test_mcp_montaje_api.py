@@ -1,4 +1,9 @@
 """Cableado de `api.py` con el MCP remoto: apagado por defecto y sin tocar ninguna ruta existente (R17)."""
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 from fastapi import FastAPI
 from starlette.testclient import TestClient
@@ -47,3 +52,22 @@ def test_the_mcp_is_wired_with_the_panels_guest_check_and_the_google_audience(mo
     api.montar_mcp(FastAPI(), entorno={})
     assert vistos["autorizar"] is api._autorizar_invitada
     assert vistos["google_client_id"] == api.server.CONFIG_OIDC.audiencia
+
+
+def _estado_del_arranque(entorno_extra: dict) -> str:
+    """Importa `api` en un proceso NUEVO (el flag se lee al importar) y pregunta por los metadatos OAuth."""
+    codigo = ("from starlette.testclient import TestClient; import api; "
+              "print(TestClient(api.app, base_url='https://cv.example').get('/.well-known/oauth-authorization-server').status_code)")
+    entorno = {**os.environ, **entorno_extra}
+    r = subprocess.run([sys.executable, "-c", codigo], capture_output=True, text=True, env=entorno,
+                       cwd=Path(__file__).resolve().parent.parent, timeout=60)
+    assert r.returncode == 0, r.stderr[-500:]
+    return r.stdout.strip().splitlines()[-1]
+
+
+@pytest.mark.bd
+def test_importing_api_mounts_the_mcp_only_when_the_flag_is_on(url_de_pruebas):
+    base = {"MCP_URL_PUBLICA": "https://cv.example", "DATABASE_URL": url_de_pruebas,
+            "GOOGLE_OAUTH_CLIENT_SECRET": "secreto-de-pruebas"}
+    assert _estado_del_arranque({**base, "MCP_REMOTO_ACTIVO": "0"}) == "404"
+    assert _estado_del_arranque({**base, "MCP_REMOTO_ACTIVO": "1"}) == "200"
