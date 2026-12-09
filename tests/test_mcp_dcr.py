@@ -172,3 +172,36 @@ def test_el_proveedor_guarda_un_cliente_publico(motor):  # noqa: F811
     with motor.connect() as c:
         assert almacen.leer_cliente_dcr(c, "guardado-1")["redirect_uris"] == ["https://c.example/cb"]
         assert almacen.leer_cliente_dcr(c, "no-existe") is None
+
+
+# ---------------------------------------------------------------- cada capa por separado (si una falla, la otra sigue)
+
+@pytest.mark.parametrize("cuerpo", [b"", b"no es json", b"[]", b"null", b'{"a": 1}', b'{"token_endpoint_auth_method": null}',
+                                    b'{"token_endpoint_auth_method": "none", "client_secret": "x"}',
+                                    b'{"token_endpoint_auth_method": "none", "client_secret_expires_at": 0}'])
+def test_la_guarda_de_register_rechaza_por_si_sola(cuerpo):
+    from mcp_remoto.proveedor import _revisar_solo_publico
+    error = _revisar_solo_publico(cuerpo)
+    assert error is not None and error[0] == "invalid_client_metadata"
+
+
+def test_la_guarda_de_register_deja_pasar_un_cliente_publico():
+    from mcp_remoto.proveedor import _revisar_solo_publico
+    assert _revisar_solo_publico(b'{"token_endpoint_auth_method": "none", "redirect_uris": ["https://a.example/cb"]}') is None
+
+
+def test_el_proveedor_rechaza_una_lista_vacia_de_redirect(motor):  # noqa: F811
+    from mcp.shared.auth import OAuthClientInformationFull
+    info = OAuthClientInformationFull.model_construct(client_id="x", redirect_uris=[], token_endpoint_auth_method="none",
+                                                      client_secret=None)
+    with pytest.raises(RegistrationError):
+        anyio.run(_proveedor(motor).register_client, info)
+    assert _guardados(motor) == 0
+
+
+def test_el_alcance_por_defecto_es_cv_y_otro_alcance_se_rechaza(motor):  # noqa: F811
+    http, buscador = _app(motor, ENTORNO_DCR)
+    sin_alcance = http.post("/register", json=VALIDO).json()
+    assert sin_alcance["scope"] == "cv"
+    assert http.post("/register", json={**VALIDO, "scope": "cv admin"}).status_code == 400
+    assert _guardados(motor) == 1
