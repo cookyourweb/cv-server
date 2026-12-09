@@ -111,3 +111,21 @@ build self-service for it. Until the triggers hold, the limits above stay.
   (no usage reported) is closed at the full estimate.
 - ADR-004 (`buscartrabajo` repo) must be amended: "Everything else remains BYOK" is no
   longer true for generation.
+
+## Amendment (9-dic): generating with her own key does not count
+
+**Rule.** A user who generates with her OWN active AI key (BYOK, mode `key` of
+`byok.resolver_generacion_por_email`) does not consume the owner's monthly quota and does not
+count against the owner's global cap. No reservation and no `gastos_generacion` row is made
+(`cuota.generar_con_clave_propia`): the ledger only holds what the owner pays.
+
+**Why.** The quota and the cap exist to bound what the OWNER pays. With her own key the provider
+bills the user, so the owner pays nothing and there is nothing to bound. It also lets the
+"quota reached" message tell the truth: she can keep going now with her own key.
+
+**What stays the same.**
+- The free trial (3 generations, spec 003) is owner-paid: it still goes through the quota and the cap.
+- Cost rule: in BYOK mode NOTHING falls back to the owner's keys. `call_llm_invitada(api_key=...)`
+  raises instead of passing to Groq, and mode `key` without a key value fails closed (503). This
+  applies to exempt users too (they used to be routed to the owner's chain).
+- Non-BYOK users: unchanged.

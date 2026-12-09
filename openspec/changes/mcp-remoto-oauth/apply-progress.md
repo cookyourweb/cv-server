@@ -185,3 +185,15 @@ Rama `mcp/verify-arreglos` (desde `mcp/pr6-docs`, sin subir). Commits: `6b03899`
 - [x] W3: `exc_info=True` fuera de `trabajos.py` y `ejecutor.py`; 2 tests nuevos (`test_mcp_ejecutor.py`, `test_mcp_trabajos.py`). RED, VERDE, MUT (restaurar exc_info) rojo.
 - [x] S1 (docstring de `cimd.py`) y S3 (`design.md`).
 - Pendiente: W2 (producto), W4 (aviso de tamaño al abrir PR) y toda la puesta en marcha `[VERO]`.
+
+
+# apply-progress: BYOK no consume cuota (9-dic)
+
+Rama `fix/byok-sin-cuota` (desde `mcp/verify-arreglos`, sin subir). Decisión de Verónica: con su clave propia activa NO se gasta la cuota mensual ni el tope global de la dueña (la dueña no paga nada).
+
+- [x] `cuota.generar_con_clave_propia`: ni reserva ni fila en `gastos_generacion` (se eligió no tocar el libro: lo más limpio, el libro solo guarda lo que paga la dueña). `server.py` la usa en `/generar-cv` y `/generar-carta` (y por tanto en el MCP) cuando el modo es `key`.
+- [x] Coste: en modo `key` no hay fallback a claves de la dueña. `call_llm_invitada(api_key=...)` ya no caía a Groq (test existente). Hallazgo: una usuaria EXENTA con clave propia iba por `call_llm_calidad` (Claude + Groq de la dueña); ahora siempre va por su clave. Modo `key` sin valor de clave -> 503 (antes `api_key=None` habría usado las claves de la dueña).
+- [x] Trial: sigue pagado por la dueña y pasa por cuota y tope (tests).
+- [x] Tests nuevos: `tests/test_byok_sin_cuota.py` (16). RED visto (12 rojos por la razón correcta: 429, fila en el libro, cadena de la dueña llamada). Mutaciones: `if False` en la rama propia -> 10 rojos; quitar la guarda de clave vacía -> 2; usar `call_llm_calidad` en la rama propia -> 8; quitar el no-fallback de `llm.py` -> 1 (test existente). Ningún test existente modificado.
+- [x] ADR-010 enmendado, nota en spec 003.
+- [ ] PENDIENTE (bloqueado, hallazgo): mensajes de cuota (R32 / `_RECHAZOS_DE_CUOTA`) y texto del panel. Hallazgo: la puerta de generación solo resuelve el proveedor `"anthropic"`; una clave de Groq se guarda pero NUNCA se usa para generar. Decir «Anthropic o Groq» sería falso. Hay que decidir: (a) mensajes y panel solo con Anthropic, o (b) soportar Groq en la generación primero.

@@ -38,7 +38,8 @@ Ramas encadenadas, cada una sale de la anterior. Todas están subidas a `origin`
 | `mcp/j3b1-retencion-espera` | Retención de trabajos (7 d / 24 h, limpieza perezosa), `borrar_cuenta` con tablas MCP, `espera.py` (20 s + progreso), variables de espera/hosts/orígenes | ✅ (subida, sin fusionar) |
 | `mcp/j3b2-transporte` | `transporte.py` (adaptador MCP), `/mcp` sin sesión con Origin/Host, ciclo de vida en el lifespan, `servicios.py`, cableado en `api.py`, e2e | ✅ (subida, sin fusionar) |
 | `mcp/pr6-docs` | `docs/ADR-013-mcp-remoto-oauth.md`, `docs/RUNBOOK-mcp-remoto.md`, README, CHANGELOG, AGENTS | ✅ (sin subir) |
-| `mcp/verify-arreglos` | Arreglos de la verificación: C1 (test 0008), W1 (test e2e PKCE), W3 (logs sin traceback), S1/S3. **Nueva punta de la cadena** | ✅ (sin subir) |
+| `mcp/verify-arreglos` | Arreglos de la verificación: C1 (test 0008), W1 (test e2e PKCE), W3 (logs sin traceback), S1/S3 | ✅ (sin subir) |
+| `fix/byok-sin-cuota` | La clave propia (BYOK) no gasta la cuota ni el tope de la dueña; sin fallback a claves de la dueña. **Nueva punta de la cadena** | ✅ (sin subir) |
 
 **Siguiente: la puesta en marcha `[VERO]`** (lista de abajo; versión ordenada en `docs/RUNBOOK-mcp-remoto.md`). La verificación está hecha y sus arreglos (C1, W1, W3) en `mcp/verify-arreglos`, que es la nueva punta de la cadena (se fusiona la última, tras `mcp/pr6-docs`). W2 y W4 quedan como decisión/aviso para Verónica.
 
@@ -93,6 +94,7 @@ Todo el código del cambio está hecho y probado (suite: 2530 passed + 2 flaky c
 
 ## Decisiones fijas (no se reabren)
 
+- 9-dic (Verónica): generar con su clave propia activa NO consume la cuota ni el tope de la dueña (no paga nada); el trial de 3 sí. En modo clave propia nunca se usan claves de la dueña. Pendiente: reescribir los mensajes de cuota (R32) cuando se decida lo de Groq (la generación solo usa claves de Anthropic).
 - OAuth conforme a la spec, con servidor de autorización propio sobre las piezas del SDK `mcp` 2.3.0.
 - Tokens opacos guardados solo como hash, con audiencia = URL del MCP.
 - Clientes: CIMD + prerregistro (claude.ai, Claude Code, OpenCode). DCR detrás de un flag, apagado.
