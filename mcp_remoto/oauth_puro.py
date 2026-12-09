@@ -1,6 +1,8 @@
 """Logica OAuth pura: sin red, sin base de datos, sin framework (R37)."""
 import hashlib
+import re
 import secrets
+from collections.abc import Iterable
 from urllib.parse import urlsplit
 from dataclasses import dataclass
 
@@ -104,3 +106,35 @@ def audiencia_valida(aud: object, propio: str) -> bool:
     """El token solo vale si su audiencia es exactamente nuestro recurso."""
     canonico = canonicalizar_recurso(propio)
     return canonico is not None and canonicalizar_recurso(aud) == canonico
+
+
+_LOOPBACK = re.compile(
+    r"http://(localhost|127\.0\.0\.1|\[::1\])(?::([0-9]{1,5}))?(/\S*)", re.IGNORECASE
+)
+
+
+def _loopback(uri: str) -> tuple[str, str] | None:
+    """(host, ruta) si `uri` es una URL http de loopback sin nada raro; si no, None."""
+    m = _LOOPBACK.fullmatch(uri)
+    if m is None or (m.group(2) is not None and not 1 <= int(m.group(2)) <= 65535):
+        return None
+    return m.group(1).lower(), m.group(3)
+
+
+def redirect_uri_valida(solicitada: object, registradas: Iterable[str]) -> bool:
+    """Coincidencia EXACTA con una registrada (sin prefijos ni comodines).
+
+    Unica excepcion (RFC 8252 7.3): si la registrada es http de loopback
+    (localhost, 127.0.0.1, [::1]), la solicitada puede traer otro puerto, pero
+    mismo host literal, mismo esquema y misma ruta, sin query ni fragmento.
+    """
+    if not isinstance(solicitada, str) or not solicitada:
+        return False
+    pedida = _loopback(solicitada)
+    for registrada in registradas:
+        if solicitada == registrada:
+            return True
+        propia = _loopback(registrada)
+        if pedida is not None and propia is not None and pedida == propia:
+            return True
+    return False
