@@ -104,7 +104,7 @@ def test_un_secreto_escrito_en_el_json_se_rechaza_y_no_llega_a_ninguna_parte():
 
 
 def test_json_roto_o_entradas_invalidas_no_tiran_los_de_fabrica():
-    for crudo in ("{no es json", "[1, 2]", '{"client_id": "x"}', json.dumps([{"client_id": "x"}])):
+    for crudo in ("{no es json", "[1, 2]", "5", "null", "true", '{"client_id": "x"}', json.dumps([{"client_id": "x"}])):
         assert "claude-ai" in clientes.prerregistrados({"MCP_CLIENTES": crudo})
     assert "x" not in clientes.prerregistrados({"MCP_CLIENTES": json.dumps([{"client_id": "x"}])})
 
