@@ -7,6 +7,7 @@ Capa HTTP tipada con Pydantic sobre la lógica de negocio de server.
 Coexiste con Flask; se migra endpoint por endpoint. Servir con:  uvicorn api:app
 """
 import hmac
+import logging
 import hashlib
 import os
 from pathlib import Path
@@ -39,6 +40,21 @@ app = FastAPI(title="cv-server API", version="0.1.0")
 @app.exception_handler(CVError)
 async def _cv_error_handler(request, exc):
     return JSONResponse(status_code=exc.status, content={"ok": False, "error": exc.message, **exc.extra})
+
+# Log de acceso de uvicorn SIN query string (R29b, R38): `/buscar-para-usuaria/progress`
+# lleva la clave de maquina en `?token=`. gunicorn no tenia access log; uvicorn si.
+class _QuitarQueryString(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        # uvicorn: args = (cliente, metodo, ruta_con_query, version_http, estado)
+        if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str):
+            record.args = args[:2] + (args[2].split("?", 1)[0],) + args[3:]
+        return True
+
+
+_acceso = logging.getLogger("uvicorn.access")
+_acceso.filters = [f for f in _acceso.filters if f.__class__.__name__ != "_QuitarQueryString"]
+_acceso.addFilter(_QuitarQueryString())
 
 # CORS: misma regla que Flask (server.cabeceras_cors), para que pasar de gunicorn a
 # uvicorn no cambie nada. Solo las rutas del panel, solo un origen EXACTO de
