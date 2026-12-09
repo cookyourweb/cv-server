@@ -129,3 +129,23 @@ bills the user, so the owner pays nothing and there is nothing to bound. It also
   raises instead of passing to Groq, and mode `key` without a key value fails closed (503). This
   applies to exempt users too (they used to be routed to the owner's chain).
 - Non-BYOK users: unchanged.
+
+## Amendment (9-dic, second): BYOK covers Groq too
+
+**Rule.** Her own key can be Anthropic (`sk-ant-`) or Groq (`gsk_`); both generate under the rules
+of the amendment above (no quota, no cap, no ledger row, NO fallback to any owner key). Groq has a
+free tier, so it is the free way to keep going once the monthly quota is exhausted.
+
+**How.** `byok.resolver_generacion_por_email(email, conexion, None)` serves whichever key she has.
+With both, the one saved most recently wins (`claves_api.actualizado_en`; there is no separate
+"active" flag, so saving a key is choosing it). The decision carries `proveedor`, and
+`call_llm_invitada(api_key=..., proveedor="groq")` calls Groq once with her key and the project's
+Groq model (`GROQ_MODEL`, default `openai/gpt-oss-120b`); a failure is a 503 with no retry on owner keys.
+Quality guardrails run on the output whatever the provider.
+
+**Messages.** Quota and cap refusals (`server._RECHAZOS_DE_CUOTA`, `mcp_remoto/errores.py`, R32) now
+say that a free Groq key added in Cuenta → Tu clave de IA keeps her going without counting.
+
+**Risk.** A CV written by the Groq model may read differently from a Claude one. Check with the
+lab evals before recommending it widely.
+

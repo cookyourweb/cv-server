@@ -390,9 +390,12 @@ def consumo_de(respuesta) -> dict:
 # How a refusal of the generation quota is reported. 429 for both limits (the request is valid and
 # the same one succeeds after `se_renueva`), 503 only when the ledger itself is down. n8n tells
 # them apart by `motivo`: "cuota" (her units), "tope" (the global monthly cap), "indisponible".
+# Her own key skips both the quota and the global cap (ADR-010, amended 9-dic), so both refusals say it.
+_CLAVE_PROPIA = ("Si quieres seguir ahora sin pagar, crea una clave gratuita de Groq y añádela en tu panel, "
+                 "en Cuenta → Tu clave de IA: esas generaciones usan tu clave y no cuentan en esta cuota.")
 _RECHAZOS_DE_CUOTA = {
-    "cuota": (429, "Has llegado al limite de solicitudes de este mes"),
-    "tope": (429, "La generacion esta en pausa hasta el mes que viene"),
+    "cuota": (429, "Has llegado al límite de tu cuota de este mes. " + _CLAVE_PROPIA),
+    "tope": (429, "El servicio ha llegado a su límite de gasto de este mes. " + _CLAVE_PROPIA),
     "indisponible": (503, "servicio no disponible"),
 }
 
@@ -908,20 +911,23 @@ def generar_cv_core(email: str, empresa: str, puesto: str,
 
     # Puerta BYOK (T4): diagnóstico previo, sin cambiar todavía la key real de LLM.
     byok_api_key = None
+    byok_proveedor = "anthropic"
     try:
         import base_de_datos
         import byok
         if base_de_datos.configurada():
             # begin() commits on exit: the trial consumption must persist.
             with base_de_datos.motor().begin() as conexion:
-                decision = byok.resolver_generacion_por_email(email, conexion, "anthropic")
-            byok.registrar_modo_generacion(decision.get("modo", "denegado"), decision.get("motivo"), "anthropic", email)
+                decision = byok.resolver_generacion_por_email(email, conexion, None)
+            byok.registrar_modo_generacion(decision.get("modo", "denegado"), decision.get("motivo"),
+                                           decision.get("proveedor", "anthropic"), email)
             if not decision.get("permitido", True):
                 raise CVError(
                     403,
                     decision.get("motivo", "No puedes generar sin clave propia ni generaciones gratuitas."),
                 )
             byok_api_key = _clave_propia_de(decision)
+            byok_proveedor = decision.get("proveedor") or "anthropic"
     except CVError:
         raise
     except Exception as exc:
@@ -1015,7 +1021,8 @@ def generar_cv_core(email: str, empresa: str, puesto: str,
         # invitada (con cuenta en Neon) va por call_llm_invitada: Claude y Groq, nunca Gemini.
         # La cuota y el tope mensual se miran ANTES de llamar a ningun modelo (ADR-010);
         # para la duena y para el modo heredado `cuota.generar` es solo la llamada.
-        llamar_invitada = lambda: call_llm_invitada(prompt, model=CV_MODEL, max_tokens=4096, api_key=byok_api_key)
+        llamar_invitada = lambda: call_llm_invitada(
+            prompt, model=CV_MODEL, max_tokens=4096, api_key=byok_api_key, proveedor=byok_proveedor)
         if byok_api_key:  # her own key: she pays the provider, so no quota, no cap, no owner fallback
             respuesta_llm = cuota.generar_con_clave_propia(llamar_invitada)
         else:
@@ -1284,16 +1291,19 @@ def generar_carta_core(email: str, empresa: str, puesto: str,
 
     # Puerta BYOK (igual que /generar-cv)
     byok_api_key = None
+    byok_proveedor = "anthropic"
     try:
         import base_de_datos
         import byok
         if base_de_datos.configurada():
             with base_de_datos.motor().begin() as conexion:
-                decision = byok.resolver_generacion_por_email(email, conexion, "anthropic")
-            byok.registrar_modo_generacion(decision.get("modo", "denegado"), decision.get("motivo"), "anthropic", email)
+                decision = byok.resolver_generacion_por_email(email, conexion, None)
+            byok.registrar_modo_generacion(decision.get("modo", "denegado"), decision.get("motivo"),
+                                           decision.get("proveedor", "anthropic"), email)
             if not decision.get("permitido", True):
                 raise CVError(403, decision.get("motivo", "No puedes generar sin clave propia ni generaciones gratuitas."))
             byok_api_key = _clave_propia_de(decision)
+            byok_proveedor = decision.get("proveedor") or "anthropic"
     except CVError:
         raise
     except Exception as exc:
@@ -1346,7 +1356,8 @@ def generar_carta_core(email: str, empresa: str, puesto: str,
     reservas = []  # ids of the quota rows of THIS request, to refund them if the letter is not delivered
     try:
         llamar_invitada = lambda: call_llm_invitada(
-            prompt, model=CARTA_MODEL, max_tokens=cuota.MAX_TOKENS_CARTA, api_key=byok_api_key)
+            prompt, model=CARTA_MODEL, max_tokens=cuota.MAX_TOKENS_CARTA, api_key=byok_api_key,
+            proveedor=byok_proveedor)
         if byok_api_key:  # her own key: she pays the provider, so no quota, no cap, no owner fallback
             respuesta_llm = cuota.generar_con_clave_propia(llamar_invitada)
         else:

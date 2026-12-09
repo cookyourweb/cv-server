@@ -185,10 +185,10 @@ Los mensajes DEBEN ser estos (en español, sin jerga, sin ids internos salvo el 
 | listo repetido | `Ya tenías este CV hecho, no se te ha cobrado de nuevo: {link}` |
 | fallido | `No se pudo generar el CV. No se te descontó nada de tu cuota. Puedes intentarlo de nuevo.` |
 | interrumpido | `La generación se interrumpió (el servidor se reinició). No se te descontó nada. Vuelve a pedirlo.` |
-| rechazado (cuota) | `Has llegado al límite de tu cuota de este mes. Se renueva el {se_renueva}.` |
+| rechazado (cuota) | `Has llegado al límite de tu cuota de este mes. Se renueva el {se_renueva}. Si quieres seguir ahora sin pagar, crea una clave gratuita de Groq y añádela en tu panel, en Cuenta → Tu clave de IA: esas generaciones usan tu clave y no cuentan en esta cuota.` |
 | no encontrado | `No encuentro ese trabajo.` |
 
-- "rechazado" por tope global DEBERÍA decir `El servicio ha llegado a su límite de gasto de este mes. Se renueva el {se_renueva}.` (texto complementario, mismo patrón).
+- "rechazado" por tope global DEBERÍA decir `El servicio ha llegado a su límite de gasto de este mes. Se renueva el {se_renueva}. Si quieres seguir ahora sin pagar, crea una clave gratuita de Groq y añádela en tu panel, en Cuenta → Tu clave de IA: esas generaciones usan tu clave y no cuentan en esta cuota.` (texto complementario, mismo patrón; la clave propia también se salta el tope, ADR-010 9-dic). Sin URL a propósito: no se pudo verificar la página de claves de Groq.
 - El mensaje de "fallido" solo puede decir "no se te descontó" si la reserva fue realmente devuelta (R31).
 
 ## I. Infraestructura y pruebas

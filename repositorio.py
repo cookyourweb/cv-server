@@ -289,6 +289,13 @@ class RepositorioDeUsuaria:
             {"u": self._usuario_id, "p": proveedor},
         ).first() is not None
 
+    def proveedor_de_clave_reciente(self) -> str | None:
+        """Provider of the key she saved last (None without keys): the one she chose most recently."""
+        return self._c.execute(
+            text("SELECT proveedor FROM claves_api WHERE usuario_id = :u "
+                 "ORDER BY actualizado_en DESC, proveedor LIMIT 1"),
+            {"u": self._usuario_id}).scalar()
+
     def trial_restante(self) -> int:
         return self._c.execute(
             text("SELECT trial_generaciones FROM usuarios WHERE id = :u"),

@@ -120,7 +120,7 @@ def test_generar_rechazado_por_cuota_dice_cuando_se_renueva_y_no_es_un_fallo_mud
     t = _trabajo("rechazado", codigo="cuota", resultado={"se_renueva": "2030-02-01"})
     r = _generar(Montaje(pedido=Pedido(t, True, False)))
     assert r["estado"] == "fallido"
-    assert r["mensaje"] == "Has llegado al límite de tu cuota de este mes. Se renueva el 01/02/2030."
+    assert r["mensaje"] == "Has llegado al límite de tu cuota de este mes. Se renueva el 01/02/2030. Si quieres seguir ahora sin pagar, crea una clave gratuita de Groq y añádela en tu panel, en Cuenta → Tu clave de IA: esas generaciones usan tu clave y no cuentan en esta cuota."
 
 
 @pytest.mark.parametrize("estado,codigo,esperado", [

@@ -88,7 +88,7 @@ def validar_api_key(proveedor: str, api_key: str) -> bool:
         return api_key.startswith("gsk_")
     return False
 
-def resolver_generacion(repo, proveedor: str = "anthropic") -> dict:
+def resolver_generacion(repo, proveedor: str | None = "anthropic") -> dict:
     """Decide si una usuaria puede generar, y con qué fuente de clave.
 
     Modos posibles:
@@ -100,7 +100,14 @@ def resolver_generacion(repo, proveedor: str = "anthropic") -> dict:
     via trial está habilitada por configuración. La reserva del trial se hace
     antes de la llamada al modelo, así que si la generación falla, el consumo
     no se revierte en esta V1.
+
+    `proveedor=None`: sirve la clave propia de cualquier proveedor (Anthropic o Groq). Si tiene
+    las dos, gana la guardada más recientemente (byok no tiene un marcador de "activa": guardar
+    una clave es elegirla). La decisión lleva `proveedor` para que quien llama use la cadena
+    correcta.
     """
+    if proveedor is None:
+        proveedor = repo.proveedor_de_clave_reciente() or "anthropic"
     if repo.tiene_clave_api(proveedor):
         try:
             clave = repo.obtener_clave_api(proveedor)
@@ -108,6 +115,7 @@ def resolver_generacion(repo, proveedor: str = "anthropic") -> dict:
                 "permitido": True,
                 "modo": "key",
                 "clave": clave,
+                "proveedor": proveedor,
                 "motivo": None,
             }
         except ErrorDeCifrado:
@@ -146,7 +154,7 @@ def _es_propietaria(email: str) -> bool:
     return bool(email) and email.strip().lower() in lista
 
 
-def resolver_generacion_por_email(email: str, conexion, proveedor: str = "anthropic") -> dict:
+def resolver_generacion_por_email(email: str, conexion, proveedor: str | None = "anthropic") -> dict:
     """Resolve a BYOK decision from an email. Fails closed: any doubt means denied."""
     if _es_propietaria(email):
         return {"permitido": True, "modo": "propietaria", "clave": None, "motivo": None}

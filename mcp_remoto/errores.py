@@ -10,9 +10,14 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 _RENUEVA_SIN_FECHA = "mes que viene"
 
+# Her own key skips both the quota and the global cap (ADR-010, amended 9-dic), so both refusals say it.
+_CLAVE_PROPIA = ("Si quieres seguir ahora sin pagar, crea una clave gratuita de Groq y añádela en tu panel, "
+                 "en Cuenta → Tu clave de IA: esas generaciones usan tu clave y no cuentan en esta cuota.")
+
 _TEXTOS = {
-    "cuota_agotada": "Has llegado al límite de tu cuota de este mes. Se renueva el {se_renueva}.",
-    "tope_mensual": "El servicio ha llegado a su límite de gasto de este mes. Se renueva el {se_renueva}.",
+    "cuota_agotada": "Has llegado al límite de tu cuota de este mes. Se renueva el {se_renueva}. " + _CLAVE_PROPIA,
+    "tope_mensual": "El servicio ha llegado a su límite de gasto de este mes. Se renueva el {se_renueva}. "
+                    + _CLAVE_PROPIA,
     "no_invitada": "Tu cuenta todavía no está en la lista de invitadas. Pide acceso a quien te invitó.",
     "sin_perfil_notion": "No encuentro tu perfil en el sistema. Primero hay que darte de alta; "
                          "no se te ha descontado nada.",

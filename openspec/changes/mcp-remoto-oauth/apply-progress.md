@@ -196,4 +196,19 @@ Rama `fix/byok-sin-cuota` (desde `mcp/verify-arreglos`, sin subir). Decisión de
 - [x] Trial: sigue pagado por la dueña y pasa por cuota y tope (tests).
 - [x] Tests nuevos: `tests/test_byok_sin_cuota.py` (16). RED visto (12 rojos por la razón correcta: 429, fila en el libro, cadena de la dueña llamada). Mutaciones: `if False` en la rama propia -> 10 rojos; quitar la guarda de clave vacía -> 2; usar `call_llm_calidad` en la rama propia -> 8; quitar el no-fallback de `llm.py` -> 1 (test existente). Ningún test existente modificado.
 - [x] ADR-010 enmendado, nota en spec 003.
-- [ ] PENDIENTE (bloqueado, hallazgo): mensajes de cuota (R32 / `_RECHAZOS_DE_CUOTA`) y texto del panel. Hallazgo: la puerta de generación solo resuelve el proveedor `"anthropic"`; una clave de Groq se guarda pero NUNCA se usa para generar. Decir «Anthropic o Groq» sería falso. Hay que decidir: (a) mensajes y panel solo con Anthropic, o (b) soportar Groq en la generación primero.
+- [x] (RESUELTO en `fix/byok-groq`, ver sección siguiente) mensajes de cuota (R32 / `_RECHAZOS_DE_CUOTA`) y texto del panel. Hallazgo: la puerta de generación solo resuelve el proveedor `"anthropic"`; una clave de Groq se guarda pero NUNCA se usa para generar. Decir «Anthropic o Groq» sería falso. Hay que decidir: (a) mensajes y panel solo con Anthropic, o (b) soportar Groq en la generación primero.
+
+
+# apply-progress: BYOK con Groq (9-dic)
+
+Rama `fix/byok-groq` (desde `fix/byok-sin-cuota`, sin subir). Decisión de Verónica: la salida gratis cuando se acaba la cuota es su propia clave de Groq.
+
+- [x] `byok.resolver_generacion(repo, None)`: sirve la clave propia de cualquier proveedor. Con las dos, gana la guardada más recientemente (`repositorio.proveedor_de_clave_reciente`, por `actualizado_en`; no hay marcador de "activa"). La decisión lleva `proveedor`. Con el valor por defecto (`"anthropic"`) todo igual que antes.
+- [x] `llm.call_llm_invitada(..., proveedor="groq")`: una sola llamada a Groq con SU clave y `GROQ_MODEL` (`openai/gpt-oss-120b`); fallo -> `RuntimeError` con tipo y código HTTP (nunca el texto de la excepción) -> 503. Sin clave -> falla cerrado, nunca usa `GROQ_API_KEY` de la dueña.
+- [x] `server.py` (CV y carta): resuelve con `None`, pasa `proveedor` a la cadena; misma rama `generar_con_clave_propia`.
+- [x] Mensajes verdaderos: `_RECHAZOS_DE_CUOTA` (cuota y tope) y `errores.py` + spec R32. Sin URL de Groq (no verificada).
+- [x] Guardrails del CV corren igual con Groq (test con LLM falso, cifra inventada detectada).
+- [x] Tests nuevos: `tests/test_byok_groq.py` (14), `tests/test_byok_groq_rutas.py` (11, BD real). RED: 20 de 25 rojos con el código antiguo (el de guardrails nace verde: protege una garantía existente; su mutación lo pone rojo). Mutaciones, todas rojas: orden ASC de precedencia, ignorar la clave propia en la cabecera, aceptar Groq sin clave, mensaje con `str(e)`, rama propia no aplicada a Groq, `proveedor` fijo en el server, `proveedor` fijo en byok, guardrails saltados con Groq, quitar la frase de cuota en server y en errores.
+- Tests EXISTENTES modificados (solo el texto esperado de los mensajes, que cambia a propósito): `tests/test_mcp_errores.py` (2 tests; `endswith` -> `startswith` con el prefijo completo), `tests/test_mcp_herramientas.py` (1).
+- **Recomendación antes de decírselo a las usuarias:** un CV hecho con Groq puede leerse distinto que uno de Claude. Pasar las evals del laboratorio (`buscartrabajo-privado/lab-a2a`) con el modelo de Groq y comparar. No se hizo ninguna llamada real a un modelo.
+

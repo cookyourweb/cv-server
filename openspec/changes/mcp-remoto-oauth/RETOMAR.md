@@ -37,11 +37,12 @@ Ramas encadenadas, cada una sale de la anterior. Todas están subidas a `origin`
 | `mcp/j3a2-herramientas` | `identidad.py`, `resumen.py`, `recientes`, `herramientas.py` (`generar_cv`/`consultar_cv`, anotaciones, descripción) | ✅ (subida, sin fusionar) |
 | `mcp/j3b1-retencion-espera` | Retención de trabajos (7 d / 24 h, limpieza perezosa), `borrar_cuenta` con tablas MCP, `espera.py` (20 s + progreso), variables de espera/hosts/orígenes | ✅ (subida, sin fusionar) |
 | `mcp/j3b2-transporte` | `transporte.py` (adaptador MCP), `/mcp` sin sesión con Origin/Host, ciclo de vida en el lifespan, `servicios.py`, cableado en `api.py`, e2e | ✅ (subida, sin fusionar) |
-| `mcp/pr6-docs` | `docs/ADR-013-mcp-remoto-oauth.md`, `docs/RUNBOOK-mcp-remoto.md`, README, CHANGELOG, AGENTS | ✅ (sin subir) |
-| `mcp/verify-arreglos` | Arreglos de la verificación: C1 (test 0008), W1 (test e2e PKCE), W3 (logs sin traceback), S1/S3 | ✅ (sin subir) |
-| `fix/byok-sin-cuota` | La clave propia (BYOK) no gasta la cuota ni el tope de la dueña; sin fallback a claves de la dueña. **Nueva punta de la cadena** | ✅ (sin subir) |
+| `mcp/pr6-docs` | `docs/ADR-013-mcp-remoto-oauth.md`, `docs/RUNBOOK-mcp-remoto.md`, README, CHANGELOG, AGENTS | ✅ (subida) |
+| `mcp/verify-arreglos` | Arreglos de la verificación: C1 (test 0008), W1 (test e2e PKCE), W3 (logs sin traceback), S1/S3 | ✅ (subida) |
+| `fix/byok-sin-cuota` | La clave propia (BYOK) no gasta la cuota ni el tope de la dueña; sin fallback a claves de la dueña | ✅ (subida) |
+| `fix/byok-groq` | La clave propia puede ser de Groq (gratis) además de Anthropic; mensajes de cuota que lo dicen. **Nueva punta de la cadena** (panel: rama `fix/clave-ia-groq`, repo `panel-empleo`) | ✅ (sin subir) |
 
-**Siguiente: la puesta en marcha `[VERO]`** (lista de abajo; versión ordenada en `docs/RUNBOOK-mcp-remoto.md`). La verificación está hecha y sus arreglos (C1, W1, W3) en `mcp/verify-arreglos`, que es la nueva punta de la cadena (se fusiona la última, tras `mcp/pr6-docs`). W2 y W4 quedan como decisión/aviso para Verónica.
+**Siguiente: la puesta en marcha `[VERO]`** (lista de abajo; versión ordenada en `docs/RUNBOOK-mcp-remoto.md`). La verificación está hecha y sus arreglos (C1, W1, W3) en `mcp/verify-arreglos`, que ya NO es la punta: la punta es `fix/byok-groq` (se fusionan en orden, la última al final). W2 y W4 quedan como decisión/aviso para Verónica.
 
 ### Relevo PR6 / puesta en marcha
 
@@ -120,3 +121,8 @@ Todo el código del cambio está hecho y probado (suite: 2530 passed + 2 flaky c
 1. ¿Se devuelve la prueba BYOK si falla la generación? Hoy no se devuelve.
 2. ¿Qué Start Command tiene hoy Render? Se cree que es `gunicorn server:app`.
 3. ¿El cliente de Google del panel es de tipo «Web application»?
+
+### Decisión de Verónica (9-dic): Groq gratis como salida cuando se acaba la cuota
+
+Si se le acaba la cuota del mes, la forma gratuita de seguir es su PROPIA clave de Groq (Groq tiene capa gratis). Hecho en `fix/byok-groq`: la puerta de generación sirve la clave propia sea Anthropic o Groq (con las dos, gana la última guardada), con las mismas garantías (ni cuota, ni tope, ni fila, sin fallback a claves de la dueña). Mensajes de cuota/tope y R32 actualizados. Panel en `fix/clave-ia-groq`. Antes de recomendarlo: comprobar la calidad de un CV hecho con Groq con las evals del laboratorio (`buscartrabajo-privado/lab-a2a`).
+

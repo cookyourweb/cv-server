@@ -35,19 +35,20 @@ def test_listo_repetido_avisa_de_que_no_se_cobro_otra_vez():
 
 def test_rechazado_por_cuota_y_por_tope_dicen_cuando_se_renueva():
     assert errores.mensaje_de_estado("rechazado", codigo="cuota", se_renueva="2030-02-01") == (
-        "Has llegado al límite de tu cuota de este mes. Se renueva el 01/02/2030.")
+        "Has llegado al límite de tu cuota de este mes. Se renueva el 01/02/2030. Si quieres seguir ahora sin pagar, crea una clave gratuita de Groq y añádela en tu panel, en Cuenta → Tu clave de IA: esas generaciones usan tu clave y no cuentan en esta cuota.")
     assert errores.mensaje_de_estado("rechazado", codigo="tope", se_renueva="2030-02-01") == (
-        "El servicio ha llegado a su límite de gasto de este mes. Se renueva el 01/02/2030.")
+        "El servicio ha llegado a su límite de gasto de este mes. Se renueva el 01/02/2030. Si quieres seguir ahora sin pagar, crea una clave gratuita de Groq y añádela en tu panel, en Cuenta → Tu clave de IA: esas generaciones usan tu clave y no cuentan en esta cuota.")
 
 
 def test_rechazado_sin_fecha_no_inventa_una():
     assert errores.mensaje_de_estado("rechazado", codigo="cuota") == (
-        "Has llegado al límite de tu cuota de este mes. Se renueva el mes que viene.")
+        "Has llegado al límite de tu cuota de este mes. Se renueva el mes que viene. Si quieres seguir ahora sin pagar, crea una clave gratuita de Groq y añádela en tu panel, en Cuenta → Tu clave de IA: esas generaciones usan tu clave y no cuentan en esta cuota.")
 
 
 def test_fecha_de_renovacion_ilegible_no_se_cuela_en_el_mensaje():
     texto = errores.mensaje_de_estado("rechazado", codigo="cuota", se_renueva="<script>")
-    assert "<script>" not in texto and texto.endswith("Se renueva el mes que viene.")
+    assert "<script>" not in texto and texto.startswith(
+        "Has llegado al límite de tu cuota de este mes. Se renueva el mes que viene. ")
 
 
 def test_no_encontrado_es_un_solo_texto():
