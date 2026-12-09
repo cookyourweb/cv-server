@@ -41,12 +41,12 @@ El MCP remoto mantiene la regla de hoy: solo genera para usuarias que existen en
 - [x] 2.6 RED: `mcp_remoto/config.py` lee al llamar; con flag activo y falta de BD/secreto/URL no monta nada (falla cerrado) (R17, R38, R37).
 
 ## PR3: proveedor del SDK + login Google (depende de PR2). Se prevé > 400: se parte en 3a y 3b
-- [ ] 3.0 (primero, antes de escribir código) Dependencias: `pip install --dry-run mcp==2.3.0` contra `fastapi==0.115.6` (starlette < 0.42) y `sse-starlette>=3`. Si choca, subir FastAPI en un commit propio y correr toda la suite; medir RAM con el SDK cargado (512 MB). Sale el diff de `requirements.txt`.
+- [x] 3.0 (primero, antes de escribir código) Dependencias: `pip install --dry-run mcp==2.3.0` contra `fastapi==0.115.6` (starlette < 0.42) y `sse-starlette>=3`. Si choca, subir FastAPI en un commit propio y correr toda la suite; medir RAM con el SDK cargado (512 MB). Sale el diff de `requirements.txt`.
 ### PR3a: núcleo
-- [ ] 3.1 RED (BD local): `mcp_remoto/almacen.py`: canje atómico de código (segundo canje falla y revoca familia); rotación de refresh (R8, R9).
-- [ ] 3.2 RED: `proveedor.py` authorize: sin `code_challenge` o no S256 -> `invalid_request` sin código; redirect no registrado -> error sin redirigir (R4, R9b). MUT.
-- [ ] 3.3 RED: token: `code_verifier` malo -> `invalid_grant`; `resource` ajeno -> `invalid_target` (R4, R5, R8). MUT.
-- [ ] 3.4 RED: `load_access_token` con `aud` ajena, caducado o revocado -> 401 (`validate_token_resource=True`) (R6, R3). MUT.
+- [x] 3.1 RED (BD local): `mcp_remoto/almacen.py`: canje atómico de código (segundo canje falla y revoca familia); rotación de refresh (R8, R9).
+- [x] 3.2 RED: `proveedor.py` authorize: sin `code_challenge` o no S256 -> `invalid_request` sin código; redirect no registrado -> error sin redirigir (R4, R9b). MUT.
+- [x] 3.3 RED: token: `code_verifier` malo -> `invalid_grant`; `resource` ajeno -> `invalid_target` (R4, R5, R8). MUT.
+- [x] 3.4 RED: `load_access_token` con `aud` ajena, caducado o revocado -> 401 (`validate_token_resource=True`) (R6, R3). MUT.
 ### PR3b: Google + montaje
 - [ ] 3.5 RED: `consentimiento.py`: pantalla por cliente (nombre, host de vuelta), cookie `__Host-`, `state` propio hacia Google; `state` distinto aborta (R9b, R7). Google simulado.
 - [ ] 3.6 RED: callback usa `autenticacion.verificar_token`; no invitada -> `access_denied` sin código; `email_verified` false rechazado (R11, R12). MUT. `[VERO]` crear/rotar client secret de Google, añadir la redirect URI nueva, confirmar tipo "Web application"; el secreto va solo a variables de entorno de Render.

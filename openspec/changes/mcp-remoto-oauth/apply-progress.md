@@ -48,3 +48,18 @@ Rama `mcp/pr2-logica-oauth` (desde `mcp/pr1-migracion-0008`). 6 commits. Codigo 
 - [x] 2.6 `mcp_remoto/config.py`: `ConfiguracionMCP.desde_entorno()` (al llamar), `decidir_montaje` falla cerrado (MCP_URL_PUBLICA, DATABASE_URL, GOOGLE_OAUTH_CLIENT_SECRET; solo nombres), campos secretos `repr=False`. 37 tests. MUT 11: todas mueren.
 - Suite completa (BD local): 1985 passed, 4 skipped, 2 failed (flaky conocidos de `test_yo_modos.py`), 77 s.
 - Tests existentes modificados: ninguno.
+
+
+# apply-progress: slice PR3a (proveedor, nucleo)
+
+Rama `mcp/pr3a-proveedor-nucleo` (desde `mcp/pr2-logica-oauth`). Commits: 3.0 `5d2caa3`, 3.1 almacen, 3.2-3.4 proveedor. Codigo 376 lineas (almacen 163 + proveedor 213) + 508 de tests.
+
+- [x] 3.0 `mcp==2.3.0` + `sse-starlette==3.0.3` fijado a mano (las 3.7+ piden starlette>=0.49; FastAPI 0.115.6 exige <0.42). Sin subir FastAPI; `pip check` limpio (starlette 0.41.3). RAM (RSS): api.py solo 93 MB; con el SDK MCP completo (MCPServer + streamable http) 112 MB; limite Render 512 MB.
+- [x] 3.1 `mcp_remoto/almacen.py`: canje atomico (UN UPDATE `estado='emitido' AND caduca_en>ahora`; si ya estaba canjeado se revoca la familia), rotacion de refresh (UPDATE con `usado_en IS NULL`; un refresh usado dos veces revoca la familia), tokens solo como hash (acceso 1 h, refresco 30 d), lecturas `leer_acceso`/`leer_refresh`, `revocar_por_token`. RED: stub, 7 rojos por asercion. MUT 14/14 mueren (tras anadir un test de `cargar_codigo` caducado, que era superviviente). El trabajo previo del agente cortado: `almacen.py` estaba VACIO (0 lineas); los tests (136 lineas) estaban bien planteados y se mantuvieron.
+- [x] 3.2 `proveedor.py` authorize: challenge S256 de 43 chars base64url (si no, invalid_request sin guardar nada); `resource` ajeno -> invalid_target; `ClienteCV.validate_redirect_uri` usa `redirect_uri_valida` (exacta + loopback con otro puerto) y el SDK responde 400 SIN redirigir; guarda la solicitud (hash) y manda a `/oauth/consentimiento`.
+- [x] 3.3 token: `exchange_authorization_code` canjea y emite en UNA transaccion; el `invalid_grant` se lanza FUERA de ella (si no, el rollback deshace la revocacion de la familia). `resource` ajeno -> invalid_target tambien en /token via `endurecer_rutas` (el SDK 2.3.0 NO pasa el `resource` del /token al proveedor: lo ignora) y sobre el recurso guardado en codigo/refresh. Un codigo/refresh de otro cliente no se gasta.
+- [x] 3.4 `load_access_token`: hash conocido, tipo acceso, no revocado, no caducado y audiencia = nuestro MCP (si no -> None -> 401 con `resource_metadata`). Probado tambien con el middleware real del SDK.
+- MUT proveedor 25: 24 mueren; 1 superviviente (lanzar el error DENTRO de la transaccion cuando `canjear_codigo` pierde la carrera tras la comprobacion previa): solo se alcanza con concurrencia real; el invariante lo cubre a nivel almacen `test_concurrent_redeems_have_exactly_one_winner` y el comentario del codigo. Mutaciones que SOBREVIVIAN en la 1a pasada (comprobaciones de cliente, `resource` del refresh, alcances) se arreglaron con tests nuevos y comprobaciones previas.
+- Hallazgos SDK 2.3.0: `/revoke` exige la clave `client_secret` aunque vaya vacia (clientes publicos); `RevocationOptions` viene apagado (activarlo en el montaje, 3.6); el SDK compara redirect_uri exacto (por eso `ClienteCV`).
+- Suite completa (BD local): 2024 passed, 4 skipped, 2 failed (flaky conocidos `test_yo_modos.py`), 71 s.
+- Tests existentes modificados: ninguno.
