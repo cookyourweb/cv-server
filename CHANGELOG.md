@@ -15,7 +15,7 @@ Service in production: `https://cv-server-ggd8.onrender.com` (Render).
 > If you change the module or the start flags, **it has to be changed in both
 > places**. The good command, with the timeout that CV generation needs:
 >
->     gunicorn server:app --bind 0.0.0.0:$PORT --timeout 120
+>     alembic upgrade head && gunicorn server:app --bind 0.0.0.0:$PORT --timeout 120
 > **9 Dec 2026: the repo now starts with uvicorn (PR0 of `mcp-remoto-oauth`).** The
 > `Procfile` and the `Dockerfile` already say `uvicorn api:app`, but Render still runs
 > whatever the dashboard says, so nothing changes in production until someone edits
@@ -27,11 +27,11 @@ Service in production: `https://cv-server-ggd8.onrender.com` (Render).
 >
 > New Start Command (paste in the dashboard):
 >
->     uvicorn api:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers --forwarded-allow-ips='*' --timeout-graceful-shutdown 20
+>     alembic upgrade head && uvicorn api:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers --forwarded-allow-ips='*' --timeout-graceful-shutdown 20
 >
 > Rollback (paste the old one back, no redeploy of code needed):
 >
->     gunicorn server:app --bind 0.0.0.0:$PORT --timeout 120
+>     alembic upgrade head && gunicorn server:app --bind 0.0.0.0:$PORT --timeout 120
 >
 > After the change check `/health`, `/` and one panel call with CORS. Local dev with the
 > panel now needs `CORS_ORIGENES=http://localhost:4200` (FastAPI no longer adds it by itself).
