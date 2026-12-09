@@ -24,3 +24,14 @@ Rama `mcp/pr0-uvicorn` (desde `mcp/pr-t-bd-hermetica`). 4 commits, ~380 lineas.
 Diferencias de paridad: Flask-only `GET /static/{filename}` (no hay carpeta static; excepcion). FastAPI-only: `/docs`, `/redoc`, `/openapi.json`, `/docs/oauth2-redirect`, `/buscar-para-usuaria/progress`, `/resumen-pendientes` (excepciones declaradas). Corregidas: `/` y CORS. Comportamiento cambiado: FastAPI ya no añade `localhost:4200` solo (hace falta `CORS_ORIGENES`, como Flask).
 Tests existentes modificados: ninguno.
 Suite completa: 1761 passed, 3 skipped, 2 failed en 62 s; los 2 rojos son los flaky conocidos de `test_yo_modos.py`.
+
+# apply-progress: slice PR1 (migracion 0008)
+
+Rama `mcp/pr1-migracion-0008` (desde `mcp/pr0-uvicorn`). ~230 lineas.
+
+- [x] 1.1 `migraciones/versions/0008_mcp_oauth.py` (`mcp_clientes`, `mcp_codigos`, `mcp_tokens`; SQL a mano con IF NOT EXISTS; downgrade que borra las 3) + `tests/test_migracion_0008.py` (9 tests, 1 destructivo). RED: 8 rojos por `NoSuchTable`/relacion inexistente. CHECK de `origen`/`estado`/`tipo`, UNIQUE de `codigo_hash` (admite NULL), FK a `usuarios` ON DELETE CASCADE en codigos y tokens, indices de caducidad/familia/usuario, y ninguna columna con secreto en claro (solo `hash`, `solicitud_hash`, `codigo_hash`). El test destructivo baja a 0007, hace foto de columnas/CHECK/FK/indices de las tablas existentes, sube y exige que sean identicas.
+  MUT (todas en rojo): CHECK origen, CHECK tipo, CHECK estado -> 1 rojo cada una; sin CASCADE en tokens o en codigos -> 2 rojos; `ALTER TABLE usuarios` extra -> rojo en el destructivo; sin indice `familia_id` -> rojo; `codigo_hash` sin UNIQUE -> rojo.
+- [ ] 1.2 `[VERO]` aplicar 0008 en Neon prod (pendiente; backup antes).
+- `repositorio.borrar_cuenta`: NO se toca aqui. La lista explicita se amplia en J3.9 (con `trabajos_cv`); hoy `DELETE /cuenta` ya limpia las tablas nuevas por CASCADE (probado).
+- Suite completa (BD local, destructivos activos): 1773 passed, 2 failed, 65 s. Los 2 son los flaky conocidos de `test_yo_modos.py`.
+- Tests existentes modificados: ninguno.

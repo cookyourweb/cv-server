@@ -29,7 +29,7 @@ El MCP remoto mantiene la regla de hoy: solo genera para usuarias que existen en
 - [ ] 0.5 `[VERO]` Confirmar el Start Command actual del dashboard (P2), cambiarlo ella o dar OK, y probar `/health` + panel. Rollback: volver a `gunicorn server:app`.
 
 ## PR1: migración 0008 (depende de PR0, PR-T)
-- [ ] 1.1 RED (`tests/test_migracion_0008.py`, marca `bd`): CHECKs de `origen`/`tipo`/`estado` rechazan valores ajenos; borrar la usuaria hace CASCADE en `mcp_codigos`/`mcp_tokens`; `downgrade` ida y vuelta (`bd_destructiva`); no toca tablas existentes (R35, R9 hash). GREEN: `migraciones/versions/0008_mcp_oauth.py`.
+- [x] 1.1 RED (`tests/test_migracion_0008.py`, marca `bd`): CHECKs de `origen`/`tipo`/`estado` rechazan valores ajenos; borrar la usuaria hace CASCADE en `mcp_codigos`/`mcp_tokens`; `downgrade` ida y vuelta (`bd_destructiva`); no toca tablas existentes (R35, R9 hash). GREEN: `migraciones/versions/0008_mcp_oauth.py`.
 - [ ] 1.2 `[VERO]` aplicar 0008 en Neon prod: solo tras OK y backup.
 
 ## PR2: lógica pura (depende de PR1; el código puro puede arrancar ya)
