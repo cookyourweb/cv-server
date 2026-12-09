@@ -117,6 +117,8 @@ def rutas_consentimiento(d: DepsConsentimiento) -> list[Route]:
         return await anyio.to_thread.run_sync(trabajo)
 
     async def _solicitud(clave: str) -> almacen.Solicitud | None:
+        if not clave:
+            return None
         return await _bd(almacen.leer_solicitud, hash_token(clave), d.reloj())
 
     async def pantalla(request: Request) -> Response:
@@ -171,13 +173,13 @@ def rutas_consentimiento(d: DepsConsentimiento) -> list[Route]:
         try:
             id_token = await anyio.to_thread.run_sync(d.canjear_google, codigo_google, datos["v"], redirect_google)
             identidad = await anyio.to_thread.run_sync(d.verificar, id_token)
+            usuario = await anyio.to_thread.run_sync(d.resolver_usuario, identidad) \
+                if await anyio.to_thread.run_sync(d.autorizar, identidad) else None
         except ErrorDeAutenticacion:
             return _volver_al_cliente(sol, error="access_denied", error_description="Cuenta de Google no válida")
         except Exception as e:  # Google caido, claves no disponibles...: nunca se vuelca el mensaje
             logger.warning("login con Google no completado: %s", type(e).__name__)
             return _volver_al_cliente(sol, error="temporarily_unavailable", error_description="Google no responde")
-        usuario = await anyio.to_thread.run_sync(d.resolver_usuario, identidad) \
-            if await anyio.to_thread.run_sync(d.autorizar, identidad) else None
         if usuario is None:
             return _volver_al_cliente(sol, error="access_denied", error_description="Cuenta no invitada")
         codigo = secrets.token_urlsafe(32)

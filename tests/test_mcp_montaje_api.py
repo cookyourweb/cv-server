@@ -1,0 +1,49 @@
+"""Cableado de `api.py` con el MCP remoto: apagado por defecto y sin tocar ninguna ruta existente (R17)."""
+import pytest
+from fastapi import FastAPI
+from starlette.testclient import TestClient
+
+import api
+
+RUTAS_MCP = ("/authorize", "/token", "/register", "/revoke", "/.well-known/oauth-authorization-server",
+             "/.well-known/oauth-protected-resource/mcp", "/oauth/consentimiento", "/oauth/google/callback")
+
+
+def test_the_real_app_mounts_nothing_when_the_flag_is_off():
+    rutas = {getattr(r, "path", None) for r in api.app.routes}
+    assert not rutas & set(RUTAS_MCP)
+    assert not [r for r in api.app.routes if r.__class__.__name__ == "Mount" and r.path in ("", "/")]
+
+
+def test_montar_mcp_with_the_flag_off_changes_nothing():
+    destino = FastAPI()
+    antes = list(destino.routes)
+    assert api.montar_mcp(destino, entorno={"MCP_REMOTO_ACTIVO": "0"}) is False
+    assert list(destino.routes) == antes
+
+
+@pytest.mark.bd
+def test_montar_mcp_with_the_flag_on_mounts_the_oauth_routes_and_keeps_ours(url_de_pruebas, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", url_de_pruebas)
+    destino = FastAPI()
+
+    @destino.get("/propia")
+    def propia():
+        return {"ok": True}
+
+    entorno = {"MCP_REMOTO_ACTIVO": "1", "MCP_URL_PUBLICA": "https://cv.example", "DATABASE_URL": url_de_pruebas,
+               "GOOGLE_OAUTH_CLIENT_SECRET": "secreto-de-pruebas"}
+    assert api.montar_mcp(destino, entorno=entorno) is True
+    http = TestClient(destino, base_url="https://cv.example")
+    assert http.get("/.well-known/oauth-authorization-server").status_code == 200
+    assert http.get("/propia").json() == {"ok": True}
+    assert http.post("/register").status_code == 404
+
+
+def test_the_mcp_is_wired_with_the_panels_guest_check_and_the_google_audience(monkeypatch):
+    from mcp_remoto import montaje
+    vistos = {}
+    monkeypatch.setattr(montaje, "montar", lambda destino, **kw: vistos.update(kw) or False)
+    api.montar_mcp(FastAPI(), entorno={})
+    assert vistos["autorizar"] is api._autorizar_invitada
+    assert vistos["google_client_id"] == api.server.CONFIG_OIDC.audiencia

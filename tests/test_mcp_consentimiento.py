@@ -92,10 +92,15 @@ def mundo(motor, par):
             raise m.id_token
         return m.id_token() if callable(m.id_token) else m.id_token
 
+    def resolver(identidad):
+        if isinstance(m.resuelve, Exception):
+            raise m.resuelve
+        return m.uid if m.resuelve else None
+
     deps = DepsConsentimiento(
         config=CONFIG, motor=motor, buscar_cliente=buscar, google_client_id=GOOGLE_CLIENT, canjear_google=canjear,
         verificar=partial(verificar_token, config=OIDC, claves=claves),
-        autorizar=lambda identidad: m.invitada, resolver_usuario=lambda identidad: m.uid if m.resuelve else None)
+        autorizar=lambda identidad: m.invitada, resolver_usuario=resolver)
     m.http = TestClient(Starlette(routes=rutas_consentimiento(deps)), base_url=BASE, follow_redirects=False)
     yield m
     with motor.begin() as c:
@@ -171,6 +176,11 @@ def test_a_missing_expired_or_used_request_shows_an_error_and_sets_no_cookie(mun
             almacen.emitir_codigo(c, hash_token(s), mundo.uid, hash_token("x"), _ahora() + timedelta(minutes=5))
     r = mundo.http.get("/oauth/consentimiento", params={"solicitud": s})
     assert r.status_code == 400 and "set-cookie" not in r.headers
+
+
+@pytest.mark.parametrize("params", [{}, {"solicitud": ""}])
+def test_a_consent_page_without_a_request_id_is_a_clean_400(mundo, params):
+    assert mundo.http.get("/oauth/consentimiento", params=params).status_code == 400
 
 
 def test_a_request_of_a_client_that_no_longer_exists_shows_an_error(mundo):
@@ -327,6 +337,14 @@ def test_if_the_exchange_with_google_fails_the_client_gets_an_error_and_no_code(
     q = parse_qs(urlsplit(r.headers["location"]).query)
     assert q["error"] == ["temporarily_unavailable"] and "code" not in q and _fila(mundo, s).codigo_hash is None
     assert "google caido" not in r.headers["location"]
+
+
+def test_if_the_database_fails_while_resolving_the_person_the_client_gets_an_error_and_no_code(mundo):
+    mundo.resuelve = RuntimeError("bd caida")
+    s = _solicitud(mundo)
+    r, _ = _volver(mundo, s)
+    q = parse_qs(urlsplit(r.headers["location"]).query)
+    assert q["error"] == ["temporarily_unavailable"] and "code" not in q and _fila(mundo, s).codigo_hash is None
 
 
 def test_the_callback_cannot_be_replayed_to_get_a_second_code(mundo):

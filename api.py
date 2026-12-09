@@ -807,3 +807,25 @@ def fijar_extraccion(req: AjusteDeExtraccion):
     """Kill switch del gasto de extracción (solo machine key). Delega en alta_core."""
     return alta_core.fijar_extraccion_core(req.activa)
 
+
+
+# --- MCP remoto con OAuth propio (cambio mcp-remoto-oauth). Apagado salvo MCP_REMOTO_ACTIVO=1. Va AL FINAL:
+# la sub-app se monta en "/" y asi las rutas de arriba siempre ganan. PR4 conectara los clientes (CIMD, prerregistro).
+async def _sin_clientes(client_id: str):
+    return None
+
+
+def montar_mcp(destino=None, entorno=None) -> bool:
+    from functools import partial
+    from autenticacion import verificar_token
+    from mcp_remoto import montaje
+
+    return montaje.montar(
+        app if destino is None else destino, entorno=entorno, motor=base_de_datos.motor,
+        buscar_cliente=_sin_clientes, autorizar=_autorizar_invitada,
+        resolver_usuario=usuarias.resolver_o_crear,
+        verificar=partial(verificar_token, config=server.CONFIG_OIDC, claves=server.CLAVES),
+        google_client_id=server.CONFIG_OIDC.audiencia)
+
+
+montar_mcp()
