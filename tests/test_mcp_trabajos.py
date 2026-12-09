@@ -313,3 +313,12 @@ def test_recientes_son_los_de_la_usuaria_de_las_ultimas_48_horas(c):
     almacen.crear(c, usuario_id=otra, client_id="cli", huella="o", empresa="X", puesto="Y",
                   idioma="es", instancia=INSTANCIA, ahora=AHORA)
     assert [t.id for t in servicio.recientes(uid)] == [nuevo]
+
+
+def test_recientes_son_como_mucho_cinco_y_los_mas_nuevos_primero(c):
+    uid = _usuario(c)
+    servicio = _servicio(c, lambda _e, _a: None, _quedan_en_cola())
+    ids = [almacen.crear(c, usuario_id=uid, client_id="cli", huella=f"h{i}", empresa="X", puesto="Y",
+                         idioma="es", instancia=INSTANCIA, ahora=AHORA - timedelta(hours=i))
+           for i in range(7)]
+    assert [t.id for t in servicio.recientes(uid)] == ids[:5]
