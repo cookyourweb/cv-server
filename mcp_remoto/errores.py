@@ -43,6 +43,9 @@ _TEXTOS = {
 
 # Codigo guardado en `trabajos_cv.error_codigo` -> codigo del catalogo (solo cuando difiere).
 _DE_TRABAJO = {"cuota": "cuota_agotada", "tope": "tope_mensual"}
+# `error_codigo` de un trabajo fallido que tiene texto propio en el catalogo (el resto: texto generico).
+_CAUSAS_DE_FALLO = {"ocupado", "drive", "master_ilegible", "modelo_no_disponible", "byok_denegado",
+                    "sin_perfil_notion"}
 _POR_STATUS = {403: "byok_denegado", 404: "sin_perfil_notion", 500: "drive", 502: "master_ilegible",
                503: "modelo_no_disponible"}
 
@@ -73,11 +76,23 @@ def mensaje_de_estado(estado: str, *, codigo: str | None = None, trabajo_id=None
         return "\n".join([texto, *[f"Aviso: {a}" for a in avisos]])
     if estado == "rechazado":
         return mensaje(_DE_TRABAJO.get(codigo, "cuota_agotada"), se_renueva=se_renueva)
-    if estado == "fallido" and codigo == "ocupado":
-        return mensaje("ocupado")
+    if estado == "fallido" and codigo in _CAUSAS_DE_FALLO:
+        return mensaje(codigo)  # causa concreta; todas dicen que no se descontó nada o que hay que actuar
     if estado in ("en_cola", "generando", "fallido", "interrumpido"):
         return mensaje(estado, trabajo_id=str(trabajo_id or ""))
     return mensaje("interno")
+
+
+_VALIDACION = {
+    "idioma": "El idioma debe ser «es» (español) o «en» (inglés).",
+    "vacio": "Falta el campo {campo}: no puede estar vacío.",
+    "largo": "El campo {campo} es demasiado largo (máximo {maximo} caracteres).",
+}
+
+
+def validacion(tipo: str, *, campo: str = "", maximo: int = 0) -> ToolError:
+    """Entrada mal formada (R18): se dice QUE campo falla, sin tocar cuota ni modelo."""
+    return ToolError(_VALIDACION[tipo].format(campo=campo, maximo=maximo))
 
 
 def tool_error(codigo: str, **datos) -> ToolError:

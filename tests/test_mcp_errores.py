@@ -118,3 +118,13 @@ def test_un_cverror_429_distingue_cuota_y_tope_y_trae_la_fecha():
 def test_una_excepcion_cualquiera_es_interno_y_no_filtra_su_texto():
     error = errores.desde_excepcion(RuntimeError("postgres://user:clave@host/db"))
     assert str(error) == errores.mensaje("interno") and "clave" not in str(error)
+
+
+@pytest.mark.parametrize("codigo", ["drive", "master_ilegible", "modelo_no_disponible", "byok_denegado",
+                                    "sin_perfil_notion"])
+def test_un_fallido_con_causa_conocida_dice_la_causa_del_catalogo(codigo):
+    assert errores.mensaje_de_estado("fallido", codigo=codigo) == errores.mensaje(codigo)
+
+
+def test_un_fallido_con_codigo_raro_cae_en_el_texto_generico_de_la_spec():
+    assert errores.mensaje_de_estado("fallido", codigo="inventado") == errores.mensaje_de_estado("fallido")
