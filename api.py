@@ -9,11 +9,11 @@ Coexiste con Flask; se migra endpoint por endpoint. Servir con:  uvicorn api:app
 import hmac
 import hashlib
 import os
+from pathlib import Path
 from datetime import datetime, timezone
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, UploadFile
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 import server
@@ -40,20 +40,42 @@ app = FastAPI(title="cv-server API", version="0.1.0")
 async def _cv_error_handler(request, exc):
     return JSONResponse(status_code=exc.status, content={"ok": False, "error": exc.message, **exc.extra})
 
-# CORS: replica de server.py (_RUTAS_CON_CORS). En FastAPI se aplica globalmente;
-# las rutas de máquina (n8n) no pasan por aquí porque no envían Origin.
-_ORIGENES = [o.strip() for o in (server.ORIGENES_PERMITIDOS or []) if o.strip()]
-if "http://localhost:4200" not in _ORIGENES:
-    _ORIGENES.append("http://localhost:4200")
-if "http://127.0.0.1:4200" not in _ORIGENES:
-    _ORIGENES.append("http://127.0.0.1:4200")
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=_ORIGENES,
-    allow_origin_regex=r"https://panel-empleo-[A-Za-z0-9-]+-cookyourwebs-projects\.vercel\.app",
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# CORS: misma regla que Flask (server.cabeceras_cors), para que pasar de gunicorn a
+# uvicorn no cambie nada. Solo las rutas del panel, solo un origen EXACTO de
+# CORS_ORIGENES (o la vista previa de Vercel), nunca "*" ni credenciales. Se lee de
+# `server` en cada peticion: una sola fuente de verdad. Para desarrollo local hay que
+# poner CORS_ORIGENES=http://localhost:4200 (como ya dice el README).
+def _aplica_cors(origen: str, ruta: str) -> bool:
+    return bool(origen) and server._origen_permitido(origen) and bool(server._RUTAS_CON_CORS.match(ruta))
+
+
+@app.middleware("http")
+async def _cabeceras_cors(request: Request, call_next):
+    origen = request.headers.get("origin")
+    con_cors = _aplica_cors(origen, request.url.path)
+    if con_cors and request.method == "OPTIONS":
+        respuesta = Response(status_code=200)
+    else:
+        respuesta = await call_next(request)
+    if con_cors:
+        respuesta.headers["Access-Control-Allow-Origin"] = origen
+        respuesta.headers["Vary"] = "Origin"
+        if request.method == "OPTIONS":
+            respuesta.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
+            respuesta.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type"
+    return respuesta
+
+
+_PORTADA = Path(__file__).parent / "templates" / "inicio.html"
+
+
+@app.get("/", include_in_schema=False)
+def portada():
+    """Portada estatica (paridad con Flask `index`): sin cache, para ver los cambios al desplegar."""
+    return HTMLResponse(
+        _PORTADA.read_text(encoding="utf-8"),
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+    )
 
 
 class ClaveApiRequest(BaseModel):
