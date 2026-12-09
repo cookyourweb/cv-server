@@ -41,6 +41,7 @@ def pytest_collection_finish(session):
     On 18-oct-2026 a local .env had DATABASE_URL_PRUEBAS equal to DATABASE_URL and every
     `bd` test ran against production. Runs after deselection, so `-m "not bd"` still works.
     """
+    _guarda_destructiva(session)
     pruebas, servicio = _url_de_pruebas(), _url_del_entorno("DATABASE_URL")
     if not pruebas or not servicio or _destino(pruebas) != _destino(servicio):
         return
@@ -49,6 +50,33 @@ def pytest_collection_finish(session):
             "DATABASE_URL_PRUEBAS points at the same database as DATABASE_URL (the service "
             "database). Point it at a disposable database, such as a Neon branch, or run "
             'with -m "not bd".',
+            returncode=3,
+        )
+
+
+def _es_local_o_ci(url: str) -> bool:
+    """True when `url` is a loopback host or we run in CI (the service container)."""
+    if os.getenv("CI") or os.getenv("GITHUB_ACTIONS"):
+        return True
+    return _destino(url)[0] in ("localhost", "127.0.0.1")
+
+
+def _guarda_destructiva(session):
+    """Abort if a destructive test would run against a non-local database (spec R34).
+
+    The opt-in variable alone is not enough: with a remote DATABASE_URL_PRUEBAS a
+    `downgrade base` would wipe a shared schema.
+    """
+    if os.getenv("ALLOW_DESTRUCTIVE_DB_TESTS") != "1":
+        return
+    pruebas = _url_de_pruebas()
+    if not pruebas or _es_local_o_ci(pruebas):
+        return
+    if any("bd_destructiva" in item.keywords for item in session.items):
+        pytest.exit(
+            "Destructive DB tests refuse to run: DATABASE_URL_PRUEBAS is not a local database "
+            "(host must be localhost or 127.0.0.1, or run in CI). Start one with "
+            "scripts/bd-pruebas.sh up.",
             returncode=3,
         )
 
