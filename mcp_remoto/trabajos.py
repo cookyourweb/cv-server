@@ -90,6 +90,7 @@ class Trabajos:
         huella = calcular_huella(usuario_id, empresa, puesto, descripcion, idioma, entorno=self._entorno)
         ahora = self._ahora()
         with self._abrir() as c:
+            almacen.borrar_vencidos(c, ahora)
             pedido = self._resolver(c, usuario_id, client_id, huella, empresa, puesto, idioma, ahora)
         if not pedido.nuevo:
             return pedido
@@ -112,12 +113,15 @@ class Trabajos:
     def consultar(self, usuario_id, trabajo_id) -> almacen.Trabajo | None:
         """Solo el trabajo de esa usuaria: un id ajeno se comporta como inexistente (IDOR)."""
         with self._abrir() as c:
+            almacen.borrar_vencidos(c, self._ahora())
             return almacen.leer(c, trabajo_id, usuario_id)
 
     def recientes(self, usuario_id, limite: int = 5) -> list[almacen.Trabajo]:
         """Los ultimos trabajos de la usuaria en 48 h (`consultar_cv` sin id, R19)."""
+        ahora = self._ahora()
         with self._abrir() as c:
-            return almacen.recientes(c, usuario_id, self._ahora() - VENTANA_RECIENTES, limite)
+            almacen.borrar_vencidos(c, ahora)
+            return almacen.recientes(c, usuario_id, ahora - VENTANA_RECIENTES, limite)
 
     def barrer(self):
         """Interrumpe lo que lleva mas de 3 min sin latido y devuelve sus unidades (R27)."""

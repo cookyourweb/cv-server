@@ -5,12 +5,15 @@ transaccion. El reloj siempre llega de fuera. La descripcion de la oferta NO se 
 aqui solo viven la huella HMAC y el resultado (link, idioma, avisos).
 """
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import text
 
 ACTIVOS = ("en_cola", "generando")
+
+RETENCION_LISTO = timedelta(days=7)
+RETENCION_OTROS = timedelta(hours=24)
 
 _COLUMNAS = ("id, usuario_id, client_id, huella, estado, empresa, puesto, idioma, reserva_id, "
              "resultado, error_codigo, instancia, latido, creado_en, terminado_en")
@@ -167,6 +170,18 @@ def interrumpir_caducados(c, ahora: datetime, caducado_antes: datetime) -> list[
         WHERE estado IN ('en_cola', 'generando') AND COALESCE(latido, creado_en) < :antes
         RETURNING id, reserva_id"""), {"a": ahora, "antes": caducado_antes}).all()
     return [(f.id, f.reserva_id) for f in filas]
+
+
+def borrar_vencidos(c, ahora: datetime) -> int:
+    """Retencion (R28): `listo` 7 dias; `fallido`, `rechazado` e `interrumpido` 24 h. Nunca borra un activo.
+
+    Es la limpieza perezosa: corre dentro de `pedir`/`consultar`/`recientes`, sin tarea aparte.
+    """
+    return c.execute(text("""
+        DELETE FROM trabajos_cv
+        WHERE (estado = 'listo' AND terminado_en < :listo)
+           OR (estado IN ('fallido', 'rechazado', 'interrumpido') AND terminado_en < :otros)"""),
+        {"listo": ahora - RETENCION_LISTO, "otros": ahora - RETENCION_OTROS}).rowcount
 
 
 def _json(datos: dict) -> str:
