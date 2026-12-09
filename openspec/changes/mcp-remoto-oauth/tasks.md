@@ -74,11 +74,11 @@ El MCP remoto mantiene la regla de hoy: solo genera para usuarias que existen en
 
 ## J3/PR5: `/mcp` (depende de PR4, J2). Se prevé > 400: J3a y J3b
 ### J3a: herramientas
-- [ ] J3.1 RED: `herramientas.py` `generar_cv`: validación (idioma fuera del enum sin gastar cuota, límites por campo); `email` como argumento se ignora o rechaza; identidad del token (R12, R18). MUT.
-- [ ] J3.2 RED: `consultar_cv` con id propio, sin id (lista), id ajeno/inexistente/caducado = mismo "No encuentro ese trabajo." (R19, R29). MUT.
-- [ ] J3.3 RED: anotaciones y descripción (arranque ~50 s, 1-2 min, cómo retomar) (R20).
-- [ ] J3.4 RED: `errores.py`: textos exactos por estado (R32); nunca `str(e)` de `CVError` (R31, R29b). Opción A: usuaria fuera de Notion -> `sin_perfil_notion`, sin tocar cuota.
-- [ ] J3.5 RED: `limites.py` rechaza antes de reservar cuota, con tiempo de espera (R21). Exención `CUOTA_EXENTAS` por identidad del token y 429/503 intactos (R30).
+- [x] J3.1 RED: `herramientas.py` `generar_cv`: validación (idioma fuera del enum sin gastar cuota, límites por campo); `email` como argumento se ignora o rechaza; identidad del token (R12, R18). MUT.
+- [x] J3.2 RED: `consultar_cv` con id propio, sin id (lista), id ajeno/inexistente/caducado = mismo "No encuentro ese trabajo." (R19, R29). MUT.
+- [x] J3.3 RED: anotaciones y descripción (arranque ~50 s, 1-2 min, cómo retomar) (R20).
+- [x] J3.4 RED: `errores.py`: textos exactos por estado (R32); nunca `str(e)` de `CVError` (R31, R29b). Opción A: usuaria fuera de Notion -> `sin_perfil_notion`, sin tocar cuota.
+- [x] J3.5 RED: `limites.py` rechaza antes de reservar cuota, con tiempo de espera (R21). Exención `CUOTA_EXENTAS` por identidad del token y 429/503 intactos (R30).
 ### J3b: transporte
 - [ ] J3.6 RED: `/mcp` sin sesión; sin token -> 401 con `WWW-Authenticate` al PRM (R15, R3).
 - [ ] J3.7 RED: `Origin: https://evil.example` -> 403 aunque el token sea válido; sin Origin pasa; Host no listado rechazado (R16). MUT.
