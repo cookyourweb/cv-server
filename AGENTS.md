@@ -12,3 +12,4 @@ SDD activo:
 - Migración FastAPI completa: cores puros en `alta_core.py`/`encaje_core.py`, `CVError` en `errores.py`. Exception handler global en FastAPI para paridad de body. Todos los endpoints migrados (incl. `/extraccion`). Flask se mantiene como respaldo.
 - T5 (más fuentes): añadido `filtrar_spam` (TAGS_SPAM) y `filtrar_por_salario` (salario mínimo hard filter) en `real_jobs.py`, integrados en el pipeline de `buscar_ofertas_reales` con eventos de progreso.
 - RAG con citations: `rag.py` (chunkear, recuperar, responder, preguntar_cv) + endpoint `POST /rag/preguntar`. Cumple RAG pipeline ownership.
+- MCP remoto (`/mcp`, OAuth propio, apagado por defecto): puesta en marcha y apagado en `docs/RUNBOOK-mcp-remoto.md`; estado del cambio en `openspec/changes/mcp-remoto-oauth/RETOMAR.md`. Decisión: `docs/ADR-013-mcp-remoto-oauth.md`.

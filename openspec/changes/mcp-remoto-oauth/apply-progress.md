@@ -163,3 +163,14 @@ Partida en dos ramas encadenadas desde `mcp/j3a2-herramientas`: `mcp/j3b1-retenc
 - Tests existentes modificados: `tests/test_mcp_montaje_api.py` (dos entornos con flag encendido ganan `MCP_HUELLA_SECRETO`, necesario porque ahora el montaje exige esa variable; `_estado_del_arranque` gana un parametro `ruta` con el valor de antes por defecto) y `tests/test_mcp_transporte.py` es nuevo. Ninguna asercion debilitada.
 - Suite completa (BD local): 2530 passed, 5 skipped, solo los 2 flaky de `test_yo_modos.py`, 109 s.
 
+
+
+# apply-progress: slice PR6 (documentacion)
+
+Rama `mcp/pr6-docs` (desde `mcp/j3b2-transporte`). Solo documentacion, sin subir.
+
+- [x] 6.1 `docs/ADR-013-mcp-remoto-oauth.md` (ingles, como los demas ADR): contexto, decision, alternativas rechazadas, consecuencias, huecos del SDK 2.3.0 con su apaño, modelo de amenazas y como apagarlo. `docs/RUNBOOK-mcp-remoto.md` (espanol, para Veronica): lista de puesta en marcha en orden con `[TU OK]` en cada paso real, variables solo por nombre, clientes, pruebas J3.11 e interruptor de emergencia. `README.md` (seccion corta y entrada ADR-013), `CHANGELOG.md` (entrada Unreleased), `AGENTS.md` (una linea).
+- ADR-010 NO se toco: la enmienda de d4782c3 (unidades devueltas si el CV no se entrego) ya estaba en su regla 4. El ADR-013 la menciona.
+- Dicen expresamente que NO esta en marcha. Sin secretos.
+- Suite completa (BD local): 2530 passed, 5 skipped, solo los 2 flaky de `test_yo_modos.py`, 122 s.
+- Pendiente: J3.11 y toda la puesta en marcha `[VERO]` (ver RETOMAR.md y el runbook).

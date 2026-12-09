@@ -84,6 +84,15 @@ touching the prompt f-string in `server.py`.
 
 ## Unreleased
 
+### Remote MCP with OAuth: documentation (PR6 of `mcp-remoto-oauth`)
+
+Adds `docs/ADR-013-mcp-remoto-oauth.md` (decision, rejected alternatives, SDK 2.3.0 gaps,
+threat model) and `docs/RUNBOOK-mcp-remoto.md` (go-live checklist in order, environment
+variable NAMES, how to connect each client, real tests, kill switch). **Not live yet**: the
+flag `MCP_REMOTO_ACTIVO` is off by default, so nothing changes in production until someone
+merges the branch chain, applies migrations 0008 and 0009 in Neon, sets the variables in Render
+and turns the flag on. Switch off: `MCP_REMOTO_ACTIVO=0` and redeploy.
+
 ### Quota: units come back when the model answered but the CV or letter was not delivered
 
 `cuota.generar` closes the reservation as `completada` as soon as the model answers, but the

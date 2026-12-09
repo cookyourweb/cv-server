@@ -1,6 +1,6 @@
 # Retomar `mcp-remoto-oauth` (para cualquier agente: Claude Code, OpenCode…)
 
-Actualizado: 9-dic-2026 (J3a y J3b hechos; falta PR6 y la puesta en marcha, que es de Verónica). Léelo entero antes de tocar nada.
+Actualizado: 9-dic-2026 (todo el código y PR6 hechos; falta sdd-verify y la puesta en marcha, que es de Verónica). Léelo entero antes de tocar nada.
 
 ## Qué es
 
@@ -37,14 +37,15 @@ Ramas encadenadas, cada una sale de la anterior. Todas están subidas a `origin`
 | `mcp/j3a2-herramientas` | `identidad.py`, `resumen.py`, `recientes`, `herramientas.py` (`generar_cv`/`consultar_cv`, anotaciones, descripción) | ✅ (sin subir) |
 | `mcp/j3b1-retencion-espera` | Retención de trabajos (7 d / 24 h, limpieza perezosa), `borrar_cuenta` con tablas MCP, `espera.py` (20 s + progreso), variables de espera/hosts/orígenes | ✅ (sin subir) |
 | `mcp/j3b2-transporte` | `transporte.py` (adaptador MCP), `/mcp` sin sesión con Origin/Host, ciclo de vida en el lifespan, `servicios.py`, cableado en `api.py`, e2e | ✅ (sin subir) |
+| `mcp/pr6-docs` | `docs/ADR-013-mcp-remoto-oauth.md`, `docs/RUNBOOK-mcp-remoto.md`, README, CHANGELOG, AGENTS | ✅ (sin subir) |
 
-**Siguiente: PR6** (documentación: `docs/ADR-013-mcp-remoto-oauth.md`, `README.md`, `CHANGELOG.md`; ver `tasks.md` 6.1). Rama nueva `mcp/pr6-docs` desde `mcp/j3b2-transporte`. Después, la puesta en marcha (lista de abajo), que hace Verónica.
+**Siguiente: `sdd-verify`** del cambio y después la puesta en marcha `[VERO]` (lista de abajo; versión ordenada en `docs/RUNBOOK-mcp-remoto.md`). PR6 está hecho en `mcp/pr6-docs`.
 
 ### Relevo PR6 / puesta en marcha
 
 Todo el código del cambio está hecho y probado (suite: 2530 passed + 2 flaky conocidos). Qué queda:
 
-**PR6 (Claude).** Documentar: decisiones (opción A, CORS no soportado en `/mcp`, sin sesión, ejecutor de 1 hilo, tokens opacos con hash), variables de entorno (SOLO nombres, ver lista), el prefijo «Error executing tool …» que añade el SDK, rollback (apagar el flag; volver al Start Command de gunicorn). Variables: `MCP_REMOTO_ACTIVO`, `MCP_URL_PUBLICA`, `GOOGLE_OAUTH_CLIENT_SECRET`, `MCP_HUELLA_SECRETO` (nueva y OBLIGATORIA con el flag: sin ella no se monta nada), `MCP_ESPERA_SEGUNDOS`, `MCP_HOSTS_PERMITIDOS`, `MCP_ORIGENES_PERMITIDOS`, `MCP_LIMITE_GENERACIONES_HORA`, `MCP_CLIENTES`, `MCP_DCR_ACTIVO` (apagado), `CUOTA_EXENTAS`. `MCP_RETENCION_TRABAJOS_HORAS` y `MCP_CIMD_HOSTS_PERMITIDOS` del diseño NO existen (la retención es fija: manda la spec).
+**PR6 (hecho).** Documentó: decisiones (opción A, CORS no soportado en `/mcp`, sin sesión, ejecutor de 1 hilo, tokens opacos con hash), variables de entorno (SOLO nombres, ver lista), el prefijo «Error executing tool …» que añade el SDK, rollback (apagar el flag; volver al Start Command de gunicorn). Variables: `MCP_REMOTO_ACTIVO`, `MCP_URL_PUBLICA`, `GOOGLE_OAUTH_CLIENT_SECRET`, `MCP_HUELLA_SECRETO` (nueva y OBLIGATORIA con el flag: sin ella no se monta nada), `MCP_ESPERA_SEGUNDOS`, `MCP_HOSTS_PERMITIDOS`, `MCP_ORIGENES_PERMITIDOS`, `MCP_LIMITE_GENERACIONES_HORA`, `MCP_CLIENTES`, `MCP_DCR_ACTIVO` (apagado), `CUOTA_EXENTAS`. `MCP_RETENCION_TRABAJOS_HORAS` y `MCP_CIMD_HOSTS_PERMITIDOS` del diseño NO existen (la retención es fija: manda la spec).
 
 **Puesta en marcha `[VERO]` (no hacer sin su «sí», en este orden):**
 1. Revisar y fusionar a `main` la cadena de ramas, EN ORDEN (cada una sale de la anterior): fix/cuota → pr-t → pr0 → pr1 → pr2 → pr3a → pr3b → pr4 → j1 → j2a → j2b → j3a1 → j3a2 → j3b1 → j3b2 → pr6. Con el flag apagado (por defecto) no cambia nada en producción, salvo que Render use ya uvicorn.

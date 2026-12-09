@@ -88,7 +88,7 @@ El MCP remoto mantiene la regla de hoy: solo genera para usuarias que existen en
 - [ ] J3.11 `[VERO]` Pruebas reales: conector en claude.ai, Claude Code (`--client-id --callback-port`), no invitada, abandono, arranque en frío. Activar flag en Render.
 
 ## PR6: documentación (depende de J3)
-- [ ] 6.1 `docs/ADR-013-mcp-remoto-oauth.md`, `README.md`, `CHANGELOG.md`: decisiones, variables de entorno (solo nombres), opción A, CORS no soportado, rollback (R39).
+- [x] 6.1 `docs/ADR-013-mcp-remoto-oauth.md`, `docs/RUNBOOK-mcp-remoto.md`, `README.md`, `CHANGELOG.md`, `AGENTS.md`: decisiones, variables de entorno (solo nombres), opción A, CORS no soportado, rollback (R39).
 
 ## Cobertura de requisitos
 | R | Tareas | R | Tareas |
