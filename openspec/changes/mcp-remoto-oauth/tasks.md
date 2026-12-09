@@ -17,9 +17,9 @@ El MCP remoto mantiene la regla de hoy: solo genera para usuarias que existen en
 - Todo lo ya excluido en la propuesta (token personal, Tasks, carta, plan de pago, keep-alive, rehacer d4782c3).
 
 ## PR-T: tests de BD herméticos (sin dependencias)
-- [ ] T.1 RED: test de la guarda de `conftest`: `bd_destructiva` se niega si el host no es localhost ni CI (R34). GREEN: guarda en `tests/conftest.py`.
-- [ ] T.2 `docker-compose.pruebas.yml` (`pgvector/pgvector:pg18`, puerto 54329, tmpfs, healthcheck) + `scripts/bd-pruebas.sh up|down`. Verificación: suite `bd` corre 2 veces seguidas sin `OperationalError` y sin `.env.local` (R34). `[VERO]` confirmar Docker/OrbStack/colima; si no, `brew install postgresql@18 pgvector`.
-- [ ] T.3 `CONTRIBUTING.md`: cómo levantar la BD de pruebas.
+- [x] T.1 RED: test de la guarda de `conftest`: `bd_destructiva` se niega si el host no es localhost ni CI (R34). GREEN: guarda en `tests/conftest.py`.
+- [x] T.2 `docker-compose.pruebas.yml` (`pgvector/pgvector:pg18`, puerto 54329, tmpfs, healthcheck) + `scripts/bd-pruebas.sh up|down`. Verificación: suite `bd` corre 2 veces seguidas sin `OperationalError` y sin `.env.local` (R34). `[VERO]` confirmar Docker/OrbStack/colima; si no, `brew install postgresql@18 pgvector`.
+- [x] T.3 `CONTRIBUTING.md`: cómo levantar la BD de pruebas.
 
 ## PR0: Render a uvicorn (sin dependencias)
 - [ ] 0.1 RED: `tests/test_paridad_flask_fastapi.py` compara cada (método, ruta) de `server.app.url_map` con `api.app`, con lista explícita de excepciones, y el CORS del panel (R33). GREEN: arreglar las diferencias reales en `api.py`.
