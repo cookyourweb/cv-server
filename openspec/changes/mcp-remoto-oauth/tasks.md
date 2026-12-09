@@ -54,9 +54,9 @@ El MCP remoto mantiene la regla de hoy: solo genera para usuarias que existen en
 - [x] 3.8 RED: `montaje.py`: `MCP_REMOTO_ACTIVO=0` no monta nada; `/register` -> 404; el token de Google nunca vale (R14, R17, R7).
 
 ## PR4: registro de clientes (depende de PR3b)
-- [ ] 4.1 RED: `cimd.py` SSRF: http, puerto != 443, IP privada, redirección, > 64 KB, `client_id` distinto, timeout -> rechazo (R13). MUT.
-- [ ] 4.2 RED: `clientes.py`: prioridad prerregistro > CIMD > DCR; claude.ai, Claude Code y OpenCode prerregistrados (secreto por `secreto_var`) (R13).
-- [ ] 4.3 RED: DCR con flag: solo públicos, rechaza pedir secreto (R14).
+- [x] 4.1 RED: `cimd.py` SSRF: http, puerto != 443, IP privada, redirección, > 64 KB, `client_id` distinto, timeout -> rechazo (R13). MUT.
+- [x] 4.2 RED: `clientes.py`: prioridad prerregistro > CIMD > DCR; claude.ai, Claude Code y OpenCode prerregistrados (secreto por `secreto_var`) (R13).
+- [x] 4.3 RED: DCR con flag: solo públicos, rechaza pedir secreto (R14).
 
 ## J1: migración 0009 (depende de PR0, PR-T)
 - [ ] J1.1 RED (BD): `trabajos_cv` con estados CHECK, índice único parcial `(usuario_id, huella)` activo, `reserva_id` SET NULL, `downgrade` (R22, R35). GREEN: `0009_trabajos_cv.py` + `trabajos_almacen.py`. No se guarda la descripción.

@@ -1,6 +1,6 @@
 # Retomar `mcp-remoto-oauth` (para cualquier agente: Claude Code, OpenCode…)
 
-Actualizado: 9-dic-2026. Léelo entero antes de tocar nada.
+Actualizado: 9-dic-2026 (PR4 hecho). Léelo entero antes de tocar nada.
 
 ## Qué es
 
@@ -29,10 +29,11 @@ Ramas encadenadas, cada una sale de la anterior. Todas están subidas a `origin`
 | `mcp/pr2-logica-oauth` | Lógica pura (`mcp_remoto/oauth_puro.py`, `config.py`) | ✅ |
 | `mcp/pr3a-proveedor-nucleo` | Almacén + proveedor del SDK (`almacen.py`, `proveedor.py`) | ✅ |
 | `mcp/pr3b-google-montaje` | Consentimiento, callback de Google, metadatos, montaje tras flag (`consentimiento.py`, `montaje.py`) | ✅ |
+| `mcp/pr4-registro-clientes` | Clientes: CIMD con protección SSRF, prerregistro (claude.ai, Claude Code, OpenCode), DCR tras flag (`cimd.py`, `clientes.py`) | ✅ (sin subir) |
 
-**Siguiente: PR4**, registro de clientes (tareas 4.x de `tasks.md`): CIMD con protección SSRF y prerregistro de claude.ai, Claude Code y OpenCode. Crear la rama `mcp/pr4-registro-clientes` desde `mcp/pr3b-google-montaje`. Con el flag encendido, hasta PR4 ningún cliente puede autorizar (`buscar_cliente` = `_sin_clientes`): el flag sigue apagado hasta J3.
+**Siguiente: J1**, migración 0009 `trabajos_cv` (tareas J1.x de `tasks.md`). Crear la rama desde `mcp/pr4-registro-clientes`. Con el flag encendido ya hay clientes (prerregistrados y CIMD) pero todavía no existe `/mcp`: el flag sigue apagado hasta J3.
 
-Después vienen PR4 (registro de clientes), J1, J2a y J2b (trabajos largos), J3a y J3b (`/mcp`) y PR6 (documentación). Ver «Orden y paralelismo» en `tasks.md`.
+Después vienen J1, J2a y J2b (trabajos largos), J3a y J3b (`/mcp`) y PR6 (documentación). Ver «Orden y paralelismo» en `tasks.md`.
 
 ## Cómo trabajar (obligatorio)
 
