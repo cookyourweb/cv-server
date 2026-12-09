@@ -46,8 +46,11 @@ def _b64(datos: bytes) -> str:
     return base64.urlsafe_b64encode(datos).rstrip(b"=").decode()
 
 
-def obtener_token(http) -> dict:
-    """El baile OAuth completo, con Google de mentira. Devuelve lo que contesta /token."""
+def obtener_token(http, antes=None) -> dict:
+    """El baile OAuth completo, con Google de mentira. Devuelve lo que contesta /token.
+
+    `antes(codigo)`, si se da, corre justo antes del canje correcto (para probar intentos malos con ese codigo).
+    """
     verificador = secrets.token_urlsafe(48)
     reto = _b64(hashlib.sha256(verificador.encode()).digest())
     r = http.get("/authorize", params={
@@ -63,6 +66,8 @@ def obtener_token(http) -> dict:
     vuelta = http.get("/oauth/google/callback", params={"code": "code-de-google", "state": estado})
     destino = parse_qs(urlsplit(vuelta.headers["location"]).query)
     assert destino["state"] == ["estado-del-cliente"] and "code" in destino, vuelta.headers["location"]
+    if antes is not None:
+        antes(destino["code"][0])
     t = http.post("/token", data={"grant_type": "authorization_code", "code": destino["code"][0],
                                   "redirect_uri": REDIRECT, "client_id": CLIENTE, "code_verifier": verificador,
                                   "resource": RECURSO})
@@ -109,6 +114,25 @@ def test_the_whole_path_a_token_from_the_provider_lists_the_tools_and_generates_
     servidor = "\n".join(r.getMessage() for r in caplog.records if not r.name.startswith("httpx"))
     for secreto in (token, generado["trabajo_id"], OFERTA["descripcion"], mundo.email, "code-de-google"):
         assert secreto not in servidor, secreto
+
+
+def test_a_wrong_pkce_verifier_is_invalid_grant_and_does_not_spend_the_code_end_to_end(mundo):
+    """R4 (segunda mitad), de punta a punta: con el codigo REAL que emite el flujo completo."""
+    intentos = []
+
+    def intento_malo(codigo):
+        malo = http.post("/token", data={"grant_type": "authorization_code", "code": codigo,
+                                         "redirect_uri": REDIRECT, "client_id": CLIENTE,
+                                         "code_verifier": "w" * 43, "resource": RECURSO})
+        intentos.append(malo)
+        with mundo.motor.connect() as c:  # el intento malo no emitio ningun token
+            assert c.execute(text("SELECT count(*) FROM mcp_tokens WHERE client_id=:c"), {"c": CLIENTE}).scalar_one() == 0
+
+    with TestClient(_montar(mundo), base_url=BASE, follow_redirects=False) as http:
+        cuerpo = obtener_token(http, antes=intento_malo)  # el canje correcto despues del malo SI funciona (200)
+    (malo,) = intentos
+    assert malo.status_code == 400 and malo.json()["error"] == "invalid_grant"
+    assert cuerpo["access_token"] and cuerpo["refresh_token"]
 
 
 def test_even_with_debug_logging_the_streamed_answers_are_not_logged(mundo, caplog):
