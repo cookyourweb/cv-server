@@ -82,6 +82,7 @@ def mundo(motor, par):
     m.llamadas_google = []
     m.id_token = lambda: _id_token(par)
     m.invitada = True
+    m.resuelve = True
     with motor.begin() as c:
         m.uid = _usuario(c)
 
@@ -94,7 +95,7 @@ def mundo(motor, par):
     deps = DepsConsentimiento(
         config=CONFIG, motor=motor, buscar_cliente=buscar, google_client_id=GOOGLE_CLIENT, canjear_google=canjear,
         verificar=partial(verificar_token, config=OIDC, claves=claves),
-        autorizar=lambda identidad: m.invitada, resolver_usuario=lambda identidad: m.uid if m.invitada else None)
+        autorizar=lambda identidad: m.invitada, resolver_usuario=lambda identidad: m.uid if m.resuelve else None)
     m.http = TestClient(Starlette(routes=rutas_consentimiento(deps)), base_url=BASE, follow_redirects=False)
     yield m
     with motor.begin() as c:
@@ -278,6 +279,14 @@ def test_a_person_who_is_not_invited_gets_access_denied_and_no_code(mundo):
     assert r.status_code == 302 and urlsplit(r.headers["location"]).netloc == "app.example"
     assert q["error"] == "access_denied" and q["state"] == "estado-cliente" and "code" not in q
     assert _fila(mundo, s).estado == "pendiente" and _fila(mundo, s).codigo_hash is None
+
+
+def test_if_the_user_cannot_be_resolved_there_is_no_code_even_if_the_invitation_check_passed(mundo):
+    mundo.resuelve = False
+    s = _solicitud(mundo)
+    r, _ = _volver(mundo, s)
+    q = parse_qs(urlsplit(r.headers["location"]).query)
+    assert q["error"] == ["access_denied"] and "code" not in q and _fila(mundo, s).codigo_hash is None
 
 
 def test_an_unverified_email_is_rejected_without_a_code(mundo):
