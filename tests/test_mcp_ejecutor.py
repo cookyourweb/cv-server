@@ -126,3 +126,26 @@ def test_el_latido_llama_periodicamente_y_se_detiene():
     assert llamadas.wait(2)
     latido.parar()
     assert len(veces) >= 3
+
+
+SECRETO = "sk-secreto-w3-123456"
+
+
+def test_el_fallo_del_latido_se_registra_sin_traceback_ni_mensaje_de_la_excepcion(caplog):
+    """R29b: solo el TIPO de la excepcion. Un traceback de SQLAlchemy puede traer parametros de la consulta."""
+    visto = threading.Event()
+
+    def paso():
+        visto.set()
+        raise RuntimeError(f"INSERT ... parameters: {SECRETO}")
+
+    caplog.set_level("WARNING")
+    latido = Latido(paso, intervalo=0.01)
+    latido.arrancar()
+    assert visto.wait(2)
+    latido.parar()
+    registros = [r for r in caplog.records if "latido" in r.getMessage()]
+    assert registros, "el fallo del latido tiene que quedar registrado"
+    assert SECRETO not in caplog.text
+    assert all(r.exc_info is None for r in registros)
+    assert any("RuntimeError" in r.getMessage() for r in registros)

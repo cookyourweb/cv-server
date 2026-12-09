@@ -322,3 +322,20 @@ def test_recientes_son_como_mucho_cinco_y_los_mas_nuevos_primero(c):
                          idioma="es", instancia=INSTANCIA, ahora=AHORA - timedelta(hours=i))
            for i in range(7)]
     assert [t.id for t in servicio.recientes(uid)] == ids[:5]
+
+
+def test_si_no_se_puede_cerrar_la_reserva_se_registra_solo_el_tipo_de_la_excepcion(caplog):
+    """R29b: sin traceback (podria traer parametros SQL); `_devolver` sigue devolviendo False."""
+    secreto = "sk-secreto-w3-123456"
+
+    def cerrar(_reserva_id):
+        raise RuntimeError(f"UPDATE ... parameters: {secreto}")
+
+    trabajos = Trabajos(lambda: nullcontext(None), EnLinea(), cerrar=cerrar, ahora=lambda: AHORA)
+    caplog.set_level("WARNING")
+    assert trabajos._devolver(7) is False
+    registros = [r for r in caplog.records if "reserva" in r.getMessage()]
+    assert registros, "el fallo tiene que quedar registrado"
+    assert secreto not in caplog.text
+    assert all(r.exc_info is None for r in registros)
+    assert any("RuntimeError" in r.getMessage() for r in registros)

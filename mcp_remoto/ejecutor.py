@@ -87,8 +87,9 @@ class Latido:
         while not self._parar.wait(self._intervalo):
             try:
                 self._paso()
-            except Exception:  # el latido no puede tumbar el proceso
-                logger.warning("el latido de trabajos fallo", exc_info=True)
+            except Exception as error:  # el latido no puede tumbar el proceso
+                # R29b: solo el tipo; un traceback de SQLAlchemy puede traer parametros de la consulta.
+                logger.warning("el latido de trabajos fallo (%s)", type(error).__name__)
 
     def parar(self):
         self._parar.set()

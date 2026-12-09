@@ -206,8 +206,9 @@ class Trabajos:
             return False
         try:
             return bool(self._cerrar(reserva_id))
-        except Exception:  # la base no puede tumbar el apagado; el barrido lo reintenta
-            logger.warning("no se pudo cerrar la reserva de un trabajo interrumpido", exc_info=True)
+        except Exception as error:  # la base no puede tumbar el apagado; el barrido lo reintenta
+            # R29b: solo el tipo; un traceback de SQLAlchemy puede traer parametros de la consulta.
+            logger.warning("no se pudo cerrar la reserva de un trabajo interrumpido (%s)", type(error).__name__)
             return False
 
 
