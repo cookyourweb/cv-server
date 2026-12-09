@@ -22,10 +22,10 @@ El MCP remoto mantiene la regla de hoy: solo genera para usuarias que existen en
 - [x] T.3 `CONTRIBUTING.md`: cómo levantar la BD de pruebas.
 
 ## PR0: Render a uvicorn (sin dependencias)
-- [ ] 0.1 RED: `tests/test_paridad_flask_fastapi.py` compara cada (método, ruta) de `server.app.url_map` con `api.app`, con lista explícita de excepciones, y el CORS del panel (R33). GREEN: arreglar las diferencias reales en `api.py`.
-- [ ] 0.2 RED: `DELETE /consentimientos/{tipo}` devuelve 204 sin cuerpo (hoy 200 con JSON en FastAPI). GREEN: `api.py` (R33).
-- [ ] 0.3 RED: filtro de `uvicorn.access` quita el query string (`/buscar-para-usuaria/progress?token=` no aparece en el log) (R29b, R38). MUT: quitar el filtro -> rojo. GREEN: filtro instalado en `api.py`.
-- [ ] 0.4 RED: test que lee `Procfile` y exige `uvicorn api:app ... --workers 1 --timeout-graceful-shutdown 20` y ningún `--timeout` por petición (R33). GREEN: `Procfile`/Dockerfile.
+- [x] 0.1 RED: `tests/test_paridad_flask_fastapi.py` compara cada (método, ruta) de `server.app.url_map` con `api.app`, con lista explícita de excepciones, y el CORS del panel (R33). GREEN: arreglar las diferencias reales en `api.py`.
+- [x] 0.2 RED: `DELETE /consentimientos/{tipo}` devuelve 204 sin cuerpo (hoy 200 con JSON en FastAPI). GREEN: `api.py` (R33).
+- [x] 0.3 RED: filtro de `uvicorn.access` quita el query string (`/buscar-para-usuaria/progress?token=` no aparece en el log) (R29b, R38). MUT: quitar el filtro -> rojo. GREEN: filtro instalado en `api.py`.
+- [x] 0.4 RED: test que lee `Procfile` y exige `uvicorn api:app ... --workers 1 --timeout-graceful-shutdown 20` y ningún `--timeout` por petición (R33). GREEN: `Procfile`/Dockerfile.
 - [ ] 0.5 `[VERO]` Confirmar el Start Command actual del dashboard (P2), cambiarlo ella o dar OK, y probar `/health` + panel. Rollback: volver a `gunicorn server:app`.
 
 ## PR1: migración 0008 (depende de PR0, PR-T)

@@ -10,3 +10,17 @@ Rama `mcp/pr-t-bd-hermetica` (desde `fix/cuota-devolver-si-falla-tras-modelo`).
 Suite completa contra BD local: 1604 passed, 2 failed, 61 s. Los 2 fallos (`tests/test_yo_modos.py`) tambien fallan en la base d4782c3 con BD local (1599 passed, 2 failed) y pasan en aislamiento: dependencia de orden preexistente, no tocada.
 
 Tests existentes modificados: ninguno.
+
+# apply-progress: slice PR0 (Render a uvicorn)
+
+Rama `mcp/pr0-uvicorn` (desde `mcp/pr-t-bd-hermetica`). 4 commits, ~380 lineas.
+
+- [x] 0.1 `tests/test_paridad_flask_fastapi.py`: rutas Flask vs FastAPI con listas de excepcion explicitas + matriz CORS (4 origenes x 18 rutas x GET/preflight). RED: `/` no existia en FastAPI y el CORS difería (FastAPI anunciaba metodos a origenes ajenos, CORS global, `localhost:4200` por defecto). GREEN en `api.py`: portada `/` (sin cache) y CORS propio que reutiliza `server._origen_permitido`/`_RUTAS_CON_CORS`. MUT: quitar `_origen_permitido` -> 40 rojos; renombrar `/` -> 3 rojos.
+- [x] 0.2 `DELETE /consentimientos/{tipo}` -> 204 sin cuerpo (antes 200 con `["",204]`). `tests/test_consentimiento_borrar_204.py`. RED: 200 != 204.
+- [x] 0.3 Filtro `_QuitarQueryString` en `uvicorn.access` (api.py) + test de punta a punta con uvicorn real. MUT: no instalar el filtro -> 4 rojos; no cortar el `?` -> 3 rojos.
+- [x] 0.4 `Procfile` y `Dockerfile` con `--workers 1 --timeout-graceful-shutdown 20` (Procfile ademas `--proxy-headers --forwarded-allow-ips='*'`); `tests/test_procfile_uvicorn.py` (incluye CHANGELOG con comando y rollback). MUT: `--workers 2` y `--timeout 60` -> rojo.
+- [ ] 0.5 `[VERO]` pendiente: cambiar el Start Command del dashboard (texto en CHANGELOG).
+
+Diferencias de paridad: Flask-only `GET /static/{filename}` (no hay carpeta static; excepcion). FastAPI-only: `/docs`, `/redoc`, `/openapi.json`, `/docs/oauth2-redirect`, `/buscar-para-usuaria/progress`, `/resumen-pendientes` (excepciones declaradas). Corregidas: `/` y CORS. Comportamiento cambiado: FastAPI ya no añade `localhost:4200` solo (hace falta `CORS_ORIGENES`, como Flask).
+Tests existentes modificados: ninguno.
+Suite completa: 1761 passed, 3 skipped, 2 failed en 62 s; los 2 rojos son los flaky conocidos de `test_yo_modos.py`.
