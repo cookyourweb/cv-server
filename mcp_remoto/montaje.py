@@ -147,6 +147,8 @@ def construir_app(config: ConfiguracionMCP, *, motor, buscar_cliente: Callable[[
     from starlette.routing import Route
 
     from mcp_remoto.transporte import Adaptador, endpoint_mcp
+    # `sse_starlette` vuelca a DEBUG cada trozo enviado (con el link y el id del trabajo): nunca por debajo de INFO.
+    logging.getLogger("sse_starlette").setLevel(logging.INFO)
     asgi, gestor = endpoint_mcp(Adaptador(servicios, espera=config.espera_segundos), config)
     sub = Starlette(routes=rutas + [Route("/mcp", endpoint=exigir_token(asgi, config))],
                     middleware=middleware_acceso(proveedor, config))

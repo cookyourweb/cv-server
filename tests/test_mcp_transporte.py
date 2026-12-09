@@ -88,15 +88,15 @@ def mundo(motor):
         m.servicios = servicios
         return servicios
 
-    def montar(entorno=None, **extra):
+    def montar(entorno=None, buscar_cliente=None, **extra):
         app = FastAPI()
 
         @app.get("/propia")
         def propia():
             return {"ok": True}
         entorno = entorno or m.entorno
-        montado = montaje.montar(app, entorno=entorno, motor=lambda: motor, buscar_cliente=_sin_clientes,
-                                 autorizar=lambda i: True, resolver_usuario=lambda i: m.uid,
+        montado = montaje.montar(app, entorno=entorno, motor=lambda: motor,
+                                 buscar_cliente=buscar_cliente or _sin_clientes, autorizar=lambda i: True, resolver_usuario=lambda i: m.uid,
                                  verificar=lambda t: None, google_client_id="google-cliente",
                                  servicios=lambda: fabricar(entorno), **extra)
         return app, montado
