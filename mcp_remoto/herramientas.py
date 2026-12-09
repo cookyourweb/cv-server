@@ -117,6 +117,18 @@ class Herramientas:
             raise errores.tool_error("no_encontrado")
         return _resultado(trabajo)
 
+    def estado_de(self, trabajo_id: str) -> ResultadoCV | None:
+        """Estado actual de un trabajo PROPIO, sin gastar limite: lo usa la espera hibrida del adaptador.
+
+        Ajeno, inexistente o mal escrito -> None (el mismo caso, R29).
+        """
+        try:
+            identificador = UUID(trabajo_id)
+        except (ValueError, AttributeError, TypeError):
+            return None
+        trabajo = self._trabajos.consultar(self._quien().usuario_id, identificador)
+        return None if trabajo is None else _resultado(trabajo)
+
     # --- internos --------------------------------------------------------------------------------
     def _comprobar_limite(self, herramienta: str, usuario_id) -> None:
         try:

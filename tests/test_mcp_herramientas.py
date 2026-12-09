@@ -309,3 +309,21 @@ def test_la_descripcion_de_generar_avisa_de_arranque_duracion_y_como_retomar(pis
 def test_ids_de_trabajo_son_uuid_legibles():
     t = _trabajo()
     assert UUID(Montaje(propios=[t]).herramientas.consultar_cv(str(t.id))["trabajo_id"]) == t.id
+
+
+# --- estado_de: lo que usa la espera hibrida (J3b) -----------------------------------------------
+
+def test_estado_de_da_el_estado_actual_de_un_trabajo_propio_sin_gastar_limite():
+    t = _trabajo("listo", resultado={"link": "https://drive/1", "idioma": "es", "avisos": []})
+    m = Montaje(propios=[t])
+    r = m.herramientas.estado_de(str(t.id))
+    assert r["estado"] == "hecho" and r["link"] == "https://drive/1" and r["trabajo_id"] == str(t.id)
+    assert m.reg.eventos == []  # ni limite ni Notion: solo lee
+
+
+def test_estado_de_un_trabajo_ajeno_o_inexistente_es_none():
+    ajeno = _trabajo("listo", usuaria=OTRA)
+    m = Montaje(propios=[ajeno])
+    assert m.herramientas.estado_de(str(ajeno.id)) is None
+    assert m.herramientas.estado_de(str(uuid4())) is None
+    assert m.herramientas.estado_de("no-es-un-uuid") is None
