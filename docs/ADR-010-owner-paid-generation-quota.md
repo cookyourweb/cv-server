@@ -43,6 +43,9 @@ for their generations for now, with limits that make the worst month a known num
 4. **Refunds in units, not in euros.** A failed generation (the call raised) gives the
    user's units back, but its estimate keeps counting toward the cap, because the call may
    have been billed. Same rule as the extraction ledger.
+   The same holds when the model answered but the route failed before delivering the result
+   (DOCX build, Drive upload): the row goes from `completada` to `fallida` keeping its real cost.
+   A failed Notion annotation does not refund, because the CV was delivered.
 5. **Refusals are structured.** HTTP **429** for both limits, body
    `{"ok": false, "error": "...", "motivo": "cuota" | "tope", "se_renueva": "YYYY-MM-01"}`;
    `se_renueva` is the first day of the next UTC month. 429 because the request is valid and
@@ -108,3 +111,41 @@ build self-service for it. Until the triggers hold, the limits above stay.
   (no usage reported) is closed at the full estimate.
 - ADR-004 (`buscartrabajo` repo) must be amended: "Everything else remains BYOK" is no
   longer true for generation.
+
+## Amendment (9-dic): generating with her own key does not count
+
+**Rule.** A user who generates with her OWN active AI key (BYOK, mode `key` of
+`byok.resolver_generacion_por_email`) does not consume the owner's monthly quota and does not
+count against the owner's global cap. No reservation and no `gastos_generacion` row is made
+(`cuota.generar_con_clave_propia`): the ledger only holds what the owner pays.
+
+**Why.** The quota and the cap exist to bound what the OWNER pays. With her own key the provider
+bills the user, so the owner pays nothing and there is nothing to bound. It also lets the
+"quota reached" message tell the truth: she can keep going now with her own key.
+
+**What stays the same.**
+- The free trial (3 generations, spec 003) is owner-paid: it still goes through the quota and the cap.
+- Cost rule: in BYOK mode NOTHING falls back to the owner's keys. `call_llm_invitada(api_key=...)`
+  raises instead of passing to Groq, and mode `key` without a key value fails closed (503). This
+  applies to exempt users too (they used to be routed to the owner's chain).
+- Non-BYOK users: unchanged.
+
+## Amendment (9-dic, second): BYOK covers Groq too
+
+**Rule.** Her own key can be Anthropic (`sk-ant-`) or Groq (`gsk_`); both generate under the rules
+of the amendment above (no quota, no cap, no ledger row, NO fallback to any owner key). Groq has a
+free tier, so it is the free way to keep going once the monthly quota is exhausted.
+
+**How.** `byok.resolver_generacion_por_email(email, conexion, None)` serves whichever key she has.
+With both, the one saved most recently wins (`claves_api.actualizado_en`; there is no separate
+"active" flag, so saving a key is choosing it). The decision carries `proveedor`, and
+`call_llm_invitada(api_key=..., proveedor="groq")` calls Groq once with her key and the project's
+Groq model (`GROQ_MODEL`, default `openai/gpt-oss-120b`); a failure is a 503 with no retry on owner keys.
+Quality guardrails run on the output whatever the provider.
+
+**Messages.** Quota and cap refusals (`server._RECHAZOS_DE_CUOTA`, `mcp_remoto/errores.py`, R32) now
+say that a free Groq key added in Cuenta → Tu clave de IA keeps her going without counting.
+
+**Risk.** A CV written by the Groq model may read differently from a Claude one. Check with the
+lab evals before recommending it widely.
+

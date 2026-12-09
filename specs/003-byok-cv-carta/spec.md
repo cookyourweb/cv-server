@@ -71,3 +71,15 @@ Cada usuaria debe poder usar su propia key de IA sin compartir costes ni claves.
 - test de clave inválida
 - demo completo con y sin key
 - docs de onboarding claro
+## Nota (9-dic): la clave propia no consume cuota de la dueña
+
+Generar con la clave propia activa (modo `key`) no reserva unidades ni cuenta en el tope global de
+la dueña (ADR-010, enmienda del 9-dic): el coste lo paga la usuaria a su proveedor, así que RF-8
+(registro de cuota consumida) solo aplica al trial, que sí lo paga la dueña. RF-9 se mantiene y se
+refuerza: en modo `key` ningún fallback usa claves de la dueña.
+
+Nota (9-dic, segunda): la clave propia puede ser de Anthropic (`sk-ant-`) o de Groq (`gsk_`); las dos
+generan con estas mismas reglas (ADR-010, segunda enmienda). Con las dos guardadas se usa la última
+que guardó. Con la de Groq se usa el modelo de Groq del proyecto y, si falla, error claro (503) sin
+tocar ninguna clave de la dueña.
+

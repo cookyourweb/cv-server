@@ -17,7 +17,7 @@ import logging
 import requests
 from datetime import datetime, timezone
 from functools import wraps
-from typing import NamedTuple
+from typing import Callable, NamedTuple, Optional
 from flask import Flask, request, jsonify, render_template, make_response
 
 # Google Drive / OAuth
@@ -390,11 +390,27 @@ def consumo_de(respuesta) -> dict:
 # How a refusal of the generation quota is reported. 429 for both limits (the request is valid and
 # the same one succeeds after `se_renueva`), 503 only when the ledger itself is down. n8n tells
 # them apart by `motivo`: "cuota" (her units), "tope" (the global monthly cap), "indisponible".
+# Her own key skips both the quota and the global cap (ADR-010, amended 9-dic), so both refusals say it.
+_CLAVE_PROPIA = ("Si quieres seguir ahora sin pagar, crea una clave gratuita de Groq y añádela en tu panel, "
+                 "en Cuenta → Tu clave de IA: esas generaciones usan tu clave y no cuentan en esta cuota.")
 _RECHAZOS_DE_CUOTA = {
-    "cuota": (429, "Has llegado al limite de solicitudes de este mes"),
-    "tope": (429, "La generacion esta en pausa hasta el mes que viene"),
+    "cuota": (429, "Has llegado al límite de tu cuota de este mes. " + _CLAVE_PROPIA),
+    "tope": (429, "El servicio ha llegado a su límite de gasto de este mes. " + _CLAVE_PROPIA),
     "indisponible": (503, "servicio no disponible"),
 }
+
+
+def _clave_propia_de(decision: dict):
+    """Her own key when the BYOK gate resolved to mode "key", else None (trial, owner, legacy).
+
+    Mode "key" WITHOUT a key value fails closed (503): with `api_key=None` the invited chain would
+    quietly use the OWNER's Claude and Groq keys, and nobody may pay for a "key" generation but her.
+    """
+    if decision.get("modo") != "key":
+        return None
+    if not decision.get("clave"):
+        raise CVError(503, "No se pudo verificar tu acceso; inténtalo más tarde.")
+    return decision["clave"]
 
 
 def _rechazo_de_cuota(rechazada) -> tuple:
@@ -866,10 +882,15 @@ REGLAS FINALES:
 
 
 def generar_cv_core(email: str, empresa: str, puesto: str,
-                    descripcion: str = "", idioma_in: str = "") -> dict:
+                    descripcion: str = "", idioma_in: str = "",
+                    al_reservar: Optional[Callable] = None) -> dict:
     """Núcleo de /generar-cv (sin Flask): orquesta Notion/Drive/LLM y devuelve
     el dict de respuesta. Lanza CVError(status, msg) en los errores. Lo comparten
-    la ruta Flask y la ruta FastAPI. Ver docs/ADR-001."""
+    la ruta Flask y la ruta FastAPI. Ver docs/ADR-001.
+
+    `al_reservar(reserva_id)`, si se da, se llama una vez creada la reserva de cuota (nunca
+    para la dueña ni el modo heredado): un trabajo MCP guarda así el id para poder devolver
+    las unidades si se interrumpe (R24)."""
     if not email or not empresa or not puesto:
         raise CVError(400, "email, empresa y puesto son requeridos")
 
@@ -890,20 +911,23 @@ def generar_cv_core(email: str, empresa: str, puesto: str,
 
     # Puerta BYOK (T4): diagnóstico previo, sin cambiar todavía la key real de LLM.
     byok_api_key = None
+    byok_proveedor = "anthropic"
     try:
         import base_de_datos
         import byok
         if base_de_datos.configurada():
             # begin() commits on exit: the trial consumption must persist.
             with base_de_datos.motor().begin() as conexion:
-                decision = byok.resolver_generacion_por_email(email, conexion, "anthropic")
-            byok.registrar_modo_generacion(decision.get("modo", "denegado"), decision.get("motivo"), "anthropic", email)
+                decision = byok.resolver_generacion_por_email(email, conexion, None)
+            byok.registrar_modo_generacion(decision.get("modo", "denegado"), decision.get("motivo"),
+                                           decision.get("proveedor", "anthropic"), email)
             if not decision.get("permitido", True):
                 raise CVError(
                     403,
                     decision.get("motivo", "No puedes generar sin clave propia ni generaciones gratuitas."),
                 )
-            byok_api_key = decision.get("clave") if decision.get("modo") == "key" else None
+            byok_api_key = _clave_propia_de(decision)
+            byok_proveedor = decision.get("proveedor") or "anthropic"
     except CVError:
         raise
     except Exception as exc:
@@ -986,15 +1010,26 @@ def generar_cv_core(email: str, empresa: str, puesto: str,
         bloque_formato=bloque_formato,
     )
 
+    reservas = []  # ids of the quota rows of THIS request, to refund them if the CV is not delivered
+
+    def _reservada(reserva_id):
+        reservas.append(reserva_id)
+        if al_reservar is not None:
+            al_reservar(reserva_id)
     try:
         # Claude (calidad) primario; Groq de fallback dentro de call_llm_calidad. Una usuaria
         # invitada (con cuenta en Neon) va por call_llm_invitada: Claude y Groq, nunca Gemini.
         # La cuota y el tope mensual se miran ANTES de llamar a ningun modelo (ADR-010);
         # para la duena y para el modo heredado `cuota.generar` es solo la llamada.
-        respuesta_llm = cuota.generar(
-            email, "cv", prompt, modelo=CV_MODEL, max_tokens=4096,
-            llamar=lambda: call_llm_calidad(prompt, model=CV_MODEL, max_tokens=4096),
-            llamar_invitada=lambda: call_llm_invitada(prompt, model=CV_MODEL, max_tokens=4096, api_key=byok_api_key))
+        llamar_invitada = lambda: call_llm_invitada(
+            prompt, model=CV_MODEL, max_tokens=4096, api_key=byok_api_key, proveedor=byok_proveedor)
+        if byok_api_key:  # her own key: she pays the provider, so no quota, no cap, no owner fallback
+            respuesta_llm = cuota.generar_con_clave_propia(llamar_invitada)
+        else:
+            respuesta_llm = cuota.generar(
+                email, "cv", prompt, modelo=CV_MODEL, max_tokens=4096, al_reservar=_reservada,
+                llamar=lambda: call_llm_calidad(prompt, model=CV_MODEL, max_tokens=4096),
+                llamar_invitada=llamar_invitada)
         contenido_cv  = respuesta_llm.contenido
         logger.info("CONSUMO cv %s", consumo_de(respuesta_llm))
     except cuota.Rechazada as r:
@@ -1003,89 +1038,90 @@ def generar_cv_core(email: str, empresa: str, puesto: str,
     except RuntimeError as e:
         raise CVError(503, str(e))
 
-    # 5. Limpiar output del LLM y extraer el titular (HEADLINE)
-    #    Todo lo anterior a la línea HEADLINE se DESCARTA: si el modelo escribe el
-    #    "ANÁLISIS INTERNO" pese al "no mostrar", o mete un preámbulo, jamás llega
-    #    al DOCX. El cuerpo del CV empieza recién DESPUÉS del HEADLINE.
-    titular = ""
-    lineas = contenido_cv.split("\n")
-    idx_headline = next(
-        (i for i, l in enumerate(lineas)
-         if l.strip().replace("**", "").replace("`", "").lower().startswith("headline:")),
-        None,
-    )
-    if idx_headline is not None:
-        cab = lineas[idx_headline].strip().replace("**", "").replace("`", "")
-        titular = cab.split(":", 1)[1].strip()
-        lineas = lineas[idx_headline + 1:]
-
-    # 5a. El titular NO se acepta tal cual: se ENSAMBLA desde el PERFIL BASE. El
-    #     contrato es cerrado (identidades y orden declarados) y tres formulaciones
-    #     distintas de la regla en el prompt no lo sostuvieron: el modelo invirtio el
-    #     orden, fusiono identidades con "&" y se comio la seniority. Del modelo solo
-    #     se aprovechan los modificadores, y solo si el Master los respalda.
-    titular = construir_titular(titular, cv_master)
-    lineas_limpias = []
-    for linea in lineas:
-        limpia = linea.strip().replace("**", "").replace("`", "").replace("##", "").replace("# ", "")
-        # Filtrar frases introductorias del LLM
-        if limpia.lower().startswith(("aquí", "here is", "here's", "a continuación", "claro", "por supuesto")):
-            continue
-        lineas_limpias.append(limpia)
-    contenido_cv = "\n".join(lineas_limpias)
-
-    # 5b. Guardrail de veracidad: el prompt prohibe inventar metricas, pero eso es
-    #     una peticion, no una garantia. Se contrasta la salida contra el Master.
-    #     NO se aborta: una cifra sospechosa puede ser legitima (reformulacion) y
-    #     abortar dejaria a la usuaria sin CV. Se avisa para que ella lo revise.
-    #     Cifras, tecnologias y skills (elemento a elemento: es donde el modelo vuelca el
-    #     stack de la oferta y donde el catalogo es ciego a lo nuevo) salen del registro,
-    #     igual que en la carta. Con el master en otro idioma (`master_traducido`) los
-    #     que comparan texto literal se saltan y se publican en `no_evaluables`.
-    traducido = master.master_traducido
-    hallazgos_cv = {a.regla: a.hallazgos for a in
-                    guardrails.revisar(contenido_cv, cv_master, guardrails.CV, traducido=traducido)}
-    cifras_sospechosas = hallazgos_cv.get("cifras_no_respaldadas", [])
-    tecnologias_sospechosas = hallazgos_cv.get("tecnologias_no_respaldadas", [])
-    for regla, hallazgos in hallazgos_cv.items():
-        # Regla y cuantos, nada mas: los hallazgos (cifras, tecnologias) salen de la
-        # respuesta JSON, que es donde los lee quien tiene que revisarlos.
-        logger.warning("%s por el CV Master en el CV de %s: %d hallazgo(s)",
-                       regla.upper().replace("_", " "), privacidad.etiqueta_opaca(email), len(hallazgos))
-
-    # 5d. Guardrail del titular: que respete el contrato del PERFIL BASE. Es el unico
-    #     que mira la CABECERA, y viene de un fallo medido: los CV de la consultora de Europa del Este y
-    #     la fintech de Londres usaron la Variante permitida sin cumplir su condicion.
-    #     Compara texto literal con el master, asi que tambien se salta si esta traducido.
-    titular_sospechoso = [h for a in guardrails.revisar(titular, cv_master, guardrails.TITULAR,
-                                                        traducido=traducido) for h in a.hallazgos]
-    if titular_sospechoso:
-        logger.warning(
-            "TITULAR FUERA DEL CONTRATO del PERFIL BASE en el CV de %s: %d hallazgo(s)",
-            privacidad.etiqueta_opaca(email), len(titular_sospechoso),
+    with cuota.devolver_si_falla(reservas):  # the model answered; the CV is not delivered until it is on Drive
+        # 5. Limpiar output del LLM y extraer el titular (HEADLINE)
+        #    Todo lo anterior a la línea HEADLINE se DESCARTA: si el modelo escribe el
+        #    "ANÁLISIS INTERNO" pese al "no mostrar", o mete un preámbulo, jamás llega
+        #    al DOCX. El cuerpo del CV empieza recién DESPUÉS del HEADLINE.
+        titular = ""
+        lineas = contenido_cv.split("\n")
+        idx_headline = next(
+            (i for i, l in enumerate(lineas)
+             if l.strip().replace("**", "").replace("`", "").lower().startswith("headline:")),
+            None,
         )
+        if idx_headline is not None:
+            cab = lineas[idx_headline].strip().replace("**", "").replace("`", "")
+            titular = cab.split(":", 1)[1].strip()
+            lineas = lineas[idx_headline + 1:]
 
-    # 5e. Guardrail de ENTRADA (los otros tres miran la salida): ¿habia material que
-    #     adaptar? Las ofertas de LinkedIn e Indeed llegan con 172-245 caracteres, el
-    #     titular reformulado. Con eso el CV sale generico y ningun otro guardrail lo
-    #     detecta, porque un CV generico no inventa nada: simplemente no dice nada.
-    descripcion_evaluada = evaluar_descripcion_oferta(descripcion)
-    if not descripcion_evaluada["suficiente"]:
-        logger.warning(
-            "DESCRIPCION INSUFICIENTE (%s chars) en el CV de %s: %s",
-            descripcion_evaluada["chars"], privacidad.etiqueta_opaca(email), descripcion_evaluada["aviso"],
-        )
+        # 5a. El titular NO se acepta tal cual: se ENSAMBLA desde el PERFIL BASE. El
+        #     contrato es cerrado (identidades y orden declarados) y tres formulaciones
+        #     distintas de la regla en el prompt no lo sostuvieron: el modelo invirtio el
+        #     orden, fusiono identidades con "&" y se comio la seniority. Del modelo solo
+        #     se aprovechan los modificadores, y solo si el Master los respalda.
+        titular = construir_titular(titular, cv_master)
+        lineas_limpias = []
+        for linea in lineas:
+            limpia = linea.strip().replace("**", "").replace("`", "").replace("##", "").replace("# ", "")
+            # Filtrar frases introductorias del LLM
+            if limpia.lower().startswith(("aquí", "here is", "here's", "a continuación", "claro", "por supuesto")):
+                continue
+            lineas_limpias.append(limpia)
+        contenido_cv = "\n".join(lineas_limpias)
 
-    # 6. Generar DOCX con cabecera estructurada (titular adaptado por la oferta)
-    nombre_archivo = _nombre_archivo_cv(nombre, puesto)
-    docx_bytes = generar_docx_con_cabecera(contenido_cv, usuario, titular, idioma)
+        # 5b. Guardrail de veracidad: el prompt prohibe inventar metricas, pero eso es
+        #     una peticion, no una garantia. Se contrasta la salida contra el Master.
+        #     NO se aborta: una cifra sospechosa puede ser legitima (reformulacion) y
+        #     abortar dejaria a la usuaria sin CV. Se avisa para que ella lo revise.
+        #     Cifras, tecnologias y skills (elemento a elemento: es donde el modelo vuelca el
+        #     stack de la oferta y donde el catalogo es ciego a lo nuevo) salen del registro,
+        #     igual que en la carta. Con el master en otro idioma (`master_traducido`) los
+        #     que comparan texto literal se saltan y se publican en `no_evaluables`.
+        traducido = master.master_traducido
+        hallazgos_cv = {a.regla: a.hallazgos for a in
+                        guardrails.revisar(contenido_cv, cv_master, guardrails.CV, traducido=traducido)}
+        cifras_sospechosas = hallazgos_cv.get("cifras_no_respaldadas", [])
+        tecnologias_sospechosas = hallazgos_cv.get("tecnologias_no_respaldadas", [])
+        for regla, hallazgos in hallazgos_cv.items():
+            # Regla y cuantos, nada mas: los hallazgos (cifras, tecnologias) salen de la
+            # respuesta JSON, que es donde los lee quien tiene que revisarlos.
+            logger.warning("%s por el CV Master en el CV de %s: %d hallazgo(s)",
+                           regla.upper().replace("_", " "), privacidad.etiqueta_opaca(email), len(hallazgos))
 
-    # 7. Subir a Drive
-    try:
-        link_drive = subir_cv_a_drive(docx_bytes, nombre_archivo)
-    except Exception as e:
-        privacidad.registrar_fallo(logger, "Drive upload error", e)
-        raise CVError(500, f"Error subiendo a Drive: {e}")
+        # 5d. Guardrail del titular: que respete el contrato del PERFIL BASE. Es el unico
+        #     que mira la CABECERA, y viene de un fallo medido: los CV de la consultora de Europa del Este y
+        #     la fintech de Londres usaron la Variante permitida sin cumplir su condicion.
+        #     Compara texto literal con el master, asi que tambien se salta si esta traducido.
+        titular_sospechoso = [h for a in guardrails.revisar(titular, cv_master, guardrails.TITULAR,
+                                                            traducido=traducido) for h in a.hallazgos]
+        if titular_sospechoso:
+            logger.warning(
+                "TITULAR FUERA DEL CONTRATO del PERFIL BASE en el CV de %s: %d hallazgo(s)",
+                privacidad.etiqueta_opaca(email), len(titular_sospechoso),
+            )
+
+        # 5e. Guardrail de ENTRADA (los otros tres miran la salida): ¿habia material que
+        #     adaptar? Las ofertas de LinkedIn e Indeed llegan con 172-245 caracteres, el
+        #     titular reformulado. Con eso el CV sale generico y ningun otro guardrail lo
+        #     detecta, porque un CV generico no inventa nada: simplemente no dice nada.
+        descripcion_evaluada = evaluar_descripcion_oferta(descripcion)
+        if not descripcion_evaluada["suficiente"]:
+            logger.warning(
+                "DESCRIPCION INSUFICIENTE (%s chars) en el CV de %s: %s",
+                descripcion_evaluada["chars"], privacidad.etiqueta_opaca(email), descripcion_evaluada["aviso"],
+            )
+
+        # 6. Generar DOCX con cabecera estructurada (titular adaptado por la oferta)
+        nombre_archivo = _nombre_archivo_cv(nombre, puesto)
+        docx_bytes = generar_docx_con_cabecera(contenido_cv, usuario, titular, idioma)
+
+        # 7. Subir a Drive
+        try:
+            link_drive = subir_cv_a_drive(docx_bytes, nombre_archivo)
+        except Exception as e:
+            privacidad.registrar_fallo(logger, "Drive upload error", e)
+            raise CVError(500, "Error subiendo a Drive")
 
     # 8. Anotar el enlace en la ficha de Notion, ahora, no via n8n. Si la cadena
     #    de n8n muere despues (timeout de 120s del nodo que llama aqui), el CV
@@ -1255,16 +1291,19 @@ def generar_carta_core(email: str, empresa: str, puesto: str,
 
     # Puerta BYOK (igual que /generar-cv)
     byok_api_key = None
+    byok_proveedor = "anthropic"
     try:
         import base_de_datos
         import byok
         if base_de_datos.configurada():
             with base_de_datos.motor().begin() as conexion:
-                decision = byok.resolver_generacion_por_email(email, conexion, "anthropic")
-            byok.registrar_modo_generacion(decision.get("modo", "denegado"), decision.get("motivo"), "anthropic", email)
+                decision = byok.resolver_generacion_por_email(email, conexion, None)
+            byok.registrar_modo_generacion(decision.get("modo", "denegado"), decision.get("motivo"),
+                                           decision.get("proveedor", "anthropic"), email)
             if not decision.get("permitido", True):
                 raise CVError(403, decision.get("motivo", "No puedes generar sin clave propia ni generaciones gratuitas."))
-            byok_api_key = decision.get("clave") if decision.get("modo") == "key" else None
+            byok_api_key = _clave_propia_de(decision)
+            byok_proveedor = decision.get("proveedor") or "anthropic"
     except CVError:
         raise
     except Exception as exc:
@@ -1314,11 +1353,19 @@ def generar_carta_core(email: str, empresa: str, puesto: str,
         instr_saludo=instr_saludo,
     )
 
+    reservas = []  # ids of the quota rows of THIS request, to refund them if the letter is not delivered
     try:
-        respuesta_llm = cuota.generar(
-            email, "carta", prompt, modelo=CARTA_MODEL, max_tokens=cuota.MAX_TOKENS_CARTA,
-            llamar=lambda: call_llm_calidad(prompt, model=CARTA_MODEL, max_tokens=cuota.MAX_TOKENS_CARTA),
-            llamar_invitada=lambda: call_llm_invitada(prompt, model=CARTA_MODEL, max_tokens=cuota.MAX_TOKENS_CARTA, api_key=byok_api_key))
+        llamar_invitada = lambda: call_llm_invitada(
+            prompt, model=CARTA_MODEL, max_tokens=cuota.MAX_TOKENS_CARTA, api_key=byok_api_key,
+            proveedor=byok_proveedor)
+        if byok_api_key:  # her own key: she pays the provider, so no quota, no cap, no owner fallback
+            respuesta_llm = cuota.generar_con_clave_propia(llamar_invitada)
+        else:
+            respuesta_llm = cuota.generar(
+                email, "carta", prompt, modelo=CARTA_MODEL, max_tokens=cuota.MAX_TOKENS_CARTA,
+                al_reservar=reservas.append,
+                llamar=lambda: call_llm_calidad(prompt, model=CARTA_MODEL, max_tokens=cuota.MAX_TOKENS_CARTA),
+                llamar_invitada=llamar_invitada)
         carta = respuesta_llm.contenido
         logger.info("CONSUMO carta %s", consumo_de(respuesta_llm))
     except cuota.Rechazada as r:
@@ -1327,33 +1374,34 @@ def generar_carta_core(email: str, empresa: str, puesto: str,
     except RuntimeError as e:
         raise CVError(503, str(e))
 
-    carta = carta.strip()
-    for pref in ("aquí tienes", "aquí está", "here is", "here's", "claro", "por supuesto"):
-        if carta.lower().startswith(pref):
-            carta = carta.split("\n", 1)[-1].strip()
-            break
-    carta = sanear_tipografia(carta, idioma)
+    with cuota.devolver_si_falla(reservas):  # the model answered; the letter is not delivered until the response is built
+        carta = carta.strip()
+        for pref in ("aquí tienes", "aquí está", "here is", "here's", "claro", "por supuesto"):
+            if carta.lower().startswith(pref):
+                carta = carta.split("\n", 1)[-1].strip()
+                break
+        carta = sanear_tipografia(carta, idioma)
 
-    avisos = guardrails.revisar(carta, cv_master, guardrails.CARTA,
-                                traducido=master.master_traducido)
-    for aviso in avisos:
-        logger.warning(
-            "%s en la CARTA de %s: %d hallazgo(s)",
-            aviso.regla.upper().replace("_", " "), privacidad.etiqueta_opaca(email),
-            len(aviso.hallazgos),
-        )
+        avisos = guardrails.revisar(carta, cv_master, guardrails.CARTA,
+                                    traducido=master.master_traducido)
+        for aviso in avisos:
+            logger.warning(
+                "%s en la CARTA de %s: %d hallazgo(s)",
+                aviso.regla.upper().replace("_", " "), privacidad.etiqueta_opaca(email),
+                len(aviso.hallazgos),
+            )
 
-    return {
-        "ok":              True,
-        "carta":           carta,
-        "modelo_usado":    respuesta_llm.modelo,
-        "consumo":         consumo_de(respuesta_llm),
-        "email":           email,
-        "cv_master_usado": bool(cv_master),
-        "master_traducido": master.master_traducido,
-        "avisos":          [a.model_dump() for a in avisos],
-        "no_evaluables":   guardrails.no_evaluables(guardrails.CARTA, master.master_traducido),
-    }
+        return {
+            "ok":              True,
+            "carta":           carta,
+            "modelo_usado":    respuesta_llm.modelo,
+            "consumo":         consumo_de(respuesta_llm),
+            "email":           email,
+            "cv_master_usado": bool(cv_master),
+            "master_traducido": master.master_traducido,
+            "avisos":          [a.model_dump() for a in avisos],
+            "no_evaluables":   guardrails.no_evaluables(guardrails.CARTA, master.master_traducido),
+        }
 
 
 @app.route("/generar-carta", methods=["POST"])

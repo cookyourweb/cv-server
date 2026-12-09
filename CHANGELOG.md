@@ -16,6 +16,26 @@ Service in production: `https://cv-server-ggd8.onrender.com` (Render).
 > places**. The good command, with the timeout that CV generation needs:
 >
 >     gunicorn server:app --bind 0.0.0.0:$PORT --timeout 120
+> **9 Dec 2026: the repo now starts with uvicorn (PR0 of `mcp-remoto-oauth`).** The
+> `Procfile` and the `Dockerfile` already say `uvicorn api:app`, but Render still runs
+> whatever the dashboard says, so nothing changes in production until someone edits
+> *Settings, Start Command* by hand. Why: the remote MCP (`/mcp`) needs an ASGI server, and
+> uvicorn has no per-request timeout (gunicorn's `--timeout 120` could kill a CV
+> generation). One worker only, because the executor and the limits live in memory.
+> `--timeout-graceful-shutdown 20` stays under Render's 30 s grace period.
+> Parity with Flask is guarded by `tests/test_paridad_flask_fastapi.py`.
+>
+> New Start Command (paste in the dashboard):
+>
+>     uvicorn api:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers --forwarded-allow-ips='*' --timeout-graceful-shutdown 20
+>
+> Rollback (paste the old one back, no redeploy of code needed):
+>
+>     gunicorn server:app --bind 0.0.0.0:$PORT --timeout 120
+>
+> After the change check `/health`, `/` and one panel call with CORS. Local dev with the
+> panel now needs `CORS_ORIGENES=http://localhost:4200` (FastAPI no longer adds it by itself).
+
 Main file: `server.py`. Offer ranking: `real_jobs.py`.
 
 **28 Aug 2026. The main file was split into six and renamed.** It was
@@ -63,6 +83,28 @@ touching the prompt f-string in `server.py`.
 ---
 
 ## Unreleased
+
+### Remote MCP with OAuth: documentation (PR6 of `mcp-remoto-oauth`)
+
+Adds `docs/ADR-013-mcp-remoto-oauth.md` (decision, rejected alternatives, SDK 2.3.0 gaps,
+threat model) and `docs/RUNBOOK-mcp-remoto.md` (go-live checklist in order, environment
+variable NAMES, how to connect each client, real tests, kill switch). **Not live yet**: the
+flag `MCP_REMOTO_ACTIVO` is off by default, so nothing changes in production until someone
+merges the branch chain, applies migrations 0008 and 0009 in Neon, sets the variables in Render
+and turns the flag on. Switch off: `MCP_REMOTO_ACTIVO=0` and redeploy.
+
+### Quota: units come back when the model answered but the CV or letter was not delivered
+
+`cuota.generar` closes the reservation as `completada` as soon as the model answers, but the
+route still builds the DOCX and uploads it to Drive. A failure there cost the invited user
+her units without a CV, and the retry charged her again. Now `generar` takes
+`al_reservar(id)` and the routes wrap everything after the model in
+`cuota.devolver_si_falla`: on any error the row goes `completada` -> `fallida`
+(`cuota.devolver_unidades`). `coste_real` is kept, so the global EUR cap still counts the tokens
+that were spent (ADR-010 rule 4, extended to this case). A Notion annotation failure does NOT
+refund: the CV was delivered. No schema change. Also, the Drive upload error no longer echoes
+the exception text to the client. Out of scope: the BYOK trial is consumed before the quota
+and is not refunded.
 
 ### Faster GET /yo: legacy Notion lookup no longer queries missing properties
 

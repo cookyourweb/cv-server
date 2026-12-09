@@ -210,6 +210,10 @@ Documented as ADRs in [`docs/`](docs/):
   chart with HPA and hardened pods, Let's Encrypt TLS, keyless CI/CD with Workload Identity
   Federation and one env Secret. Render keeps production traffic until the panel switches.
 
+- **[ADR-013](docs/ADR-013-mcp-remoto-oauth.md)**. A remote MCP server at `/mcp` with its own
+  OAuth authorization server (Google as identity, invited list, opaque hashed tokens), and long
+  generations run outside the request so a dropped client can recover the CV without paying twice.
+
 > **Authentication is covered in ADR-003 of the `buscartrabajo` repo**
 > (`docs/adr/ADR-003-authentication.md`), which is not the ADR-003 above.
 
@@ -228,6 +232,14 @@ Two other known debts:
   Production uses Sonnet because the environment sets it; if that variable is lost, the
   CV silently switches to Haiku with no error. A separate change, with tests, will move
   the default.
+
+## Remote MCP (not live yet)
+
+cv-server can expose CV generation as a remote MCP server at `/mcp`, so an invited user can
+generate a CV from claude.ai, Claude Code or OpenCode with her Google login. It is **off by
+default** (`MCP_REMOTO_ACTIVO`) and has not been deployed: the code is done and tested, the
+go-live is a manual checklist. Why it is built this way: [ADR-013](docs/ADR-013-mcp-remoto-oauth.md).
+How to switch it on, connect each client and turn it off: [runbook](docs/RUNBOOK-mcp-remoto.md).
 
 ## Routes
 

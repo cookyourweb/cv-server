@@ -328,14 +328,16 @@ TOKENS_SALIDA_EXTRACCION = 1200
 TIMEOUT_EXTRACCION_S = 30
 
 
-def _groq_con_tope(prompt: str, max_tokens: int) -> RespuestaLLM:
+def _groq_con_tope(prompt: str, max_tokens: int, api_key: str | None = None) -> RespuestaLLM:
     """Una llamada a Groq con el tope de salida pedido. Compartida por la extraccion y por la
-    cadena de las invitadas: el mismo proveedor, el mismo formato, un solo sitio."""
+    cadena de las invitadas: el mismo proveedor, el mismo formato, un solo sitio.
+
+    `api_key`: la clave propia de la usuaria; si no se pasa, la general de la duena."""
     resp = requests.post(
         "https://api.groq.com/openai/v1/chat/completions",
         headers={
             "Content-Type":  "application/json",
-            "Authorization": f"Bearer {GROQ_API_KEY}",
+            "Authorization": f"Bearer {api_key or GROQ_API_KEY}",
         },
         json={
             "model":       GROQ_MODEL,
@@ -406,12 +408,30 @@ def call_llm_extraccion(prompt: str, model: str = CV_MODEL) -> RespuestaLLM:
 
 
 
-def call_llm_invitada(prompt: str, model: str = CV_MODEL, max_tokens: int = 4096, api_key: str | None = None) -> RespuestaLLM:
+def _groq_con_clave_propia(prompt: str, max_tokens: int, api_key: str | None) -> RespuestaLLM:
+    """BYOK con Groq: SOLO su clave, un intento, sin fallback a ninguna clave de la duena."""
+    if not api_key:
+        raise RuntimeError("La clave propia no es válida o la llamada falló")
+    try:
+        respuesta = _groq_con_tope(prompt, max_tokens, api_key=api_key)
+    except Exception as e:
+        logger.warning("Invitada: Groq fallo con clave propia (%s) - sin fallback", describir_error(e))
+        # Nunca el texto de la excepcion: la libreria puede traer la clave o la URL.
+        raise RuntimeError("La clave propia no es válida o la llamada falló: " + describir_error(e)) from None
+    logger.info("LLM invitada: Groq OK con clave propia (%s)", GROQ_MODEL)
+    return respuesta
+
+
+def call_llm_invitada(prompt: str, model: str = CV_MODEL, max_tokens: int = 4096, api_key: str | None = None,
+                      proveedor: str = "anthropic") -> RespuestaLLM:
     """Claude, luego Groq, y NADA mas. Para el CV y la carta de las usuarias invitadas.
 
-    `api_key` cubre Anthropic con la clave propia de la usuaria. Si no se pasa,
+    `api_key` es la clave propia de la usuaria y `proveedor` dice de quien es ("anthropic" o
+    "groq"). Con clave propia no hay fallback a ninguna clave de la duena. Si no se pasa,
     cae en CLAUDE_API_KEY del entorno solo para modo trial o legado.
     """
+    if proveedor == "groq":
+        return _groq_con_clave_propia(prompt, max_tokens, api_key)
     try:
         contenido = call_claude(prompt, model=model, max_tokens=max_tokens, api_key=api_key)
         logger.info("LLM invitada: Claude OK (%s)", model)

@@ -7,13 +7,14 @@ Capa HTTP tipada con Pydantic sobre la lógica de negocio de server.
 Coexiste con Flask; se migra endpoint por endpoint. Servir con:  uvicorn api:app
 """
 import hmac
+import logging
 import hashlib
 import os
+from pathlib import Path
 from datetime import datetime, timezone
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, UploadFile
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 import server
@@ -40,20 +41,57 @@ app = FastAPI(title="cv-server API", version="0.1.0")
 async def _cv_error_handler(request, exc):
     return JSONResponse(status_code=exc.status, content={"ok": False, "error": exc.message, **exc.extra})
 
-# CORS: replica de server.py (_RUTAS_CON_CORS). En FastAPI se aplica globalmente;
-# las rutas de máquina (n8n) no pasan por aquí porque no envían Origin.
-_ORIGENES = [o.strip() for o in (server.ORIGENES_PERMITIDOS or []) if o.strip()]
-if "http://localhost:4200" not in _ORIGENES:
-    _ORIGENES.append("http://localhost:4200")
-if "http://127.0.0.1:4200" not in _ORIGENES:
-    _ORIGENES.append("http://127.0.0.1:4200")
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=_ORIGENES,
-    allow_origin_regex=r"https://panel-empleo-[A-Za-z0-9-]+-cookyourwebs-projects\.vercel\.app",
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# Log de acceso de uvicorn SIN query string (R29b, R38): `/buscar-para-usuaria/progress`
+# lleva la clave de maquina en `?token=`. gunicorn no tenia access log; uvicorn si.
+class _QuitarQueryString(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        # uvicorn: args = (cliente, metodo, ruta_con_query, version_http, estado)
+        if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str):
+            record.args = args[:2] + (args[2].split("?", 1)[0],) + args[3:]
+        return True
+
+
+_acceso = logging.getLogger("uvicorn.access")
+_acceso.filters = [f for f in _acceso.filters if f.__class__.__name__ != "_QuitarQueryString"]
+_acceso.addFilter(_QuitarQueryString())
+
+# CORS: misma regla que Flask (server.cabeceras_cors), para que pasar de gunicorn a
+# uvicorn no cambie nada. Solo las rutas del panel, solo un origen EXACTO de
+# CORS_ORIGENES (o la vista previa de Vercel), nunca "*" ni credenciales. Se lee de
+# `server` en cada peticion: una sola fuente de verdad. Para desarrollo local hay que
+# poner CORS_ORIGENES=http://localhost:4200 (como ya dice el README).
+def _aplica_cors(origen: str, ruta: str) -> bool:
+    return bool(origen) and server._origen_permitido(origen) and bool(server._RUTAS_CON_CORS.match(ruta))
+
+
+@app.middleware("http")
+async def _cabeceras_cors(request: Request, call_next):
+    origen = request.headers.get("origin")
+    con_cors = _aplica_cors(origen, request.url.path)
+    if con_cors and request.method == "OPTIONS":
+        respuesta = Response(status_code=200)
+    else:
+        respuesta = await call_next(request)
+    if con_cors:
+        respuesta.headers["Access-Control-Allow-Origin"] = origen
+        respuesta.headers["Vary"] = "Origin"
+        if request.method == "OPTIONS":
+            respuesta.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
+            respuesta.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type"
+    return respuesta
+
+
+_PORTADA = Path(__file__).parent / "templates" / "inicio.html"
+
+
+@app.get("/", include_in_schema=False)
+def portada():
+    """Portada estatica (paridad con Flask `index`): sin cache, para ver los cambios al desplegar."""
+    return HTMLResponse(
+        _PORTADA.read_text(encoding="utf-8"),
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+    )
 
 
 class ClaveApiRequest(BaseModel):
@@ -159,8 +197,9 @@ def get_current_user(authorization: str = Header(default="")):
 
 
 @app.get("/clave-api", response_model=ClaveApiEstado)
-def estado_clave_api(proveedor: str = "anthropic", user=Depends(get_current_user)):
-    if proveedor not in {"anthropic", "groq"}:
+def estado_clave_api(proveedor: str | None = None, user=Depends(get_current_user)):
+    """Without `proveedor`: does she have an own key of ANY provider (Anthropic or Groq)?"""
+    if proveedor is not None and proveedor not in {"anthropic", "groq"}:
         raise HTTPException(status_code=422, detail="proveedor no válido")
     identidad, usuario_id = user
     if usuario_id is None:
@@ -168,6 +207,13 @@ def estado_clave_api(proveedor: str = "anthropic", user=Depends(get_current_user
     from repositorio import RepositorioDeUsuaria, PerfilEntrada, ConsentimientoEntrada, InteresEntrada
     with base_de_datos.transaccion() as conexion:
         repo = RepositorioDeUsuaria(conexion, usuario_id)
+        if proveedor is None:
+            reciente = repo.proveedor_de_clave_reciente()
+            return {
+                "proveedor": reciente or "anthropic",
+                "configurada": reciente is not None,
+                "trial_restante": repo.trial_restante(),
+            }
         return {
             "proveedor": proveedor,
             "configurada": repo.tiene_clave_api(proveedor),
@@ -474,7 +520,7 @@ def registrar_consentimiento(consentimiento: ConsentimientoEntrada, user=Depends
     return {"tipo": consentimiento.tipo, "version": consentimiento.version}
 
 
-@app.delete("/consentimientos/{tipo}")
+@app.delete("/consentimientos/{tipo}", status_code=204)
 def revocar_consentimiento(tipo: str, user=Depends(get_current_user)):
     if tipo not in ("almacenar_cv", "enviar_cv_a_ia"):
         raise HTTPException(status_code=422, detail="datos no validos")
@@ -485,7 +531,7 @@ def revocar_consentimiento(tipo: str, user=Depends(get_current_user)):
     with base_de_datos.transaccion() as conexion:
         repo = RepositorioDeUsuaria(conexion, usuario_id)
         repo.revocar_consentimiento(tipo)
-    return "", 204
+    return Response(status_code=204)
 
 
 @app.post("/interes", status_code=201)
@@ -769,3 +815,37 @@ def fijar_extraccion(req: AjusteDeExtraccion):
     """Kill switch del gasto de extracción (solo machine key). Delega en alta_core."""
     return alta_core.fijar_extraccion_core(req.activa)
 
+
+
+# --- MCP remoto con OAuth propio (cambio mcp-remoto-oauth). Apagado salvo MCP_REMOTO_ACTIVO=1. Va AL FINAL:
+# la sub-app se monta en "/" y asi las rutas de arriba siempre ganan.
+async def _sin_dcr(client_id: str):
+    return None  # con el registro dinamico apagado no hay clientes dinamicos: ni se toca la base
+
+
+def montar_mcp(destino=None, entorno=None) -> bool:
+    from functools import partial
+    from autenticacion import verificar_token
+    from mcp_remoto import montaje
+    from mcp_remoto.cimd import DescargadorCIMD
+    from mcp_remoto.clientes import BuscadorClientes, leer_dcr_de_bd
+    from mcp_remoto.config import ConfiguracionMCP
+
+    entorno_real = os.environ if entorno is None else entorno
+    dcr_activo = ConfiguracionMCP.desde_entorno(entorno_real).dcr_activo
+    buscador = BuscadorClientes(
+        descargador=DescargadorCIMD(), entorno=entorno_real,
+        leer_dcr=leer_dcr_de_bd(base_de_datos.motor) if dcr_activo else _sin_dcr)
+    def servicios_reales():  # fabrica: ejecutor, hilos y limites solo existen si de verdad se monta
+        from mcp_remoto import servicios
+        return servicios.construir_servicios(base_de_datos.motor, entorno_real)
+
+    return montaje.montar(
+        app if destino is None else destino, entorno=entorno, motor=base_de_datos.motor,
+        buscar_cliente=buscador.buscar, autorizar=_autorizar_invitada,
+        resolver_usuario=usuarias.resolver_o_crear,
+        verificar=partial(verificar_token, config=server.CONFIG_OIDC, claves=server.CLAVES),
+        google_client_id=server.CONFIG_OIDC.audiencia, servicios=servicios_reales)
+
+
+montar_mcp()

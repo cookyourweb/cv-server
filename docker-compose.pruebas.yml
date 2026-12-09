@@ -1,0 +1,19 @@
+# Base de pruebas DESECHABLE para los tests `bd` (spec R34 de mcp-remoto-oauth).
+# Vive en RAM (tmpfs): al apagarla no queda nada. No es Neon ni lleva datos reales.
+# Uso: scripts/bd-pruebas.sh up | down   (ver CONTRIBUTING.md)
+services:
+  bd-pruebas:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_USER: pruebas
+      POSTGRES_PASSWORD: pruebas
+      POSTGRES_DB: pruebas
+    ports:
+      - "127.0.0.1:54329:5432"   # solo loopback: nadie de la red llega aqui
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pruebas -d pruebas"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
