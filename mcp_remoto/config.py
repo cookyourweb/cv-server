@@ -3,8 +3,10 @@
 Falla cerrado: con el flag activo pero sin URL publica, base de datos o secreto
 de Google, no se monta nada. Solo se nombran las variables, nunca sus valores.
 """
+import math
 import os
 from dataclasses import dataclass, field
+from urllib.parse import urlsplit
 
 from mcp_remoto.oauth_puro import _loopback, canonicalizar_recurso
 
@@ -13,6 +15,25 @@ _ACTIVO = {"1", "true", "yes", "on"}
 
 def _texto(entorno, nombre: str) -> str:
     return (entorno.get(nombre) or "").strip()
+
+
+ESPERA_POR_DEFECTO = 20.0
+ESPERA_MAXIMA = 120.0
+
+
+def _lista(entorno, nombre: str) -> tuple[str, ...]:
+    return tuple(p.strip() for p in _texto(entorno, nombre).split(",") if p.strip())
+
+
+def _espera(entorno) -> float:
+    """MCP_ESPERA_SEGUNDOS: un valor roto no tumba el arranque, vuelve al de por defecto; con tope."""
+    try:
+        valor = float(_texto(entorno, "MCP_ESPERA_SEGUNDOS"))
+    except ValueError:
+        return ESPERA_POR_DEFECTO
+    if math.isnan(valor) or valor < 0:
+        return ESPERA_POR_DEFECTO
+    return min(valor, ESPERA_MAXIMA)
 
 
 def _url_publica_aceptable(url: str) -> bool:
@@ -27,6 +48,9 @@ class ConfiguracionMCP:
     url_publica: str = field(default="", repr=False)
     database_url: str = field(default="", repr=False)
     google_secreto: str = field(default="", repr=False)
+    espera_segundos: float = ESPERA_POR_DEFECTO
+    hosts_extra: tuple[str, ...] = ()
+    origenes_permitidos: tuple[str, ...] = ()
 
     @classmethod
     def desde_entorno(cls, entorno=None) -> "ConfiguracionMCP":
@@ -37,6 +61,9 @@ class ConfiguracionMCP:
             url_publica=_texto(e, "MCP_URL_PUBLICA"),
             database_url=_texto(e, "DATABASE_URL"),
             google_secreto=_texto(e, "GOOGLE_OAUTH_CLIENT_SECRET"),
+            espera_segundos=_espera(e),
+            hosts_extra=_lista(e, "MCP_HOSTS_PERMITIDOS"),
+            origenes_permitidos=_lista(e, "MCP_ORIGENES_PERMITIDOS"),
         )
 
     def faltantes(self) -> tuple[str, ...]:
@@ -47,6 +74,13 @@ class ConfiguracionMCP:
             ("GOOGLE_OAUTH_CLIENT_SECRET", bool(self.google_secreto)),
         )
         return tuple(nombre for nombre, bien in pares if not bien)
+
+    @property
+    def hosts_permitidos(self) -> tuple[str, ...]:
+        """Valores de la cabecera `Host` aceptados en `/mcp` (R16): el de la URL publica y los extra."""
+        canonica = canonicalizar_recurso(self.url_publica)
+        propio = (urlsplit(canonica).netloc,) if canonica else ()
+        return propio + tuple(h for h in self.hosts_extra if h not in propio)
 
     def recurso(self) -> str:
         """URL canonica del recurso protegido: la audiencia de los tokens."""
