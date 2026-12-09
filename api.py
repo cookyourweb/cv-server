@@ -496,7 +496,7 @@ def registrar_consentimiento(consentimiento: ConsentimientoEntrada, user=Depends
     return {"tipo": consentimiento.tipo, "version": consentimiento.version}
 
 
-@app.delete("/consentimientos/{tipo}")
+@app.delete("/consentimientos/{tipo}", status_code=204)
 def revocar_consentimiento(tipo: str, user=Depends(get_current_user)):
     if tipo not in ("almacenar_cv", "enviar_cv_a_ia"):
         raise HTTPException(status_code=422, detail="datos no validos")
@@ -507,7 +507,7 @@ def revocar_consentimiento(tipo: str, user=Depends(get_current_user)):
     with base_de_datos.transaccion() as conexion:
         repo = RepositorioDeUsuaria(conexion, usuario_id)
         repo.revocar_consentimiento(tipo)
-    return "", 204
+    return Response(status_code=204)
 
 
 @app.post("/interes", status_code=201)
