@@ -63,6 +63,21 @@ def guardar_solicitud(c, *, solicitud_hash: str, client_id: str, redirect_uri: s
          "st": state_cliente, "al": list(alcances), "rec": recurso, "ca": caduca_en})
 
 
+@dataclass(frozen=True)
+class Solicitud:
+    client_id: str
+    redirect_uri: str
+    state_cliente: str | None
+
+
+def leer_solicitud(c, solicitud_hash: str, ahora: datetime) -> Solicitud | None:
+    """Una solicitud de /authorize que sigue pendiente y vigente (sin gastarla)."""
+    fila = c.execute(text("""
+        SELECT client_id, redirect_uri, state_cliente FROM mcp_codigos
+        WHERE solicitud_hash=:s AND estado='pendiente' AND caduca_en > :a"""), {"s": solicitud_hash, "a": ahora}).first()
+    return Solicitud(*fila) if fila else None
+
+
 def emitir_codigo(c, solicitud_hash: str, usuario_id: UUID, codigo_hash: str, caduca_en: datetime) -> bool:
     """Pasa una solicitud pendiente a `emitido` con su codigo (hash). False si no estaba pendiente."""
     filas = c.execute(text("""
