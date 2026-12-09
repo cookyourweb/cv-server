@@ -90,6 +90,10 @@ _CAMPOS = ("rol", "anios_experiencia", "stack", "idiomas", "ubicacion", "modalid
            "tarifa_dia_min", "evitar")
 
 
+# Tablas del MCP remoto con `usuario_id` que `borrar_cuenta` vacia (cambio mcp-remoto-oauth).
+TABLAS_MCP = ("trabajos_cv", "mcp_tokens", "mcp_codigos")
+
+
 class RepositorioDeUsuaria:
     def __init__(self, conexion, usuario_id):
         self._c = conexion
@@ -327,7 +331,18 @@ class RepositorioDeUsuaria:
             text("DELETE FROM invitaciones WHERE usada_por = :u OR email IN "
                  "(SELECT email FROM usuario_emails WHERE usuario_id = :u)"), {"u": self._usuario_id})
         self._c.execute(text("DELETE FROM usuario_emails WHERE usuario_id = :u"), {"u": self._usuario_id})
+        self._borrar_lo_del_mcp()
         return self._eliminar_usuaria()
+
+    def _borrar_lo_del_mcp(self) -> None:
+        """Trabajos, tokens y codigos del MCP remoto (R28). La FK en cascada ya lo haria; se hace explicito
+        como el resto. Una tabla que aun no existe (0008/0009 sin aplicar) se salta: la cuenta se borra igual."""
+        existentes = set(self._c.execute(
+            text("SELECT t FROM unnest(CAST(:t AS text[])) AS t WHERE to_regclass(t) IS NOT NULL"),
+            {"t": list(TABLAS_MCP)}).scalars())
+        for tabla in TABLAS_MCP:
+            if tabla in existentes:
+                self._c.execute(text(f"DELETE FROM {tabla} WHERE usuario_id = :u"), {"u": self._usuario_id})
 
     def _eliminar_usuaria(self) -> bool:
         resultado = self._c.execute(text("DELETE FROM usuarios WHERE id = :u"), {"u": self._usuario_id})
