@@ -1,6 +1,8 @@
 """Logica OAuth pura: sin red, sin base de datos, sin framework (R37)."""
 import hashlib
 import re
+from datetime import datetime, timedelta
+from enum import Enum
 import secrets
 from collections.abc import Iterable
 from urllib.parse import urlsplit
@@ -138,3 +140,68 @@ def redirect_uri_valida(solicitada: object, registradas: Iterable[str]) -> bool:
         if pedida is not None and propia is not None and pedida == propia:
             return True
     return False
+
+
+TTL_CODIGO_SEGUNDOS = 300
+TTL_CODIGO_MAXIMO_SEGUNDOS = 600
+
+
+class DecisionCodigo(Enum):
+    CANJEAR = "canjear"
+    CADUCADO = "caducado"
+    REUTILIZADO = "reutilizado"
+    INVALIDO = "invalido"
+
+
+class DecisionRefresh(Enum):
+    ROTAR = "rotar"
+    CADUCADO = "caducado"
+    REVOCAR_FAMILIA = "revocar_familia"
+    RECHAZAR = "rechazar"
+
+
+def _con_zona(*fechas: datetime | None) -> None:
+    if any(f is not None and f.tzinfo is None for f in fechas):
+        raise ValueError("las fechas deben llevar zona horaria")
+
+
+def caducidad_codigo(ahora: datetime, ttl_segundos: int = TTL_CODIGO_SEGUNDOS) -> datetime:
+    """Cuando caduca un codigo emitido ahora. Nunca mas de 10 minutos (R8)."""
+    _con_zona(ahora)
+    if ttl_segundos <= 0:
+        raise ValueError("ttl no positivo")
+    return ahora + timedelta(seconds=min(ttl_segundos, TTL_CODIGO_MAXIMO_SEGUNDOS))
+
+
+def decidir_canje_codigo(estado: str, caduca_en: datetime, ahora: datetime) -> DecisionCodigo:
+    """Que hacer con un codigo que llega a /token (el reloj lo pone quien llama).
+
+    Un codigo ya canjeado que vuelve a presentarse es REUTILIZADO: quien lo use
+    debe revocar los tokens de esa familia (R8), aunque ya haya caducado.
+    """
+    _con_zona(caduca_en, ahora)
+    if estado == "canjeado":
+        return DecisionCodigo.REUTILIZADO
+    if estado != "emitido":
+        return DecisionCodigo.INVALIDO
+    if caduca_en <= ahora:
+        return DecisionCodigo.CADUCADO
+    return DecisionCodigo.CANJEAR
+
+
+def decidir_refresh(
+    caduca_en: datetime, usado_en: datetime | None, revocado_en: datetime | None, ahora: datetime
+) -> DecisionRefresh:
+    """Rotacion del refresh (R9). Orden: revocado > ya usado > caducado > rotar.
+
+    Un refresh ya usado que reaparece indica robo (el ladron o la dueña usan una
+    copia vieja): se revoca la familia entera.
+    """
+    _con_zona(caduca_en, usado_en, revocado_en, ahora)
+    if revocado_en is not None:
+        return DecisionRefresh.RECHAZAR
+    if usado_en is not None:
+        return DecisionRefresh.REVOCAR_FAMILIA
+    if caduca_en <= ahora:
+        return DecisionRefresh.CADUCADO
+    return DecisionRefresh.ROTAR
