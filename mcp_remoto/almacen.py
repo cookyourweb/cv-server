@@ -47,6 +47,7 @@ class FilaToken:
     caduca_en: datetime
 
 
+_COLUMNAS_TOKEN = "hash, familia_id, usuario_id, client_id, alcances, recurso, caduca_en"
 _COLUMNAS_CODIGO = ("client_id, redirect_uri, redirect_explicito, code_challenge, state_cliente, "
                     "alcances, recurso, usuario_id, familia_id, caduca_en")
 
@@ -124,10 +125,10 @@ def crear_tokens(c, *, usuario_id: UUID, client_id: str, alcances: list[str], re
 
 def rotar_refresh(c, hash_: str, ahora: datetime) -> FilaToken | None:
     """Gasta un refresh vigente (R9): un solo UPDATE decide. Uno ya usado delata robo: se revoca la familia."""
-    fila = c.execute(text("""
+    fila = c.execute(text(f"""
         UPDATE mcp_tokens SET usado_en=:a
         WHERE hash=:h AND tipo='refresco' AND usado_en IS NULL AND revocado_en IS NULL AND caduca_en > :a
-        RETURNING hash, familia_id, usuario_id, client_id, alcances, recurso, caduca_en"""),
+        RETURNING {_COLUMNAS_TOKEN}"""),
         {"h": hash_, "a": ahora}).first()
     if fila is not None:
         return FilaToken(*fila)
@@ -137,3 +138,26 @@ def rotar_refresh(c, hash_: str, ahora: datetime) -> FilaToken | None:
                                   ahora) is DecisionRefresh.REVOCAR_FAMILIA:
         revocar_familia(c, previa.familia_id, ahora)
     return None
+
+
+def leer_refresh(c, hash_: str) -> FilaToken | None:
+    """Fila de un refresh sea cual sea su estado: gastarlo y detectar su reuso lo decide `rotar_refresh`."""
+    fila = c.execute(text(f"SELECT {_COLUMNAS_TOKEN} FROM mcp_tokens WHERE hash=:h AND tipo='refresco'"),
+                     {"h": hash_}).first()
+    return FilaToken(*fila) if fila else None
+
+
+def leer_acceso(c, hash_: str, ahora: datetime) -> FilaToken | None:
+    """Un access token solo existe si es de acceso, no esta revocado y no ha caducado (R6)."""
+    fila = c.execute(text(f"""
+        SELECT {_COLUMNAS_TOKEN} FROM mcp_tokens
+        WHERE hash=:h AND tipo='acceso' AND revocado_en IS NULL AND caduca_en > :a"""),
+        {"h": hash_, "a": ahora}).first()
+    return FilaToken(*fila) if fila else None
+
+
+def revocar_por_token(c, hash_: str, ahora: datetime) -> None:
+    """RFC 7009: revocar cualquiera de los dos tokens revoca toda su familia."""
+    c.execute(text("""
+        UPDATE mcp_tokens SET revocado_en=:a WHERE revocado_en IS NULL
+        AND familia_id = (SELECT familia_id FROM mcp_tokens WHERE hash=:h)"""), {"a": ahora, "h": hash_})
