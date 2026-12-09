@@ -17,7 +17,7 @@ import logging
 import requests
 from datetime import datetime, timezone
 from functools import wraps
-from typing import NamedTuple
+from typing import Callable, NamedTuple, Optional
 from flask import Flask, request, jsonify, render_template, make_response
 
 # Google Drive / OAuth
@@ -866,10 +866,15 @@ REGLAS FINALES:
 
 
 def generar_cv_core(email: str, empresa: str, puesto: str,
-                    descripcion: str = "", idioma_in: str = "") -> dict:
+                    descripcion: str = "", idioma_in: str = "",
+                    al_reservar: Optional[Callable] = None) -> dict:
     """Núcleo de /generar-cv (sin Flask): orquesta Notion/Drive/LLM y devuelve
     el dict de respuesta. Lanza CVError(status, msg) en los errores. Lo comparten
-    la ruta Flask y la ruta FastAPI. Ver docs/ADR-001."""
+    la ruta Flask y la ruta FastAPI. Ver docs/ADR-001.
+
+    `al_reservar(reserva_id)`, si se da, se llama una vez creada la reserva de cuota (nunca
+    para la dueña ni el modo heredado): un trabajo MCP guarda así el id para poder devolver
+    las unidades si se interrumpe (R24)."""
     if not email or not empresa or not puesto:
         raise CVError(400, "email, empresa y puesto son requeridos")
 
@@ -987,13 +992,18 @@ def generar_cv_core(email: str, empresa: str, puesto: str,
     )
 
     reservas = []  # ids of the quota rows of THIS request, to refund them if the CV is not delivered
+
+    def _reservada(reserva_id):
+        reservas.append(reserva_id)
+        if al_reservar is not None:
+            al_reservar(reserva_id)
     try:
         # Claude (calidad) primario; Groq de fallback dentro de call_llm_calidad. Una usuaria
         # invitada (con cuenta en Neon) va por call_llm_invitada: Claude y Groq, nunca Gemini.
         # La cuota y el tope mensual se miran ANTES de llamar a ningun modelo (ADR-010);
         # para la duena y para el modo heredado `cuota.generar` es solo la llamada.
         respuesta_llm = cuota.generar(
-            email, "cv", prompt, modelo=CV_MODEL, max_tokens=4096, al_reservar=reservas.append,
+            email, "cv", prompt, modelo=CV_MODEL, max_tokens=4096, al_reservar=_reservada,
             llamar=lambda: call_llm_calidad(prompt, model=CV_MODEL, max_tokens=4096),
             llamar_invitada=lambda: call_llm_invitada(prompt, model=CV_MODEL, max_tokens=4096, api_key=byok_api_key))
         contenido_cv  = respuesta_llm.contenido

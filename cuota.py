@@ -382,6 +382,18 @@ def devolver_si_falla(reservas: list):
         raise
 
 
+def cerrar_interrumpida(reserva_id) -> bool:
+    """Close the reservation of a job that did not end (swept or stopped), so the user is not charged.
+
+    Still `reservada` -> `marcar_fallida`; already `completada` but never delivered ->
+    `devolver_unidades`. True if a row changed. Database errors are NOT hidden: the caller
+    may only tell the user "you were not charged" when this really returned.
+    """
+    if reserva_id is None:
+        return False
+    return marcar_fallida(reserva_id) or devolver_unidades(reserva_id)
+
+
 def generar(email: str, tipo: str, prompt: str, *, modelo: str, max_tokens: int,
             llamar: Callable, llamar_invitada: Optional[Callable] = None, al_reservar: Optional[Callable] = None,
             ahora=None):
@@ -406,7 +418,11 @@ def generar(email: str, tipo: str, prompt: str, *, modelo: str, max_tokens: int,
     if isinstance(reserva, Rechazo):
         raise Rechazada(reserva)
     if al_reservar is not None:
-        al_reservar(reserva.id)
+        try:
+            al_reservar(reserva.id)
+        except BaseException:  # nobody holds the id: release it, or it would stay charged forever
+            _cerrar(marcar_fallida, reserva.id)
+            raise
 
     cerrada = False
     try:
