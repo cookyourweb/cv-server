@@ -37,11 +37,17 @@ def _cuenta(c, tabla):  # noqa: F811
     return c.execute(text(f"SELECT count(*) FROM {tabla}")).scalar_one()
 
 
-def _foto_de_lo_existente(motor):  # noqa: F811
-    """Columns, constraints and indexes of every table that is not new."""
+def _foto_de_lo_existente(motor, tablas=None):  # noqa: F811
+    """Columns, constraints and indexes of the tables that existed at 0007 (`tablas`; every table if None).
+
+    The set is NOT hardcoded: later migrations (0009 `trabajos_cv`, ...) add tables that come back after the
+    round trip, and a fixed exclusion list went stale when 0009 landed. The caller passes the tables seen at 0007.
+    """
     insp = inspect(motor)
     foto = {}
     for t in sorted(set(insp.get_table_names()) - NUEVAS - {"alembic_version"}):
+        if tablas is not None and t not in tablas:
+            continue
         foto[t] = (
             [(x["name"], str(x["type"]), x["nullable"], str(x["default"])) for x in insp.get_columns(t)],
             sorted(str(x) for x in insp.get_check_constraints(t)),
@@ -57,9 +63,11 @@ def test_downgrade_to_0007_and_back_is_clean_and_touches_nothing_else(motor, url
         _alembic(command.downgrade, "0007_stack_lowercase", url_de_pruebas)
         assert not NUEVAS & set(inspect(motor).get_table_names())
         antes = _foto_de_lo_existente(motor)
+        assert antes, "at 0007 there must be existing tables to protect"
         _alembic(command.upgrade, "head", url_de_pruebas)
         assert NUEVAS <= set(inspect(motor).get_table_names())
-        assert _foto_de_lo_existente(motor) == antes
+        # Every table that existed at 0007 must be identical; tables added later are not "existing" ones.
+        assert _foto_de_lo_existente(motor, set(antes)) == antes
     finally:
         _alembic(command.upgrade, "head", url_de_pruebas)
 
