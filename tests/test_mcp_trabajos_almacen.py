@@ -146,3 +146,22 @@ def test_marcar_fallido_guarda_el_codigo_sin_tocar_la_reserva(c):
     t = almacen.leer(c, trabajo_id)
     assert (t.estado, t.error_codigo, t.terminado_en) == ("fallido", "drive", AHORA)
     assert _estado_reserva(c, rid) == "reservada"
+
+
+# --- recientes: `consultar_cv` sin id (R19) -------------------------------------------------------
+def test_recientes_devuelve_solo_los_de_la_usuaria_dentro_de_la_ventana_y_los_mas_nuevos_primero(c):
+    uid, otra = _usuario(c), _usuario(c)
+    viejo = _crear(c, uid, "viejo", ahora=AHORA - timedelta(hours=49))
+    a = _crear(c, uid, "a", ahora=AHORA - timedelta(hours=3))
+    b = _crear(c, uid, "b", ahora=AHORA - timedelta(hours=1))
+    ajeno = _crear(c, otra, "x", ahora=AHORA - timedelta(hours=1))
+    ids = [t.id for t in almacen.recientes(c, uid, AHORA - timedelta(hours=48))]
+    assert ids == [b, a] and viejo not in ids and ajeno not in ids
+
+
+def test_recientes_respeta_el_limite(c):
+    uid = _usuario(c)
+    for i in range(7):
+        _crear(c, uid, f"h{i}", ahora=AHORA - timedelta(minutes=i))
+    assert len(almacen.recientes(c, uid, AHORA - timedelta(hours=48))) == 5
+    assert len(almacen.recientes(c, uid, AHORA - timedelta(hours=48), limite=2)) == 2

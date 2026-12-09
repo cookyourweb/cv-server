@@ -22,6 +22,7 @@ from mcp_remoto.reserva_trabajo import ErrorDobleReserva, ReservaUnica
 
 VENTANA_LISTO = timedelta(minutes=30)
 LATIDO_CADUCO = timedelta(minutes=3)
+VENTANA_RECIENTES = timedelta(hours=48)
 
 logger = logging.getLogger(__name__)
 
@@ -112,6 +113,11 @@ class Trabajos:
         """Solo el trabajo de esa usuaria: un id ajeno se comporta como inexistente (IDOR)."""
         with self._abrir() as c:
             return almacen.leer(c, trabajo_id, usuario_id)
+
+    def recientes(self, usuario_id, limite: int = 5) -> list[almacen.Trabajo]:
+        """Los ultimos trabajos de la usuaria en 48 h (`consultar_cv` sin id, R19)."""
+        with self._abrir() as c:
+            return almacen.recientes(c, usuario_id, self._ahora() - VENTANA_RECIENTES, limite)
 
     def barrer(self):
         """Interrumpe lo que lleva mas de 3 min sin latido y devuelve sus unidades (R27)."""
@@ -207,9 +213,11 @@ def _ahora_utc():
 
 def _generar_por_defecto(entrada: Entrada, al_reservar):
     from server import generar_cv_core  # import perezoso: Flask no se carga al importar el modulo
-    return generar_cv_core(email=entrada.email, empresa=entrada.empresa, puesto=entrada.puesto,
+    from mcp_remoto.resumen import resumir
+    core = generar_cv_core(email=entrada.email, empresa=entrada.empresa, puesto=entrada.puesto,
                            descripcion=entrada.descripcion, idioma_in=entrada.idioma,
                            al_reservar=al_reservar)
+    return resumir(core)  # a la base solo link, idioma y avisos: ni email ni nombres de archivo
 
 
 def _cerrar_por_defecto(reserva_id):

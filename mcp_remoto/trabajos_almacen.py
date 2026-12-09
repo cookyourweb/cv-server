@@ -63,6 +63,15 @@ def leer(c, trabajo_id, usuario_id=None) -> Trabajo | None:
     return Trabajo(*fila) if fila else None
 
 
+def recientes(c, usuario_id, desde: datetime, limite: int = 5) -> list[Trabajo]:
+    """Los ultimos trabajos de ESTA usuaria desde `desde` (`consultar_cv` sin id, R19)."""
+    filas = c.execute(text(f"""
+        SELECT {_COLUMNAS} FROM trabajos_cv
+        WHERE usuario_id=:u AND creado_en >= :d
+        ORDER BY creado_en DESC LIMIT :n"""), {"u": usuario_id, "d": desde, "n": limite}).all()
+    return [Trabajo(*f) for f in filas]
+
+
 def en_vuelo(c, usuario_id, huella: str) -> Trabajo | None:
     fila = c.execute(text(f"""
         SELECT {_COLUMNAS} FROM trabajos_cv

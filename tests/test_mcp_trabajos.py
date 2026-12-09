@@ -290,3 +290,26 @@ class _Fallo(Exception):
                                            (404, "sin_perfil_notion"), (418, "interno"), (None, "interno")])
 def test_los_errores_del_catalogo_se_traducen_a_su_codigo(status, codigo):
     assert _codigo_de_error(_Fallo(status)) == codigo
+
+
+def test_el_generador_por_defecto_guarda_solo_el_resumen_del_nucleo(monkeypatch):
+    import server
+    from mcp_remoto.trabajos import Entrada, _generar_por_defecto
+
+    def nucleo(**_):
+        return {"link": "L", "idioma": "es", "email": "vero@example.com", "cv_master_url": "u"}
+    monkeypatch.setattr(server, "generar_cv_core", nucleo)
+    entrada = Entrada(1, "cli", "vero@example.com", "NIQ", "Backend", "d", "es")
+    assert _generar_por_defecto(entrada, lambda _r: None) == {"link": "L", "idioma": "es", "avisos": []}
+
+
+def test_recientes_son_los_de_la_usuaria_de_las_ultimas_48_horas(c):
+    uid, otra = _usuario(c), _usuario(c)
+    servicio = _servicio(c, lambda _e, _a: None, _quedan_en_cola())
+    nuevo = almacen.crear(c, usuario_id=uid, client_id="cli", huella="n", empresa="X", puesto="Y",
+                          idioma="es", instancia=INSTANCIA, ahora=AHORA - timedelta(hours=47))
+    almacen.crear(c, usuario_id=uid, client_id="cli", huella="v", empresa="X", puesto="Y",
+                  idioma="es", instancia=INSTANCIA, ahora=AHORA - timedelta(hours=49))
+    almacen.crear(c, usuario_id=otra, client_id="cli", huella="o", empresa="X", puesto="Y",
+                  idioma="es", instancia=INSTANCIA, ahora=AHORA)
+    assert [t.id for t in servicio.recientes(uid)] == [nuevo]
