@@ -23,6 +23,7 @@ def _url_publica_aceptable(url: str) -> bool:
 @dataclass(frozen=True)
 class ConfiguracionMCP:
     activo: bool
+    dcr_activo: bool = False
     url_publica: str = field(default="", repr=False)
     database_url: str = field(default="", repr=False)
     google_secreto: str = field(default="", repr=False)
@@ -32,6 +33,7 @@ class ConfiguracionMCP:
         e = os.environ if entorno is None else entorno
         return cls(
             activo=_texto(e, "MCP_REMOTO_ACTIVO").lower() in _ACTIVO,
+            dcr_activo=_texto(e, "MCP_DCR_ACTIVO").lower() in _ACTIVO,
             url_publica=_texto(e, "MCP_URL_PUBLICA"),
             database_url=_texto(e, "DATABASE_URL"),
             google_secreto=_texto(e, "GOOGLE_OAUTH_CLIENT_SECRET"),

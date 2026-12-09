@@ -40,7 +40,7 @@ def rutas_metadatos(config: ConfiguracionMCP) -> list:
     """PRM (RFC 9728) y metadatos del AS (RFC 8414) con `client_id_metadata_document_supported` (R1, R2).
 
     El SDK 2.3.0 no anuncia CIMD en `build_metadata`: se sustituye SU ruta por una propia (hay un test que
-    avisa si el SDK cambia). `registration_endpoint` solo sale si el registro dinamico esta activo: aqui, no.
+    avisa si el SDK cambia). `registration_endpoint` solo sale si el registro dinamico esta activo (R10).
     """
     from mcp.server.auth.handlers.metadata import MetadataHandler
     from mcp.server.auth.routes import build_metadata, cors_middleware, create_protected_resource_routes
@@ -49,7 +49,8 @@ def rutas_metadatos(config: ConfiguracionMCP) -> list:
     from starlette.routing import Route
 
     emisor = AnyHttpUrl(config.url_publica)
-    metadatos = build_metadata(emisor, None, ClientRegistrationOptions(enabled=False), RevocationOptions(enabled=True))
+    metadatos = build_metadata(emisor, None, ClientRegistrationOptions(enabled=config.dcr_activo),
+                               RevocationOptions(enabled=True))
     metadatos.client_id_metadata_document_supported = True
     prm = create_protected_resource_routes(
         resource_url=AnyHttpUrl(config.recurso()), authorization_servers=[emisor], scopes_supported=[ALCANCE],
@@ -85,22 +86,24 @@ def exigir_token(app, config: ConfiguracionMCP):
 def construir_app(config: ConfiguracionMCP, *, motor, buscar_cliente: Callable[[str], Awaitable[object | None]],
                   autorizar, resolver_usuario, verificar, google_client_id: str, canjear_google: Callable | None = None):
     from mcp.server.auth.routes import create_auth_routes
-    from mcp.server.auth.settings import RevocationOptions
+    from mcp.server.auth.settings import ClientRegistrationOptions, RevocationOptions
     from pydantic import AnyHttpUrl
     from starlette.applications import Starlette
 
-    from mcp_remoto.proveedor import ProveedorCV, endurecer_rutas
+    from mcp_remoto.proveedor import ProveedorCV, endurecer_registro, endurecer_rutas
 
     proveedor = ProveedorCV(motor, config, buscar_cliente)
     # El SDK trae su propia ruta de metadatos del AS (sin CIMD): se quita para poner la nuestra.
+    registro = ClientRegistrationOptions(enabled=config.dcr_activo, valid_scopes=[ALCANCE], default_scopes=[ALCANCE])
     rutas_sdk = [r for r in create_auth_routes(proveedor, AnyHttpUrl(config.url_publica),
+                                               client_registration_options=registro,
                                                revocation_options=RevocationOptions(enabled=True))
                  if r.path != "/.well-known/oauth-authorization-server"]
     canjear = canjear_google or partial(canjear_con_google, google_client_id, config.google_secreto)
     consentimiento = DepsConsentimiento(
         config=config, motor=motor, buscar_cliente=buscar_cliente, google_client_id=google_client_id,
         canjear_google=canjear, verificar=verificar, autorizar=autorizar, resolver_usuario=resolver_usuario)
-    return Starlette(routes=rutas_metadatos(config) + endurecer_rutas(rutas_sdk, config.recurso())
+    return Starlette(routes=rutas_metadatos(config) + endurecer_rutas(endurecer_registro(rutas_sdk), config.recurso())
                      + rutas_consentimiento(consentimiento))
 
 

@@ -812,7 +812,7 @@ def fijar_extraccion(req: AjusteDeExtraccion):
 # --- MCP remoto con OAuth propio (cambio mcp-remoto-oauth). Apagado salvo MCP_REMOTO_ACTIVO=1. Va AL FINAL:
 # la sub-app se monta en "/" y asi las rutas de arriba siempre ganan.
 async def _sin_dcr(client_id: str):
-    return None  # el registro dinamico (4.3) aun no esta conectado
+    return None  # con el registro dinamico apagado no hay clientes dinamicos: ni se toca la base
 
 
 def montar_mcp(destino=None, entorno=None) -> bool:
@@ -820,10 +820,14 @@ def montar_mcp(destino=None, entorno=None) -> bool:
     from autenticacion import verificar_token
     from mcp_remoto import montaje
     from mcp_remoto.cimd import DescargadorCIMD
-    from mcp_remoto.clientes import BuscadorClientes
+    from mcp_remoto.clientes import BuscadorClientes, leer_dcr_de_bd
+    from mcp_remoto.config import ConfiguracionMCP
 
-    buscador = BuscadorClientes(descargador=DescargadorCIMD(), leer_dcr=_sin_dcr,
-                                entorno=os.environ if entorno is None else entorno)
+    entorno_real = os.environ if entorno is None else entorno
+    dcr_activo = ConfiguracionMCP.desde_entorno(entorno_real).dcr_activo
+    buscador = BuscadorClientes(
+        descargador=DescargadorCIMD(), entorno=entorno_real,
+        leer_dcr=leer_dcr_de_bd(base_de_datos.motor) if dcr_activo else _sin_dcr)
     return montaje.montar(
         app if destino is None else destino, entorno=entorno, motor=base_de_datos.motor,
         buscar_cliente=buscador.buscar, autorizar=_autorizar_invitada,

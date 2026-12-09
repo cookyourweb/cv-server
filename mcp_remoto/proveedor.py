@@ -4,6 +4,7 @@ El SDK ya valida el PKCE S256 en /authorize y comprueba el `code_verifier` en /t
 `resource` del canje ni la reutilizacion del codigo: eso es de aqui. El acceso a la base es sincrono
 y se ejecuta en un hilo (D14); el reloj se inyecta.
 """
+import json
 import re
 import secrets
 from collections.abc import Awaitable, Callable
@@ -18,6 +19,7 @@ from mcp.server.auth.provider import (
     AuthorizationParams,
     AuthorizeError,
     RefreshToken,
+    RegistrationError,
     TokenError,
 )
 from mcp.server.transport_security import DEFAULT_MAX_REQUEST_BODY_SIZE, RequestBodyLimitMiddleware
@@ -31,12 +33,14 @@ from mcp_remoto.oauth_puro import (
     ErrorOAuth,
     audiencia_valida,
     caducidad_codigo,
+    _redirect_registrable,
     hash_token,
     redirect_uri_valida,
     resolver_recurso,
 )
 
 TTL_SOLICITUD_SEGUNDOS = 600
+LIMITE_REGISTRO = 16 * 1024  # un registro de cliente son unos cientos de bytes
 _CHALLENGE_S256 = re.compile(r"[A-Za-z0-9_-]{43}")  # base64url de un SHA-256, sin relleno
 
 
@@ -54,11 +58,11 @@ class ClienteCV(OAuthClientInformationFull):
         return redirect_uri
 
 
-class _ExigirRecurso:
-    """ASGI: el SDK ignora el `resource` de /token; aqui un `resource` ajeno es `invalid_target` (R5)."""
+class _RevisaCuerpo:
+    """ASGI: lee el cuerpo de un POST, lo revisa y, si hay error, responde 400 sin llegar al SDK; si no, se lo repite."""
 
-    def __init__(self, app, recurso: str):
-        self.app, self.recurso = app, recurso
+    def __init__(self, app, revisar: Callable[[bytes], tuple[str, str] | None]):
+        self.app, self.revisar = app, revisar
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http" or scope["method"] != "POST":
@@ -67,11 +71,9 @@ class _ExigirRecurso:
         while mas:
             mensaje = await receive()
             cuerpo, mas = cuerpo + mensaje.get("body", b""), mensaje.get("more_body", False)
-        try:
-            for valor in parse_qs(cuerpo.decode("utf-8", "replace"), keep_blank_values=True).get("resource", []):
-                resolver_recurso(valor, self.recurso)
-        except ErrorOAuth as e:
-            respuesta = JSONResponse({"error": e.codigo, "error_description": e.descripcion}, status_code=400,
+        error = self.revisar(cuerpo)
+        if error is not None:
+            respuesta = JSONResponse({"error": error[0], "error_description": error[1]}, status_code=400,
                                      headers={"Cache-Control": "no-store", "Pragma": "no-cache"})
             return await respuesta(scope, receive, send)
         pendiente = [{"type": "http.request", "body": cuerpo, "more_body": False}]
@@ -82,11 +84,49 @@ class _ExigirRecurso:
         await self.app(scope, repetir, send)
 
 
+def _revisar_recurso(recurso: str, cuerpo: bytes) -> tuple[str, str] | None:
+    """El SDK ignora el `resource` de /token; aqui un `resource` ajeno es `invalid_target` (R5)."""
+    try:
+        for valor in parse_qs(cuerpo.decode("utf-8", "replace"), keep_blank_values=True).get("resource", []):
+            resolver_recurso(valor, recurso)
+    except ErrorOAuth as e:
+        return e.codigo, e.descripcion
+    return None
+
+
+def _revisar_solo_publico(cuerpo: bytes) -> tuple[str, str] | None:
+    """DCR solo para clientes publicos (R14): hay que pedir `none` explicitamente y no mandar ningun secreto.
+
+    Si el cliente no dice nada el SDK le asignaria `client_secret_post` y fabricaria un secreto: por eso `none`
+    es obligatorio y no se acepta por omision.
+    """
+    try:
+        datos = json.loads(cuerpo)
+    except (ValueError, RecursionError):
+        return "invalid_client_metadata", "el cuerpo debe ser un objeto JSON"
+    if not isinstance(datos, dict):
+        return "invalid_client_metadata", "el cuerpo debe ser un objeto JSON"
+    if datos.get("token_endpoint_auth_method") != "none":
+        return "invalid_client_metadata", "solo se registran clientes publicos: token_endpoint_auth_method debe ser 'none'"
+    if any(str(k).startswith("client_secret") for k in datos):
+        return "invalid_client_metadata", "un cliente publico no puede traer secreto"
+    return None
+
+
 def endurecer_rutas(rutas, recurso: str):
     """Pone el control de `resource` delante de /token en las rutas que crea el SDK."""
     for ruta in rutas:
         if getattr(ruta, "path", None) == "/token":
-            ruta.app = RequestBodyLimitMiddleware(_ExigirRecurso(ruta.app, recurso), DEFAULT_MAX_REQUEST_BODY_SIZE)
+            ruta.app = RequestBodyLimitMiddleware(_RevisaCuerpo(ruta.app, partial(_revisar_recurso, recurso)),
+                                                  DEFAULT_MAX_REQUEST_BODY_SIZE)
+    return rutas
+
+
+def endurecer_registro(rutas):
+    """Pone el control de 'solo publicos' delante de /register (solo existe con el flag de DCR)."""
+    for ruta in rutas:
+        if getattr(ruta, "path", None) == "/register":
+            ruta.app = RequestBodyLimitMiddleware(_RevisaCuerpo(ruta.app, _revisar_solo_publico), LIMITE_REGISTRO)
     return rutas
 
 
@@ -108,7 +148,14 @@ class ProveedorCV:
         return ClienteCV.model_validate(info.model_dump()) if info else None
 
     async def register_client(self, client_info) -> None:
-        raise NotImplementedError("registro dinamico apagado")
+        """DCR (solo con el flag): clientes publicos con redirect_uris https o loopback; nunca un secreto (R14)."""
+        if client_info.client_secret or client_info.token_endpoint_auth_method != "none":
+            raise RegistrationError("invalid_client_metadata", "solo se registran clientes publicos")
+        uris = [str(u) for u in client_info.redirect_uris or []]
+        if not uris or not all(_redirect_registrable(u) for u in uris):
+            raise RegistrationError("invalid_redirect_uri", "redirect_uris debe ser https o loopback http")
+        metadatos = client_info.model_dump(mode="json", exclude_none=True)
+        await self._bd(almacen.guardar_cliente_dcr, metadatos)
 
     # --- authorize (R4, R5, R9b)
     async def authorize(self, client, params: AuthorizationParams) -> str:

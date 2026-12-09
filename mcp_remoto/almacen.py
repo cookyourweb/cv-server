@@ -3,6 +3,7 @@
 Funciones sincronas que reciben una conexion de SQLAlchemy: quien llama decide la transaccion
 (el proveedor async las ejecuta con `anyio.to_thread`, D14). El reloj siempre llega de fuera.
 """
+import json
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID, uuid4
@@ -176,3 +177,14 @@ def revocar_por_token(c, hash_: str, ahora: datetime) -> None:
     c.execute(text("""
         UPDATE mcp_tokens SET revocado_en=:a WHERE revocado_en IS NULL
         AND familia_id = (SELECT familia_id FROM mcp_tokens WHERE hash=:h)"""), {"a": ahora, "h": hash_})
+
+
+def guardar_cliente_dcr(c, metadatos: dict) -> None:
+    """Guarda un cliente registrado dinamicamente (publico: no hay secreto que guardar)."""
+    c.execute(text("INSERT INTO mcp_clientes (client_id, origen, metadatos) VALUES (:id, 'dcr', CAST(:m AS jsonb))"),
+              {"id": metadatos["client_id"], "m": json.dumps(metadatos)})
+
+
+def leer_cliente_dcr(c, client_id: str) -> dict | None:
+    return c.execute(text("SELECT metadatos FROM mcp_clientes WHERE client_id = :id AND origen = 'dcr'"),
+                     {"id": client_id}).scalar()

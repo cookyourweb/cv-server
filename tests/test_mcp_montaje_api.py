@@ -92,3 +92,24 @@ def test_the_clients_are_read_from_the_environment_of_the_call(monkeypatch):
     entorno = {"MCP_CLIENTES": '[{"client_id": "otro", "redirect_uris": ["https://o.example/cb"]}]'}
     api.montar_mcp(FastAPI(), entorno=entorno)
     assert anyio.run(vistos["buscar_cliente"], "otro").client_id == "otro"
+
+
+def test_unknown_ids_only_reach_the_database_when_dynamic_registration_is_on(monkeypatch):
+    import anyio
+    from mcp_remoto import clientes, montaje
+    consultados = []
+
+    def falso_leer_dcr_de_bd(motor):
+        async def leer(client_id):
+            consultados.append(client_id)
+        return leer
+
+    monkeypatch.setattr(clientes, "leer_dcr_de_bd", falso_leer_dcr_de_bd)
+    vistos = {}
+    monkeypatch.setattr(montaje, "montar", lambda destino, **kw: vistos.update(kw) or False)
+    api.montar_mcp(FastAPI(), entorno={})
+    assert anyio.run(vistos["buscar_cliente"], "uuid-x") is None
+    assert consultados == []
+    api.montar_mcp(FastAPI(), entorno={"MCP_DCR_ACTIVO": "1"})
+    assert anyio.run(vistos["buscar_cliente"], "uuid-x") is None
+    assert consultados == ["uuid-x"]

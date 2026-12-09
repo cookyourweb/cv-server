@@ -12,6 +12,7 @@ from collections.abc import Awaitable, Callable, Mapping
 import anyio.to_thread
 from mcp.shared.auth import OAuthClientInformationFull
 
+from mcp_remoto import almacen
 from mcp_remoto.oauth_puro import ErrorCIMD, _redirect_registrable
 
 logger = logging.getLogger(__name__)
@@ -88,3 +89,16 @@ class BuscadorClientes:
             except ErrorCIMD as e:
                 logger.info("CIMD rechazado: %s", e)
         return await self._leer_dcr(client_id)
+
+
+def leer_dcr_de_bd(motor: Callable[[], object]):
+    """`leer_dcr` real: busca el cliente en `mcp_clientes` (origen dcr) en un hilo."""
+    def leer_sync(client_id: str):
+        with motor().connect() as c:
+            return almacen.leer_cliente_dcr(c, client_id)
+
+    async def leer(client_id: str) -> OAuthClientInformationFull | None:
+        metadatos = await anyio.to_thread.run_sync(leer_sync, client_id)
+        return OAuthClientInformationFull.model_validate(metadatos) if metadatos else None
+
+    return leer
