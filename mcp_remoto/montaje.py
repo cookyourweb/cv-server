@@ -4,6 +4,7 @@ Con el flag apagado, o con el flag activo pero sin configuracion completa, NO se
 El SDK `mcp` se importa solo si se va a montar: apagado no gasta RAM. La sub-app va montada en `/` AL FINAL,
 asi las rutas propias de `api.py` siempre ganan.
 """
+import contextlib
 import logging
 import os
 from collections.abc import Awaitable, Callable
@@ -83,8 +84,44 @@ def exigir_token(app, config: ConfiguracionMCP):
     return RequireAuthMiddleware(app, [], build_resource_metadata_url(AnyHttpUrl(config.recurso())))
 
 
+def ciclo_de_vida(session_manager, trabajos):
+    """Lo que `api.py` tiene que ejecutar al arrancar y al parar (Starlette NO corre el lifespan de una app
+    montada): barrido y latido de trabajos, el gestor de sesiones del SDK y, al apagar, interrumpir y devolver.
+
+    Un fallo del barrido (base caida) no tumba la API entera: se loguea el tipo y se sigue (R27, R29b)."""
+    @contextlib.asynccontextmanager
+    async def ciclo():
+        import anyio
+        try:
+            await anyio.to_thread.run_sync(lambda: trabajos.arrancar())
+        except Exception as error:
+            logger.warning("el barrido de trabajos al arrancar fallo: %s", type(error).__name__)
+        try:
+            async with session_manager.run():
+                yield
+        finally:
+            try:
+                await anyio.to_thread.run_sync(lambda: trabajos.parar())
+            except Exception as error:
+                logger.warning("la parada de trabajos fallo: %s", type(error).__name__)
+    return ciclo
+
+
+def registrar_ciclo(app, ciclo) -> None:
+    """Encadena `ciclo` delante del lifespan que ya tuviera `app` (FastAPI o Starlette)."""
+    previo = app.router.lifespan_context
+
+    @contextlib.asynccontextmanager
+    async def combinado(a):
+        async with ciclo():
+            async with previo(a) as estado:
+                yield estado
+    app.router.lifespan_context = combinado
+
+
 def construir_app(config: ConfiguracionMCP, *, motor, buscar_cliente: Callable[[str], Awaitable[object | None]],
-                  autorizar, resolver_usuario, verificar, google_client_id: str, canjear_google: Callable | None = None):
+                  autorizar, resolver_usuario, verificar, google_client_id: str, canjear_google: Callable | None = None,
+                  servicios=None):
     from mcp.server.auth.routes import create_auth_routes
     from mcp.server.auth.settings import ClientRegistrationOptions, RevocationOptions
     from pydantic import AnyHttpUrl
@@ -103,13 +140,26 @@ def construir_app(config: ConfiguracionMCP, *, motor, buscar_cliente: Callable[[
     consentimiento = DepsConsentimiento(
         config=config, motor=motor, buscar_cliente=buscar_cliente, google_client_id=google_client_id,
         canjear_google=canjear, verificar=verificar, autorizar=autorizar, resolver_usuario=resolver_usuario)
-    return Starlette(routes=rutas_metadatos(config) + endurecer_rutas(endurecer_registro(rutas_sdk), config.recurso())
-                     + rutas_consentimiento(consentimiento))
+    rutas = (rutas_metadatos(config) + endurecer_rutas(endurecer_registro(rutas_sdk), config.recurso())
+             + rutas_consentimiento(consentimiento))
+    if servicios is None:
+        return Starlette(routes=rutas)
+    from starlette.routing import Route
+
+    from mcp_remoto.transporte import Adaptador, endpoint_mcp
+    asgi, gestor = endpoint_mcp(Adaptador(servicios, espera=config.espera_segundos), config)
+    sub = Starlette(routes=rutas + [Route("/mcp", endpoint=exigir_token(asgi, config))],
+                    middleware=middleware_acceso(proveedor, config))
+    sub.state.ciclo = ciclo_de_vida(gestor, servicios.trabajos)
+    return sub
 
 
 def montar(app, *, entorno=None, motor: Callable[[], object], buscar_cliente, autorizar, resolver_usuario, verificar,
-           google_client_id: str, canjear_google: Callable | None = None) -> bool:
-    """Monta el servidor de autorizacion en `app` si el flag lo pide y la configuracion esta completa."""
+           google_client_id: str, canjear_google: Callable | None = None, servicios=None) -> bool:
+    """Monta el servidor de autorizacion en `app` si el flag lo pide y la configuracion esta completa.
+
+    Con `servicios` (una fabrica que se llama SOLO si se monta) tambien monta `/mcp` y registra su ciclo de
+    vida en `app`. Sin `MCP_HUELLA_SECRETO` no se monta nada: `generar_cv` no podria ni calcular la huella."""
     config = ConfiguracionMCP.desde_entorno(os.environ if entorno is None else entorno)
     decision = decidir_montaje(config)
     if decision.faltantes:
@@ -118,7 +168,13 @@ def montar(app, *, entorno=None, motor: Callable[[], object], buscar_cliente, au
         logger.info(decision.mensaje)
     if not decision.montar:
         return False
-    app.mount("/", construir_app(config, motor=motor(), buscar_cliente=buscar_cliente, autorizar=autorizar,
-                                 resolver_usuario=resolver_usuario, verificar=verificar,
-                                 google_client_id=google_client_id, canjear_google=canjear_google))
+    if servicios is not None and not (os.environ if entorno is None else entorno).get("MCP_HUELLA_SECRETO", "").strip():
+        logger.warning("MCP remoto NO montado (falta o no es valido: MCP_HUELLA_SECRETO)")
+        return False
+    sub = construir_app(config, motor=motor(), buscar_cliente=buscar_cliente, autorizar=autorizar,
+                        resolver_usuario=resolver_usuario, verificar=verificar, google_client_id=google_client_id,
+                        canjear_google=canjear_google, servicios=None if servicios is None else servicios())
+    app.mount("/", sub)
+    if servicios is not None:
+        registrar_ciclo(app, sub.state.ciclo)
     return True

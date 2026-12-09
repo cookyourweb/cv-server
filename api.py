@@ -828,12 +828,16 @@ def montar_mcp(destino=None, entorno=None) -> bool:
     buscador = BuscadorClientes(
         descargador=DescargadorCIMD(), entorno=entorno_real,
         leer_dcr=leer_dcr_de_bd(base_de_datos.motor) if dcr_activo else _sin_dcr)
+    def servicios_reales():  # fabrica: ejecutor, hilos y limites solo existen si de verdad se monta
+        from mcp_remoto import servicios
+        return servicios.construir_servicios(base_de_datos.motor, entorno_real)
+
     return montaje.montar(
         app if destino is None else destino, entorno=entorno, motor=base_de_datos.motor,
         buscar_cliente=buscador.buscar, autorizar=_autorizar_invitada,
         resolver_usuario=usuarias.resolver_o_crear,
         verificar=partial(verificar_token, config=server.CONFIG_OIDC, claves=server.CLAVES),
-        google_client_id=server.CONFIG_OIDC.audiencia)
+        google_client_id=server.CONFIG_OIDC.audiencia, servicios=servicios_reales)
 
 
 montar_mcp()

@@ -37,7 +37,7 @@ def test_montar_mcp_with_the_flag_on_mounts_the_oauth_routes_and_keeps_ours(url_
         return {"ok": True}
 
     entorno = {"MCP_REMOTO_ACTIVO": "1", "MCP_URL_PUBLICA": "https://cv.example", "DATABASE_URL": url_de_pruebas,
-               "GOOGLE_OAUTH_CLIENT_SECRET": "secreto-de-pruebas"}
+               "GOOGLE_OAUTH_CLIENT_SECRET": "secreto-de-pruebas", "MCP_HUELLA_SECRETO": "huella-de-pruebas"}
     assert api.montar_mcp(destino, entorno=entorno) is True
     http = TestClient(destino, base_url="https://cv.example")
     assert http.get("/.well-known/oauth-authorization-server").status_code == 200
@@ -54,10 +54,22 @@ def test_the_mcp_is_wired_with_the_panels_guest_check_and_the_google_audience(mo
     assert vistos["google_client_id"] == api.server.CONFIG_OIDC.audiencia
 
 
-def _estado_del_arranque(entorno_extra: dict) -> str:
+def test_the_mcp_is_wired_with_a_lazy_factory_of_the_real_services(monkeypatch):
+    """`servicios` es una fabrica: con el flag apagado no se construye nada (ni ejecutor ni hilos)."""
+    from mcp_remoto import montaje, servicios
+    vistos, construidos = {}, []
+    monkeypatch.setattr(montaje, "montar", lambda destino, **kw: vistos.update(kw) or False)
+    monkeypatch.setattr(servicios, "construir_servicios", lambda *a, **k: construidos.append((a, k)) or "S")
+    api.montar_mcp(FastAPI(), entorno={})
+    assert construidos == []
+    assert vistos["servicios"]() == "S"
+    assert construidos[0][0][0] is api.base_de_datos.motor
+
+
+def _estado_del_arranque(entorno_extra: dict, ruta: str = "/.well-known/oauth-authorization-server") -> str:
     """Importa `api` en un proceso NUEVO (el flag se lee al importar) y pregunta por los metadatos OAuth."""
     codigo = ("from starlette.testclient import TestClient; import api; "
-              "print(TestClient(api.app, base_url='https://cv.example').get('/.well-known/oauth-authorization-server').status_code)")
+              f"print(TestClient(api.app, base_url='https://cv.example').get({ruta!r}).status_code)")
     entorno = {**os.environ, **entorno_extra}
     r = subprocess.run([sys.executable, "-c", codigo], capture_output=True, text=True, env=entorno,
                        cwd=Path(__file__).resolve().parent.parent, timeout=60)
@@ -68,9 +80,17 @@ def _estado_del_arranque(entorno_extra: dict) -> str:
 @pytest.mark.bd
 def test_importing_api_mounts_the_mcp_only_when_the_flag_is_on(url_de_pruebas):
     base = {"MCP_URL_PUBLICA": "https://cv.example", "DATABASE_URL": url_de_pruebas,
-            "GOOGLE_OAUTH_CLIENT_SECRET": "secreto-de-pruebas"}
+            "GOOGLE_OAUTH_CLIENT_SECRET": "secreto-de-pruebas", "MCP_HUELLA_SECRETO": "huella-de-pruebas"}
     assert _estado_del_arranque({**base, "MCP_REMOTO_ACTIVO": "0"}) == "404"
     assert _estado_del_arranque({**base, "MCP_REMOTO_ACTIVO": "1"}) == "200"
+
+
+@pytest.mark.bd
+def test_importing_api_with_the_flag_on_serves_mcp_behind_a_token_and_with_it_off_there_is_no_mcp(url_de_pruebas):
+    base = {"MCP_URL_PUBLICA": "https://cv.example", "DATABASE_URL": url_de_pruebas,
+            "GOOGLE_OAUTH_CLIENT_SECRET": "secreto-de-pruebas", "MCP_HUELLA_SECRETO": "huella-de-pruebas"}
+    assert _estado_del_arranque({**base, "MCP_REMOTO_ACTIVO": "0"}, "/mcp") == "404"
+    assert _estado_del_arranque({**base, "MCP_REMOTO_ACTIVO": "1"}, "/mcp") == "401"
 
 
 def test_the_mcp_looks_clients_up_with_the_priority_lookup_not_an_empty_stub(monkeypatch):
