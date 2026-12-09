@@ -1,5 +1,6 @@
 """Logica OAuth pura: sin red, sin base de datos, sin framework (R37)."""
 import hashlib
+import json
 import re
 from datetime import datetime, timedelta
 from enum import Enum
@@ -205,3 +206,76 @@ def decidir_refresh(
     if caduca_en <= ahora:
         return DecisionRefresh.CADUCADO
     return DecisionRefresh.ROTAR
+
+
+CIMD_TAMANO_MAXIMO = 64 * 1024
+CIMD_MAX_REDIRECTS = 10
+
+
+class ErrorCIMD(Exception):
+    """El documento de metadatos del cliente no es aceptable."""
+
+
+@dataclass(frozen=True)
+class DocumentoCIMD:
+    client_id: str
+    nombre: str
+    redirect_uris: tuple[str, ...]
+
+
+_REDIRECT_HTTPS = re.compile(
+    r"https://(?:[A-Za-z0-9-]+\.)*[A-Za-z0-9-]+(?::[0-9]{1,5})?(?:/[^\s\\#@]*)?"
+)
+
+
+def _redirect_registrable(uri: object) -> bool:
+    """https con host normal, o loopback http. Sin fragmento, userinfo ni comodines."""
+    return isinstance(uri, str) and (
+        _REDIRECT_HTTPS.fullmatch(uri) is not None or _loopback(uri) is not None
+    )
+
+
+def _url_de_cliente_valida(url: str) -> bool:
+    """https, sin puerto, con ruta propia, ya en forma canonica (D8)."""
+    partes = urlsplit(url) if isinstance(url, str) else None
+    return (
+        partes is not None
+        and partes.scheme == "https"
+        and partes.path not in ("", "/")
+        and canonicalizar_recurso(url) == url
+        and partes.port is None
+    )
+
+
+def validar_documento_cimd(url_cliente: str, cuerpo: bytes) -> DocumentoCIMD:
+    """Valida un Client ID Metadata Document YA descargado (la descarga es otro modulo).
+
+    Comprueba: tamano, JSON objeto, `client_id` igual a la URL de la que vino,
+    redirect URIs registrables y cliente publico (sin secreto).
+    """
+    if len(cuerpo) > CIMD_TAMANO_MAXIMO:
+        raise ErrorCIMD("documento demasiado grande")
+    if not _url_de_cliente_valida(url_cliente):
+        raise ErrorCIMD("la URL del cliente no es aceptable")
+    try:
+        datos = json.loads(cuerpo.decode("utf-8"))
+    except (ValueError, RecursionError) as e:
+        raise ErrorCIMD("no es JSON valido") from e
+    if not isinstance(datos, dict):
+        raise ErrorCIMD("el documento debe ser un objeto JSON")
+    if datos.get("client_id") != url_cliente:
+        raise ErrorCIMD("client_id distinto de la URL del documento")
+    uris = datos.get("redirect_uris")
+    if (
+        not isinstance(uris, list)
+        or not 1 <= len(uris) <= CIMD_MAX_REDIRECTS
+        or not all(_redirect_registrable(u) for u in uris)
+    ):
+        raise ErrorCIMD("redirect_uris ausente o no valido")
+    if any(k.startswith("client_secret") for k in datos):
+        raise ErrorCIMD("un cliente CIMD no puede traer secreto")
+    if datos.get("token_endpoint_auth_method", "none") != "none":
+        raise ErrorCIMD("solo clientes publicos")
+    nombre = datos.get("client_name")
+    nombre = "".join(c for c in nombre if c.isprintable()).strip()[:100] if isinstance(nombre, str) else ""
+    return DocumentoCIMD(url_cliente, nombre or urlsplit(url_cliente).hostname, tuple(uris))
