@@ -129,3 +129,4 @@ Rama `mcp/j2b-ejecutor` (desde `mcp/j2a-huella-cuota`). Codigo ~456 lineas (`tra
 - MUT (5): quitar `reserva_id IS NULL`; cola con `>`; barrido sin los 3 min; parada sin filtrar instancia; ignorar el `listo` reciente. Las 5 mueren. Tambien se re-verifico J2a con 2 mutaciones (huella fail-open, no liberar la reserva): mueren.
 - Suite completa (BD local): 2338 passed, 5 skipped, solo los 2 flaky conocidos de `test_yo_modos.py`, 121 s.
 - Tests existentes modificados: ninguno.
+- Deuda detectada para J3a: un rechazo de cuota (429) hoy queda `fallido`; R32 pide `rechazado`. Añadir `marcar_rechazado` y ajustar el test antes de montar las herramientas.

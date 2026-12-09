@@ -1,6 +1,6 @@
 # Retomar `mcp-remoto-oauth` (para cualquier agente: Claude Code, OpenCode…)
 
-Actualizado: 9-dic-2026 (J2b hecho). Léelo entero antes de tocar nada.
+Actualizado: 9-dic-2026 (J2b hecho; J3a con relevo escrito). Léelo entero antes de tocar nada.
 
 ## Qué es
 
@@ -34,9 +34,38 @@ Ramas encadenadas, cada una sale de la anterior. Todas están subidas a `origin`
 | `mcp/j2a-huella-cuota` | Huella HMAC (`mcp_remoto/huella.py`), `al_reservar` en `generar_cv_core` + `ReservaUnica` (`reserva_trabajo.py`), `cuota.cerrar_interrumpida` | ✅ (sin subir) |
 | `mcp/j2b-ejecutor` | `trabajos_almacen.py` (estados, reserva única, barrido), `ejecutor.py` (1 hilo, cola 3, latido) y `trabajos.py` (idempotencia por huella, ventana 30 min, IDOR) | ✅ (sin subir) |
 
-**Siguiente: J3a** (`/mcp`): `mcp_remoto/{herramientas,errores,limites}.py` + `api.py` (lifespan y montaje) + `repositorio.borrar_cuenta`. Crear la rama desde `mcp/j2b-ejecutor`. Cableado listo en J2b: `Trabajos(abrir=motor.begin, ejecutor, ...)` (abrir es un contextmanager), `Ejecutor(trabajos.ejecutar)` (entrada pública del worker), `trabajos.arrancar()` (barrido + latido) y `trabajos.parar()` en el lifespan; `trabajos.pedir(...)` devuelve `Pedido(trabajo, nuevo, repetido)` y `consultar(usuario_id, id)` ya filtra por dueña. Error codes de `trabajos_cv`: `cuota/drive/master_ilegible/modelo_no_disponible/interno/ocupado`; el catálogo de mensajes (R32) es J3. Estados de `trabajos_cv`: `en_cola/generando/listo/fallido/interrumpido/rechazado` (manda la spec). Retención (7 d `listo`, 24 h `fallido`/`rechazado`) es lógica de J3.9; `MCP_RETENCION_TRABAJOS_HORAS` ya no aplica.
+**Siguiente: J3a** (`/mcp`, herramientas). Rama nueva `mcp/j3a-herramientas` desde `mcp/j2b-ejecutor`. **J3a NO toca `api.py` ni `montaje.py`**: el transporte (montar el servidor MCP, Origin/Host, espera híbrida, lifespan) es J3b.
 
-Después vienen J3a y J3b (`/mcp`) y PR6 (documentación). Ver «Orden y paralelismo» en `tasks.md`.
+### Relevo J3a (para Claude, sin releer todo el hilo)
+
+**Qué construir** (tareas J3.1-J3.5 de `tasks.md`; módulos puros + tests, sin MCP ni red donde se pueda):
+1. `mcp_remoto/errores.py`: catálogo con los textos EXACTOS de R32 y conversión a `ToolError` (`from mcp.server.mcpserver.exceptions import ToolError`, verificado con `mcp==2.3.0`). NUNCA pasar `CVError.message` (mete `str(e)`); traducir por status/código. Códigos: `cuota_agotada`, `tope_mensual`, `no_invitada`, `sin_perfil_notion`, `master_ilegible`, `drive`, `modelo_no_disponible`, `byok_denegado`, `ocupado`, `limite`, `interrumpido`, `no_encontrado`, `interno`.
+2. `mcp_remoto/limites.py`: límite en memoria por usuaria (D17): **6 `generar_cv`/hora y 60 `consultar_cv`/hora**, `MCP_LIMITE_GENERACIONES_HORA` configurable. Reloj inyectable y segundos de espera en el error. No toca base ni modelo (R21).
+3. `mcp_remoto/herramientas.py`: `generar_cv` y `consultar_cv` como lógica pura con dependencias inyectadas (espejo de `lab-a2a/src/lab_a2a/mcp_cv/herramienta.py`, contrato en `design.md` líneas 118-131).
+4. `trabajos_almacen.recientes(c, usuario_id, desde, limite=5)` para `consultar_cv` sin id (R19): hoy NO existe.
+
+**Identidad (R12, D15)**: `usuario_id` sale SOLO del token: `int(get_access_token().subject)` (`proveedor.py:186/245` ya pone `subject = str(usuarios.id)`). El email, del buzón `principal` de `usuario_emails` para ese `usuario_id`, en cada llamada (ADR-003: varias cuentas). Si llega un argumento `email`, se ignora: test de que el email de otra persona no cambia nada.
+
+**Orden obligatorio de `generar_cv` (todo ANTES de tocar cuota/modelo)**:
+1. validar `idioma ∈ {es, en}` (por defecto `es`), campos no vacíos y topes de tamaño;
+2. `limites` (error claro con espera si se pasa);
+3. Opción A: `notion.buscar_usuario_por_email(email)`; si devuelve `None` → `sin_perfil_notion`, sin cuota;
+4. `trabajos.pedir(usuario_id=..., client_id=..., email=..., empresa=..., puesto=..., descripcion=..., idioma=...)`.
+La cuota mensual sigue dentro de `cuota.generar` en el worker (ADR-010): no duplicar aquí.
+
+**Deuda detectada en J2b (arreglar en J3a)**: `Trabajos._ejecutar` marca `fallido` también cuando el rechazo es de cuota (429). R32 pide estado `rechazado` para cuota/tope. Añadir `marcar_rechazado` (o parámetro) y ajustar `test_un_fallo_antes_del_modelo...` de `tests/test_mcp_trabajos.py`; el mensaje debe llevar `se_renueva`. No dejarlo como `fallido`.
+
+**Contrato**: `ResultadoCV` con `estado: "hecho"|"en_curso"|"fallido"`, `trabajo_id`, `link | None`, `idioma | None`, `avisos`, `mensaje` (español, listo para enseñar). Con id ajeno/inexistente/caducado → MISMO `no_encontrado` (R29). Sin id → últimos 5 en 48 h.
+
+**Anotaciones y descripción (R20)**: `generar_cv` `readOnlyHint=False`, `destructiveHint=False`, `idempotentHint=True` (por la huella), `openWorldHint=True`; `consultar_cv` `readOnlyHint=True`. La descripción de `generar_cv` DEBE avisar: Render gratis despierta en ~50 s, luego 1-2 min de generación; si la llamada corta, `consultar_cv` sin argumentos, y repetir la misma petición no cobra dos veces.
+
+**Tests (TDD estricto)**: `tests/test_mcp_herramientas.py`, `tests/test_mcp_limites.py`, `tests/test_mcp_errores.py`. MUT obligatorias: email ajeno ignorado; idioma inválido sin gastar cuota; id ajeno = mismo mensaje; límite antes de reservar; sin perfil de Notion = sin cuota. BD local con `scripts/bd-pruebas.sh`; los 2 fallos flaky de `test_yo_modos.py` se ignoran.
+
+**Presupuesto**: si J3a pasa de 400 líneas, partirla igual que PR3a/PR3b: J3a-1 (`errores` + `limites`) y J3a-2 (`herramientas` + `recientes`). Commits convencionales en español, sin atribución, **sin push ni PR**.
+
+**Cableado ya listo de J2b**: `Trabajos(abrir=motor.begin, ejecutor, ...)`, `Ejecutor(trabajos.ejecutar)`, `trabajos.arrancar()` (barrido + latido) y `trabajos.parar()` en el lifespan (eso último es J3b); `trabajos.pedir(...)` devuelve `Pedido(trabajo, nuevo, repetido)` y `consultar(usuario_id, id)` ya filtra por dueña. Códigos de error guardados en `trabajos_cv`: `cuota/drive/master_ilegible/modelo_no_disponible/interno/ocupado` (más `rechazado` cuando se arregle la deuda). Estados: `en_cola/generando/listo/fallido/interrumpido/rechazado`. Retención (7 d `listo`, 24 h `fallido`/`rechazado`) y `borrar_cuenta` son J3.9; `MCP_RETENCION_TRABAJOS_HORAS` ya no aplica.
+
+Después vienen J3b (`/mcp`: transporte: montar el servidor MCP en `api.py`, Origin/Host, espera de 20 s con progreso, lifespan, retención y `borrar_cuenta`) y PR6 (documentación). Ver «Orden y paralelismo» en `tasks.md`.
 
 ## Cómo trabajar (obligatorio)
 
