@@ -105,3 +105,27 @@ def test_the_cv_guardrails_run_on_a_groq_generated_cv(ana, monkeypatch):
     assert estado == 200, cuerpo
     assert srv.guardrails.CV in visto
     assert any("9731" in str(c) for c in cuerpo["cifras_no_respaldadas"])
+
+
+# --- GET /clave-api: the panel asks without a provider and must see a Groq key too ----------------
+
+@pytest.fixture
+def api_como_ana(ana):
+    import api
+    from fastapi.testclient import TestClient
+    api.app.dependency_overrides[api.get_current_user] = lambda: (None, _libro_id(ana))
+    yield TestClient(api.app)
+    api.app.dependency_overrides.clear()
+
+
+def test_the_key_status_without_provider_sees_a_groq_only_key(ana, api_como_ana):
+    assert api_como_ana.get("/clave-api").json()["configurada"] is False
+    _guardar(ana, "groq", GSK)
+    cuerpo = api_como_ana.get("/clave-api").json()
+    assert cuerpo["configurada"] is True and cuerpo["proveedor"] == "groq"
+
+
+def test_the_key_status_with_an_explicit_provider_is_still_per_provider(ana, api_como_ana):
+    _guardar(ana, "groq", GSK)
+    assert api_como_ana.get("/clave-api?proveedor=anthropic").json()["configurada"] is False
+    assert api_como_ana.get("/clave-api?proveedor=groq").json()["configurada"] is True

@@ -197,8 +197,9 @@ def get_current_user(authorization: str = Header(default="")):
 
 
 @app.get("/clave-api", response_model=ClaveApiEstado)
-def estado_clave_api(proveedor: str = "anthropic", user=Depends(get_current_user)):
-    if proveedor not in {"anthropic", "groq"}:
+def estado_clave_api(proveedor: str | None = None, user=Depends(get_current_user)):
+    """Without `proveedor`: does she have an own key of ANY provider (Anthropic or Groq)?"""
+    if proveedor is not None and proveedor not in {"anthropic", "groq"}:
         raise HTTPException(status_code=422, detail="proveedor no válido")
     identidad, usuario_id = user
     if usuario_id is None:
@@ -206,6 +207,13 @@ def estado_clave_api(proveedor: str = "anthropic", user=Depends(get_current_user
     from repositorio import RepositorioDeUsuaria, PerfilEntrada, ConsentimientoEntrada, InteresEntrada
     with base_de_datos.transaccion() as conexion:
         repo = RepositorioDeUsuaria(conexion, usuario_id)
+        if proveedor is None:
+            reciente = repo.proveedor_de_clave_reciente()
+            return {
+                "proveedor": reciente or "anthropic",
+                "configurada": reciente is not None,
+                "trial_restante": repo.trial_restante(),
+            }
         return {
             "proveedor": proveedor,
             "configurada": repo.tiene_clave_api(proveedor),
