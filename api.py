@@ -810,19 +810,23 @@ def fijar_extraccion(req: AjusteDeExtraccion):
 
 
 # --- MCP remoto con OAuth propio (cambio mcp-remoto-oauth). Apagado salvo MCP_REMOTO_ACTIVO=1. Va AL FINAL:
-# la sub-app se monta en "/" y asi las rutas de arriba siempre ganan. PR4 conectara los clientes (CIMD, prerregistro).
-async def _sin_clientes(client_id: str):
-    return None
+# la sub-app se monta en "/" y asi las rutas de arriba siempre ganan.
+async def _sin_dcr(client_id: str):
+    return None  # el registro dinamico (4.3) aun no esta conectado
 
 
 def montar_mcp(destino=None, entorno=None) -> bool:
     from functools import partial
     from autenticacion import verificar_token
     from mcp_remoto import montaje
+    from mcp_remoto.cimd import DescargadorCIMD
+    from mcp_remoto.clientes import BuscadorClientes
 
+    buscador = BuscadorClientes(descargador=DescargadorCIMD(), leer_dcr=_sin_dcr,
+                                entorno=os.environ if entorno is None else entorno)
     return montaje.montar(
         app if destino is None else destino, entorno=entorno, motor=base_de_datos.motor,
-        buscar_cliente=_sin_clientes, autorizar=_autorizar_invitada,
+        buscar_cliente=buscador.buscar, autorizar=_autorizar_invitada,
         resolver_usuario=usuarias.resolver_o_crear,
         verificar=partial(verificar_token, config=server.CONFIG_OIDC, claves=server.CLAVES),
         google_client_id=server.CONFIG_OIDC.audiencia)

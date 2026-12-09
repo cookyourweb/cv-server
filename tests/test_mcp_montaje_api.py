@@ -71,3 +71,24 @@ def test_importing_api_mounts_the_mcp_only_when_the_flag_is_on(url_de_pruebas):
             "GOOGLE_OAUTH_CLIENT_SECRET": "secreto-de-pruebas"}
     assert _estado_del_arranque({**base, "MCP_REMOTO_ACTIVO": "0"}) == "404"
     assert _estado_del_arranque({**base, "MCP_REMOTO_ACTIVO": "1"}) == "200"
+
+
+def test_the_mcp_looks_clients_up_with_the_priority_lookup_not_an_empty_stub(monkeypatch):
+    import anyio
+    from mcp_remoto import montaje
+    vistos = {}
+    monkeypatch.setattr(montaje, "montar", lambda destino, **kw: vistos.update(kw) or False)
+    api.montar_mcp(FastAPI(), entorno={"MCP_CLIENTES": "[]"})
+    claude = anyio.run(vistos["buscar_cliente"], "claude-ai")
+    assert claude is not None and claude.client_id == "claude-ai"
+    assert anyio.run(vistos["buscar_cliente"], "no-existe") is None
+
+
+def test_the_clients_are_read_from_the_environment_of_the_call(monkeypatch):
+    import anyio
+    from mcp_remoto import montaje
+    vistos = {}
+    monkeypatch.setattr(montaje, "montar", lambda destino, **kw: vistos.update(kw) or False)
+    entorno = {"MCP_CLIENTES": '[{"client_id": "otro", "redirect_uris": ["https://o.example/cb"]}]'}
+    api.montar_mcp(FastAPI(), entorno=entorno)
+    assert anyio.run(vistos["buscar_cliente"], "otro").client_id == "otro"
