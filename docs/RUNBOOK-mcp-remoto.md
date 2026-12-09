@@ -58,11 +58,11 @@ Deshacer: `alembic downgrade` a la revisión anterior (tienen `downgrade`).
 SOLO después de fusionar PR0 (sin sus arreglos, FastAPI rompe `/` y el CORS). En Render,
 Settings, Start Command:
 
-    uvicorn api:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers --forwarded-allow-ips='*' --timeout-graceful-shutdown 20
+    alembic upgrade head && uvicorn api:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers --forwarded-allow-ips='*' --timeout-graceful-shutdown 20
 
 Prueba `/health`, `/` y el panel. **Rollback:** pegar de nuevo
 
-    gunicorn server:app --bind 0.0.0.0:$PORT --timeout 120
+    alembic upgrade head && gunicorn server:app --bind 0.0.0.0:$PORT --timeout 120
 
 ## 4. Google Cloud Console [TU OK]
 
@@ -135,3 +135,10 @@ Solo nombres aquí; los valores los pones tú.
 - Un trabajo rechazado por cuota se devuelve con `estado: "fallido"` y el mensaje de cuota.
 - Por defecto no se permite ningún `Origin` de navegador.
 - La prueba BYOK no se devuelve si falla la generación (como hoy).
+
+## Incidente del 9-dic (lecciones)
+
+1. **El Start Command real de Render ejecuta `alembic upgrade head` antes de arrancar.** Si la base está en una migración que el código desplegado no conoce, el arranque falla en bucle (`Can't locate revision`). Orden correcto: **desplegar primero el código que trae la migración** (el propio arranque la aplica) y solo después, si hace falta, migrar a mano.
+2. **Render usa por defecto la última versión de Python (3.14).** Con 3.14, `mcp==2.3.0` pide `starlette>=0.48`, incompatible con `fastapi==0.115.6`. Se fija la versión en `PYTHON_VERSION=3.12` (Render) y en `.python-version`. La versión de Python tiene que ser la misma en local, en CI y en producción.
+3. **Antes de cualquier cambio en producción, medir `/health`** para saber si ya estaba bien.
+4. El despliegue automático de Render está apagado: tras fusionar a `main` hay que hacer **Manual Deploy → Deploy latest commit**.
