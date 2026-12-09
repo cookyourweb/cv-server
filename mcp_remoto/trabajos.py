@@ -50,14 +50,14 @@ def _codigo_de_error(error) -> str:
     """Codigo del catalogo (J3) a partir del estado con el que el nucleo cerro el CVError."""
     status = getattr(error, "status", None)
     if status == 429:
-        return "cuota"
-    if status == 500:
-        return "drive"
-    if status == 502:
-        return "master_ilegible"
-    if status == 503:
-        return "modelo_no_disponible"
-    return "interno"
+        return _motivo_de_rechazo(error)
+    return {403: "byok_denegado", 404: "sin_perfil_notion", 500: "drive", 502: "master_ilegible",
+            503: "modelo_no_disponible"}.get(status, "interno")
+
+
+def _motivo_de_rechazo(error) -> str:
+    """`cuota` (sus unidades) o `tope` (el gasto global del mes), segun el `motivo` del nucleo."""
+    return "tope" if (getattr(error, "extra", None) or {}).get("motivo") == "tope" else "cuota"
 
 
 class Trabajos:
@@ -150,8 +150,13 @@ class Trabajos:
             resultado = self._generar(entrada, self._gancho(trabajo_id, reserva))
         except BaseException as error:  # tambien cierra la reserva si el hilo se corta
             self._devolver(reserva.id)
+            codigo = _codigo_de_error(error)
             with self._abrir() as c:
-                almacen.marcar_fallido(c, trabajo_id, _codigo_de_error(error), self._ahora())
+                if getattr(error, "status", None) == 429:  # rechazo de cuota: no es un fallo (R32)
+                    se_renueva = (getattr(error, "extra", None) or {}).get("se_renueva")
+                    almacen.marcar_rechazado(c, trabajo_id, codigo, se_renueva, self._ahora())
+                else:
+                    almacen.marcar_fallido(c, trabajo_id, codigo, self._ahora())
             return
         with self._abrir() as c:
             almacen.marcar_listo(c, trabajo_id, resultado, self._ahora())

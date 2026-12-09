@@ -182,12 +182,40 @@ def test_un_fallo_tras_el_modelo_cierra_la_reserva_una_sola_vez(c):
 
 
 def test_un_fallo_antes_del_modelo_no_tiene_reserva_que_cerrar(c):
+    # Fallo que NO es de cuota (Drive, 500): sigue siendo `fallido`.
     uid = _usuario(c)
     registro = Registro()
-    servicio = _servicio(c, lambda _e, _a: (_ for _ in ()).throw(_Fallo(429)), EnLinea(), cerrar=registro)
+    servicio = _servicio(c, lambda _e, _a: (_ for _ in ()).throw(_Fallo(500)), EnLinea(), cerrar=registro)
     pedido = _pedir(servicio, uid)
-    assert (pedido.trabajo.estado, pedido.trabajo.error_codigo) == ("fallido", "cuota")
+    assert (pedido.trabajo.estado, pedido.trabajo.error_codigo) == ("fallido", "drive")
     assert pedido.trabajo.reserva_id is None and registro.llamadas == []
+
+
+def test_un_rechazo_de_cuota_queda_rechazado_con_su_fecha_de_renovacion(c):
+    uid = _usuario(c)
+    registro = Registro()
+    fallo = _Fallo(429, {"motivo": "cuota", "se_renueva": "2030-02-01"})
+    servicio = _servicio(c, lambda _e, _a: (_ for _ in ()).throw(fallo), EnLinea(), cerrar=registro)
+    t = _pedir(servicio, uid).trabajo
+    assert (t.estado, t.error_codigo, t.resultado) == ("rechazado", "cuota", {"se_renueva": "2030-02-01"})
+    assert t.reserva_id is None and registro.llamadas == []
+
+
+def test_un_rechazo_por_tope_global_queda_rechazado_con_codigo_tope(c):
+    uid = _usuario(c)
+    fallo = _Fallo(429, {"motivo": "tope", "se_renueva": "2030-02-01"})
+    servicio = _servicio(c, lambda _e, _a: (_ for _ in ()).throw(fallo), EnLinea())
+    t = _pedir(servicio, uid).trabajo
+    assert (t.estado, t.error_codigo) == ("rechazado", "tope")
+
+
+def test_un_rechazo_ya_cerrado_no_se_pisa_con_fallido(c):
+    uid = _usuario(c)
+    tid = almacen.crear(c, usuario_id=uid, client_id="cli", huella="h", empresa="X", puesto="Y",
+                        idioma="es", instancia=INSTANCIA, ahora=AHORA)
+    assert almacen.marcar_rechazado(c, tid, "cuota", None, AHORA) is True
+    assert almacen.marcar_fallido(c, tid, "interno", AHORA) is False
+    assert almacen.marcar_rechazado(c, tid, "tope", None, AHORA) is False
 
 
 def test_si_la_cola_esta_llena_el_trabajo_queda_fallido_y_no_se_encola(c):
@@ -251,12 +279,14 @@ def _huella(uid):
 
 
 class _Fallo(Exception):
-    def __init__(self, status):
+    def __init__(self, status, extra=None):
         super().__init__("fallo")
         self.status = status
+        self.extra = extra or {}
 
 
 @pytest.mark.parametrize("status,codigo", [(429, "cuota"), (500, "drive"), (502, "master_ilegible"),
-                                           (503, "modelo_no_disponible"), (418, "interno"), (None, "interno")])
+                                           (503, "modelo_no_disponible"), (403, "byok_denegado"),
+                                           (404, "sin_perfil_notion"), (418, "interno"), (None, "interno")])
 def test_los_errores_del_catalogo_se_traducen_a_su_codigo(status, codigo):
     assert _codigo_de_error(_Fallo(status)) == codigo

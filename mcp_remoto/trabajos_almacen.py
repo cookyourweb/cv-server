@@ -122,6 +122,20 @@ def marcar_fallido(c, trabajo_id, error_codigo: str, ahora: datetime) -> bool:
     return filas.rowcount == 1
 
 
+def marcar_rechazado(c, trabajo_id, error_codigo: str, se_renueva: str | None, ahora: datetime) -> bool:
+    """Rechazo de cuota (`cuota`) o de tope global (`tope`): no es un fallo, R32 lo distingue.
+
+    La fecha de renovacion viaja en `resultado` para poder decirsela a la usuaria al consultar.
+    """
+    resultado = _json({"se_renueva": se_renueva}) if se_renueva else None
+    filas = c.execute(text("""
+        UPDATE trabajos_cv SET estado='rechazado', error_codigo=:e,
+                               resultado=CAST(:r AS jsonb), terminado_en=:a
+        WHERE id=:i AND estado IN ('en_cola', 'generando')"""),
+        {"i": trabajo_id, "e": error_codigo, "r": resultado, "a": ahora})
+    return filas.rowcount == 1
+
+
 def interrumpir_instancia(c, instancia: str, ahora: datetime) -> list[tuple[UUID, UUID | None]]:
     """Apagado (SIGTERM o fin del lifespan): los activos de ESTE proceso se interrumpen.
 
