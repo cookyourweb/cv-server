@@ -80,11 +80,11 @@ El MCP remoto mantiene la regla de hoy: solo genera para usuarias que existen en
 - [x] J3.4 RED: `errores.py`: textos exactos por estado (R32); nunca `str(e)` de `CVError` (R31, R29b). Opción A: usuaria fuera de Notion -> `sin_perfil_notion`, sin tocar cuota.
 - [x] J3.5 RED: `limites.py` rechaza antes de reservar cuota, con tiempo de espera (R21). Exención `CUOTA_EXENTAS` por identidad del token y 429/503 intactos (R30).
 ### J3b: transporte
-- [ ] J3.6 RED: `/mcp` sin sesión; sin token -> 401 con `WWW-Authenticate` al PRM (R15, R3).
-- [ ] J3.7 RED: `Origin: https://evil.example` -> 403 aunque el token sea válido; sin Origin pasa; Host no listado rechazado (R16). MUT.
-- [ ] J3.8 RED: espera 20 s configurable, `en_curso` + `trabajo_id`, progreso cada 5 s (R26); lifespan de `api.py` entra en `session_manager.run()`.
-- [ ] J3.9 RED: `DELETE /cuenta` borra `trabajos_cv`, `mcp_tokens`, `mcp_codigos`; retención y limpieza perezosa (R28). `repositorio.py`.
-- [ ] J3.10 RED e2e: cliente corta a los 5 s y `consultar_cv` da `listo` con una reserva (R25). Sin ids ni tokens en logs (R29b).
+- [x] J3.6 RED: `/mcp` sin sesión; sin token -> 401 con `WWW-Authenticate` al PRM (R15, R3). `transporte.py` + `montaje.py` (`stateless_http=True`, `exigir_token`); token ajeno, de otra audiencia o de Google -> 401 igual.
+- [x] J3.7 RED: `Origin: https://evil.example` -> 403 aunque el token sea válido; sin Origin pasa; Host no listado rechazado (R16). MUT. `TransportSecuritySettings` desde `config.hosts_permitidos`/`origenes_permitidos`; Host no listado -> 421.
+- [x] J3.8 RED: espera 20 s configurable, `en_curso` + `trabajo_id`, progreso cada 5 s (R26); lifespan de `api.py` entra en `session_manager.run()`. `espera.py` + `montaje.ciclo_de_vida`/`registrar_ciclo` (el lifespan se registra desde `montar`, no se edita a mano en `api.py`).
+- [x] J3.9 RED: `DELETE /cuenta` borra `trabajos_cv`, `mcp_tokens`, `mcp_codigos`; retención y limpieza perezosa (R28). `repositorio.py` (`TABLAS_MCP`, salta las tablas que no existan) y `trabajos_almacen.borrar_vencidos` (7 d `listo`; 24 h `fallido`/`rechazado`/`interrumpido`).
+- [x] J3.10 RED e2e: cliente corta a los 5 s y `consultar_cv` da `listo` con una reserva (R25). Sin ids ni tokens en logs (R29b). `tests/test_mcp_e2e.py`.
 - [ ] J3.11 `[VERO]` Pruebas reales: conector en claude.ai, Claude Code (`--client-id --callback-port`), no invitada, abandono, arranque en frío. Activar flag en Render.
 
 ## PR6: documentación (depende de J3)

@@ -1,6 +1,6 @@
 # Retomar `mcp-remoto-oauth` (para cualquier agente: Claude Code, OpenCode…)
 
-Actualizado: 9-dic-2026 (J3a hecho; J3b con relevo escrito). Léelo entero antes de tocar nada.
+Actualizado: 9-dic-2026 (J3a y J3b hechos; falta PR6 y la puesta en marcha, que es de Verónica). Léelo entero antes de tocar nada.
 
 ## Qué es
 
@@ -35,23 +35,28 @@ Ramas encadenadas, cada una sale de la anterior. Todas están subidas a `origin`
 | `mcp/j2b-ejecutor` | `trabajos_almacen.py` (estados, reserva única, barrido), `ejecutor.py` (1 hilo, cola 3, latido) y `trabajos.py` (idempotencia por huella, ventana 30 min, IDOR) | ✅ (subida) |
 | `mcp/j3a1-errores-limites` | `errores.py` (catálogo R32 + `ToolError`), `limites.py` (6/h y 60/h), y el arreglo `rechazado` de J2b (`96cc593`, cae aquí por orden de commits) | ✅ (sin subir) |
 | `mcp/j3a2-herramientas` | `identidad.py`, `resumen.py`, `recientes`, `herramientas.py` (`generar_cv`/`consultar_cv`, anotaciones, descripción) | ✅ (sin subir) |
+| `mcp/j3b1-retencion-espera` | Retención de trabajos (7 d / 24 h, limpieza perezosa), `borrar_cuenta` con tablas MCP, `espera.py` (20 s + progreso), variables de espera/hosts/orígenes | ✅ (sin subir) |
+| `mcp/j3b2-transporte` | `transporte.py` (adaptador MCP), `/mcp` sin sesión con Origin/Host, ciclo de vida en el lifespan, `servicios.py`, cableado en `api.py`, e2e | ✅ (sin subir) |
 
-**Siguiente: J3b** (`/mcp`, transporte). Rama nueva `mcp/j3b-transporte` desde `mcp/j3a2-herramientas`. Es la ÚNICA que toca `api.py` y `montaje.py`.
+**Siguiente: PR6** (documentación: `docs/ADR-013-mcp-remoto-oauth.md`, `README.md`, `CHANGELOG.md`; ver `tasks.md` 6.1). Rama nueva `mcp/pr6-docs` desde `mcp/j3b2-transporte`. Después, la puesta en marcha (lista de abajo), que hace Verónica.
 
-### Relevo J3b (para Claude, sin releer todo el hilo)
+### Relevo PR6 / puesta en marcha
 
-La lógica ya está hecha y probada (J3a): `Herramientas` en `mcp_remoto/herramientas.py`, con todo inyectado. J3b es el **cableado**:
+Todo el código del cambio está hecho y probado (suite: 2530 passed + 2 flaky conocidos). Qué queda:
 
-1. **Adaptador MCP**: registrar `generar_cv` y `consultar_cv` en el servidor del SDK (`mcp==2.3.0`) con `ANOTACIONES_GENERAR/CONSULTAR` y `DESCRIPCION_GENERAR/CONSULTAR`. `quien()` = `Quien(usuario_id=usuario_id_de(get_access_token().subject), client_id=<client_id del token>)`, con `identidad.usuario_id_de` (devuelve UUID; algo que no sea UUID lanza `ValueError`). `email_de` = `identidad.email_principal` dentro de `motor.begin()`. `buscar_en_notion` = `notion.buscar_usuario_por_email`. `limites` = `Limites.desde_entorno(os.environ)`. El `**_ignorados` de `generar_cv` es para que un `email` extra no rompa; el esquema publicado NO debe anunciar `email`.
-2. **Errores**: `ToolError` ya sale del catálogo; comprobar que el SDK lo devuelve como error de herramienta (`isError`) con el texto tal cual, y que una excepción rara NO filtra su texto (`errores.desde_excepcion`).
-3. **Espera híbrida (R26)**: tras `trabajos.pedir`, esperar hasta 20 s (configurable) a que el trabajo salga de `en_cola/generando` consultando la base, con progreso cada 5 s; si no termina, devolver `en_curso` con `trabajo_id`. Esperar con `await` SOLO a la consulta, nunca al future del ejecutor (D10: si el cliente corta, el trabajo sigue). `generar_cv` hoy es síncrona y devuelve lo que `pedir` encontró: la espera es nueva.
-4. **Seguridad del transporte (R15, R16)**: sin token -> 401 con `WWW-Authenticate` al PRM; `Origin: https://evil.example` -> 403 aunque el token sea válido; sin `Origin` pasa; Host no listado se rechaza. MUT en Origin.
-5. **Lifespan de `api.py`**: entrar en `session_manager.run()`, `trabajos.arrancar()` al iniciar y `trabajos.parar()` al apagar (barrido + devolución de unidades).
-6. **J3.9**: `DELETE /cuenta` borra `trabajos_cv`, `mcp_tokens`, `mcp_codigos` (`repositorio.py`); retención (7 d `listo`, 24 h `fallido`/`rechazado`) con limpieza perezosa. `trabajos_almacen` no tiene aún función de borrado/retención.
-7. **J3.10 e2e**: el cliente corta a los 5 s y `consultar_cv` da `listo` con UNA reserva; sin ids ni tokens en logs (R29b). Ojo: `herramientas.py` registra solo el tipo de excepción.
-8. **Pendiente de decisión** (cabo suelto de J3a): topes de tamaño (empresa/puesto 200, descripción 20000) elegidos por mí; ajustar si el uso real los queda cortos. Un trabajo `rechazado` se devuelve como `ResultadoCV` con `estado: "fallido"` y el mensaje de cuota (el contrato solo tiene 3 estados), no como `ToolError`.
+**PR6 (Claude).** Documentar: decisiones (opción A, CORS no soportado en `/mcp`, sin sesión, ejecutor de 1 hilo, tokens opacos con hash), variables de entorno (SOLO nombres, ver lista), el prefijo «Error executing tool …» que añade el SDK, rollback (apagar el flag; volver al Start Command de gunicorn). Variables: `MCP_REMOTO_ACTIVO`, `MCP_URL_PUBLICA`, `GOOGLE_OAUTH_CLIENT_SECRET`, `MCP_HUELLA_SECRETO` (nueva y OBLIGATORIA con el flag: sin ella no se monta nada), `MCP_ESPERA_SEGUNDOS`, `MCP_HOSTS_PERMITIDOS`, `MCP_ORIGENES_PERMITIDOS`, `MCP_LIMITE_GENERACIONES_HORA`, `MCP_CLIENTES`, `MCP_DCR_ACTIVO` (apagado), `CUOTA_EXENTAS`. `MCP_RETENCION_TRABAJOS_HORAS` y `MCP_CIMD_HOSTS_PERMITIDOS` del diseño NO existen (la retención es fija: manda la spec).
 
-Después de J3b viene PR6 (documentación). Ver «Orden y paralelismo» en `tasks.md`.
+**Puesta en marcha `[VERO]` (no hacer sin su «sí», en este orden):**
+1. Revisar y fusionar a `main` la cadena de ramas, EN ORDEN (cada una sale de la anterior): fix/cuota → pr-t → pr0 → pr1 → pr2 → pr3a → pr3b → pr4 → j1 → j2a → j2b → j3a1 → j3a2 → j3b1 → j3b2 → pr6. Con el flag apagado (por defecto) no cambia nada en producción, salvo que Render use ya uvicorn.
+2. Backup de Neon (rama de Neon o `pg_dump`) y aplicar las migraciones 0008 y 0009: `DATABASE_URL=<neon> .venv/bin/alembic upgrade head`. Son aditivas. Comprobar que existen `mcp_clientes`, `mcp_codigos`, `mcp_tokens` y `trabajos_cv`.
+3. Cambiar el Start Command de Render a `uvicorn api:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers --forwarded-allow-ips='*' --timeout-graceful-shutdown 20` (texto en `CHANGELOG.md`). SOLO después de fusionar PR0. Probar `/health` y el panel. Rollback: volver a `gunicorn server:app --bind 0.0.0.0:$PORT --timeout 120`.
+4. Google Cloud Console: en el cliente OAuth del panel (tipo «Web application»), añadir la redirect URI `<MCP_URL_PUBLICA>/oauth/google/callback` (por ejemplo `https://<servicio>.onrender.com/oauth/google/callback`, sin barra final) y crear o rotar el client secret. El secreto va SOLO a Render.
+5. Variables en Render: `MCP_URL_PUBLICA` (la URL https pública del servicio, sin `/mcp`), `GOOGLE_OAUTH_CLIENT_SECRET`, `MCP_HUELLA_SECRETO` (una cadena larga aleatoria, p. ej. `openssl rand -hex 32`; no cambiarla después: cambia las huellas de los trabajos). `OIDC_AUDIENCIA` y `DATABASE_URL` ya existen. Opcionales: `MCP_ESPERA_SEGUNDOS` (20), `MCP_HOSTS_PERMITIDOS` (si se usa otro dominio), `MCP_ORIGENES_PERMITIDOS` (vacío = ningún navegador).
+6. Poner `MCP_REMOTO_ACTIVO=1`. Mirar el log de arranque: debe decir «MCP remoto montado» (si dice «NO montado» nombra la variable que falta). Comprobar `GET /.well-known/oauth-protected-resource/mcp` (200) y `POST /mcp` sin token (401 con `WWW-Authenticate`). Vigilar la RAM (~112 MB con el SDK; límite 512 MB).
+7. Pruebas reales (J3.11): conector en claude.ai (URL `<MCP_URL_PUBLICA>/mcp`); Claude Code (`claude mcp add --transport http cv <url>/mcp` con `--client-id claude-code` y `--callback-port`; comprobar los flags en su versión; confirmar el puerto de OpenCode, 19876 es de memoria); una persona NO invitada (debe dar «access_denied»); abandonar a mitad (el CV sigue y `consultar_cv` lo recupera); arranque en frío (~50 s despierta + 1-2 min, con el aviso de la descripción).
+8. Si algo falla: `MCP_REMOTO_ACTIVO=0` y redeploy; `/mcp` desaparece y el resto queda igual.
+
+**Cabos sueltos a decidir con Verónica:** (a) topes de tamaño de `generar_cv` (empresa/puesto 200, descripción 20000), elegidos por mí; (b) un trabajo `rechazado` por cuota se devuelve como `ResultadoCV` con `estado: "fallido"` y el mensaje de cuota (el contrato solo tiene 3 estados); (c) por defecto NO se permite ningún `Origin` de navegador (claude.ai conecta desde el servidor, sin Origin).
 
 ## Cómo trabajar (obligatorio)
 
@@ -100,6 +105,11 @@ Después de J3b viene PR6 (documentación). Ver «Orden y paralelismo» en `task
 - Si se lanza un error dentro de `with motor.begin()`, se deshace la revocación de la familia. Lanzarlo fuera de la transacción.
 - Si el cliente se desconecta, se cancela el handler de la herramienta. Por eso la generación va en un ejecutor aparte.
 - RAM con el SDK cargado: ~112 MB (Render gratis da 512 MB).
+- `sse_starlette` registra a DEBUG cada trozo enviado (con link e id del trabajo): `montar` fija su nivel a INFO. No bajarlo.
+- El SDK antepone «Error executing tool <nombre>: » al texto de un `ToolError`; el catálogo va entero detrás.
+- Con cancelar la petición ASGI en las pruebas NO se cancela el handler del SDK: la prueba que cancela el handler es la del adaptador (`test_cancelling_the_call_does_not_cancel_the_job...`).
+- `session_manager.run()` solo se puede llamar UNA vez por instancia: una prueba que entra dos veces en el lifespan de la misma app falla.
+- `from x import *` en tests no trae nombres con guion bajo inicial.
 
 ## Preguntas abiertas para Verónica
 
