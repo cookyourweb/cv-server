@@ -150,6 +150,16 @@ def test_sin_resolucion_o_con_error_de_dns_se_rechaza():
         cimd.DescargadorCIMD(resolver=explota, conectar=Entorno().conectar, reloj=Reloj()).descargar(URL)
 
 
+def test_una_respuesta_de_dns_que_no_es_ip_se_rechaza():
+    assert rechaza(Entorno(ips=["no-es-una-ip"])).conexiones == []
+
+
+@pytest.mark.parametrize("puerto", ["abc", "99999", "-1"])
+def test_puerto_no_numerico_o_fuera_de_rango_se_rechaza(puerto):
+    e = rechaza(Entorno(), f"https://app.example.com:{puerto}/c.json")
+    assert e.conexiones == []
+
+
 def test_ip_publica_ipv6_se_acepta():
     e = Entorno(ips=["2606:2800:220:1:248:1893:25c8:1946"])
     assert descargador(e).descargar(URL).client_id == URL
