@@ -38,8 +38,9 @@ Ramas encadenadas, cada una sale de la anterior. Todas están subidas a `origin`
 | `mcp/j3b1-retencion-espera` | Retención de trabajos (7 d / 24 h, limpieza perezosa), `borrar_cuenta` con tablas MCP, `espera.py` (20 s + progreso), variables de espera/hosts/orígenes | ✅ (subida, sin fusionar) |
 | `mcp/j3b2-transporte` | `transporte.py` (adaptador MCP), `/mcp` sin sesión con Origin/Host, ciclo de vida en el lifespan, `servicios.py`, cableado en `api.py`, e2e | ✅ (subida, sin fusionar) |
 | `mcp/pr6-docs` | `docs/ADR-013-mcp-remoto-oauth.md`, `docs/RUNBOOK-mcp-remoto.md`, README, CHANGELOG, AGENTS | ✅ (sin subir) |
+| `mcp/verify-arreglos` | Arreglos de la verificación: C1 (test 0008), W1 (test e2e PKCE), W3 (logs sin traceback), S1/S3. **Nueva punta de la cadena** | ✅ (sin subir) |
 
-**Siguiente: `sdd-verify`** del cambio y después la puesta en marcha `[VERO]` (lista de abajo; versión ordenada en `docs/RUNBOOK-mcp-remoto.md`). PR6 está hecho en `mcp/pr6-docs`.
+**Siguiente: la puesta en marcha `[VERO]`** (lista de abajo; versión ordenada en `docs/RUNBOOK-mcp-remoto.md`). La verificación está hecha y sus arreglos (C1, W1, W3) en `mcp/verify-arreglos`, que es la nueva punta de la cadena (se fusiona la última, tras `mcp/pr6-docs`). W2 y W4 quedan como decisión/aviso para Verónica.
 
 ### Relevo PR6 / puesta en marcha
 
@@ -48,7 +49,7 @@ Todo el código del cambio está hecho y probado (suite: 2530 passed + 2 flaky c
 **PR6 (hecho).** Documentó: decisiones (opción A, CORS no soportado en `/mcp`, sin sesión, ejecutor de 1 hilo, tokens opacos con hash), variables de entorno (SOLO nombres, ver lista), el prefijo «Error executing tool …» que añade el SDK, rollback (apagar el flag; volver al Start Command de gunicorn). Variables: `MCP_REMOTO_ACTIVO`, `MCP_URL_PUBLICA`, `GOOGLE_OAUTH_CLIENT_SECRET`, `MCP_HUELLA_SECRETO` (nueva y OBLIGATORIA con el flag: sin ella no se monta nada), `MCP_ESPERA_SEGUNDOS`, `MCP_HOSTS_PERMITIDOS`, `MCP_ORIGENES_PERMITIDOS`, `MCP_LIMITE_GENERACIONES_HORA`, `MCP_CLIENTES`, `MCP_DCR_ACTIVO` (apagado), `CUOTA_EXENTAS`. `MCP_RETENCION_TRABAJOS_HORAS` y `MCP_CIMD_HOSTS_PERMITIDOS` del diseño NO existen (la retención es fija: manda la spec).
 
 **Puesta en marcha `[VERO]` (no hacer sin su «sí», en este orden):**
-1. Revisar y fusionar a `main` la cadena de ramas, EN ORDEN (cada una sale de la anterior): fix/cuota → pr-t → pr0 → pr1 → pr2 → pr3a → pr3b → pr4 → j1 → j2a → j2b → j3a1 → j3a2 → j3b1 → j3b2 → pr6. Con el flag apagado (por defecto) no cambia nada en producción, salvo que Render use ya uvicorn.
+1. Revisar y fusionar a `main` la cadena de ramas, EN ORDEN (cada una sale de la anterior): fix/cuota → pr-t → pr0 → pr1 → pr2 → pr3a → pr3b → pr4 → j1 → j2a → j2b → j3a1 → j3a2 → j3b1 → j3b2 → pr6 → verify-arreglos. Con el flag apagado (por defecto) no cambia nada en producción, salvo que Render use ya uvicorn.
 2. Backup de Neon (rama de Neon o `pg_dump`) y aplicar las migraciones 0008 y 0009: `DATABASE_URL=<neon> .venv/bin/alembic upgrade head`. Son aditivas. Comprobar que existen `mcp_clientes`, `mcp_codigos`, `mcp_tokens` y `trabajos_cv`.
 3. Cambiar el Start Command de Render a `uvicorn api:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers --forwarded-allow-ips='*' --timeout-graceful-shutdown 20` (texto en `CHANGELOG.md`). SOLO después de fusionar PR0. Probar `/health` y el panel. Rollback: volver a `gunicorn server:app --bind 0.0.0.0:$PORT --timeout 120`.
 4. Google Cloud Console: en el cliente OAuth del panel (tipo «Web application»), añadir la redirect URI `<MCP_URL_PUBLICA>/oauth/google/callback` (por ejemplo `https://<servicio>.onrender.com/oauth/google/callback`, sin barra final) y crear o rotar el client secret. El secreto va SOLO a Render.

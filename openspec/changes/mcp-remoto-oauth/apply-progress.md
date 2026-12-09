@@ -174,3 +174,14 @@ Rama `mcp/pr6-docs` (desde `mcp/j3b2-transporte`). Solo documentacion, sin subir
 - Dicen expresamente que NO esta en marcha. Sin secretos.
 - Suite completa (BD local): 2530 passed, 5 skipped, solo los 2 flaky de `test_yo_modos.py`, 122 s.
 - Pendiente: J3.11 y toda la puesta en marcha `[VERO]` (ver RETOMAR.md y el runbook).
+
+
+# apply-progress: arreglos de la verificación
+
+Rama `mcp/verify-arreglos` (desde `mcp/pr6-docs`, sin subir). Commits: `6b03899` (C1), `1d803a0` (W1), `4f70caf` (W3), y el de docs (S1, S3).
+
+- [x] C1: `tests/test_migracion_0008.py`: `_foto_de_lo_existente(motor, tablas)` compara solo las tablas presentes en 0007 (sin lista fija). Test EXISTENTE modificado porque su supuesto (solo 0008 añade tablas) dejó de ser cierto con 0009; la regla del producto no cambió. RED/VERDE/MUT vistos.
+- [x] W1: test e2e nuevo en `tests/test_mcp_e2e.py` (`obtener_token` gana el parámetro opcional `antes`). El test de proveedor ya existía (el informe se equivocó). MUT: comprobación PKCE del SDK desactivada -> mueren ambos.
+- [x] W3: `exc_info=True` fuera de `trabajos.py` y `ejecutor.py`; 2 tests nuevos (`test_mcp_ejecutor.py`, `test_mcp_trabajos.py`). RED, VERDE, MUT (restaurar exc_info) rojo.
+- [x] S1 (docstring de `cimd.py`) y S3 (`design.md`).
+- Pendiente: W2 (producto), W4 (aviso de tamaño al abrir PR) y toda la puesta en marcha `[VERO]`.

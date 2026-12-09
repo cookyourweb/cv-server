@@ -77,3 +77,13 @@ Todas `[x]` salvo las `[VERO]` pendientes: 0.5 (Start Command en Render), 1.2 (a
 
 ## Docs
 ADR-013 y runbook: variables `MCP_*` coinciden con el código (ninguna del doc falta en el código); rutas `/mcp`, `/oauth/consentimiento`, `/oauth/google/callback`, flag `MCP_REMOTO_ACTIVO`, client ids `claude-ai`/`claude-code`/`opencode`, Start Command uvicorn igual al `Procfile`, rollback a `gunicorn server:app --timeout 120` consistentes.
+
+## Arreglos de la verificación
+
+Rama `mcp/verify-arreglos` (sale de `mcp/pr6-docs`, sin subir).
+
+- **C1 ARREGLADO** (`6b03899`). El test del viaje de ida y vuelta 0008 solo excluía las tablas de 0008 y se rompió al llegar 0009 (`trabajos_cv`). Ahora la foto de "lo existente" se toma con las tablas que hay en 0007 y se compara solo esa lista: no hay lista fija, así que migraciones futuras no lo rompen. Lo que protege (las tablas viejas quedan idénticas) no cambió. RED visto antes (1 failed), VERDE después. Mutación: una columna añadida a `usuarios` desde 0008 hace fallar el test.
+- **W1 CORREGIDO EN EL INFORME + test e2e añadido** (`1d803a0`). El informe decía que no había test del verificador incorrecto; sí había uno por el SDK real (`test_mcp_proveedor.py::test_token_with_a_wrong_verifier_is_invalid_grant_and_issues_no_tokens`, también comprueba que el código no se gasta). Faltaba el de punta a punta: `test_mcp_e2e.py::test_a_wrong_pkce_verifier_...` (flujo completo con el código real; verificador malo = 400 `invalid_grant` y ningún token; después el correcto da 200). La spec R4 solo pide `invalid_grant`; que no se gaste lo manda el diseño de un solo uso. Mutación (comprobación PKCE del SDK desactivada): mueren los dos tests. Pasa en verde desde el principio porque la comprobación vive en el SDK; la mutación es la prueba de que muerde.
+- **W3 ARREGLADO** (`4f70caf`). `trabajos.py::_devolver` y `ejecutor.py::Latido._bucle` registran solo `type(error).__name__`, sin traceback. RED (el secreto sentinel aparecía en el log), VERDE, mutación (volver a `exc_info=True`) pone en rojo los 2 tests.
+- **S1 y S3 hechos** (`MCP_CIMD_HOSTS_PERMITIDOS` aclarada en `cimd.py`; `design.md` con 7 d / 24 h). S2 y S4 siguen como notas.
+- **W2 y W4 siguen** como decisión de la dueña / aviso al abrir los PR.
