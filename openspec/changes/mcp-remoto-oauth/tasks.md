@@ -33,12 +33,12 @@ El MCP remoto mantiene la regla de hoy: solo genera para usuarias que existen en
 - [ ] 1.2 `[VERO]` aplicar 0008 en Neon prod: solo tras OK y backup.
 
 ## PR2: lógica pura (depende de PR1; el código puro puede arrancar ya)
-- [ ] 2.1 RED: token opaco 256 bits con prefijos `cvmcp_at_`/`cvmcp_rt_`; solo se guarda SHA-256 (R9, R37). Archivo `mcp_remoto/oauth_puro.py`.
-- [ ] 2.2 RED: canonicalización de `resource`; ajeno -> `invalid_target`; `aud` ajena rechazada (R5, R6). MUT.
-- [ ] 2.3 RED: redirect exacto; loopback acepta cualquier puerto mismo path; `http://evil` no (R9b, R13). MUT.
-- [ ] 2.4 RED: decisiones de caducidad de código (<=10 min), rotación de refresh y reuso -> revocar familia (R8, R9). MUT.
-- [ ] 2.5 RED: validación del documento CIMD (client_id = URL, https, redirect_uris, tamaño) (R13).
-- [ ] 2.6 RED: `mcp_remoto/config.py` lee al llamar; con flag activo y falta de BD/secreto/URL no monta nada (falla cerrado) (R17, R38, R37).
+- [x] 2.1 RED: token opaco 256 bits con prefijos `cvmcp_at_`/`cvmcp_rt_`; solo se guarda SHA-256 (R9, R37). Archivo `mcp_remoto/oauth_puro.py`.
+- [x] 2.2 RED: canonicalización de `resource`; ajeno -> `invalid_target`; `aud` ajena rechazada (R5, R6). MUT.
+- [x] 2.3 RED: redirect exacto; loopback acepta cualquier puerto mismo path; `http://evil` no (R9b, R13). MUT.
+- [x] 2.4 RED: decisiones de caducidad de código (<=10 min), rotación de refresh y reuso -> revocar familia (R8, R9). MUT.
+- [x] 2.5 RED: validación del documento CIMD (client_id = URL, https, redirect_uris, tamaño) (R13).
+- [x] 2.6 RED: `mcp_remoto/config.py` lee al llamar; con flag activo y falta de BD/secreto/URL no monta nada (falla cerrado) (R17, R38, R37).
 
 ## PR3: proveedor del SDK + login Google (depende de PR2). Se prevé > 400: se parte en 3a y 3b
 - [ ] 3.0 (primero, antes de escribir código) Dependencias: `pip install --dry-run mcp==2.3.0` contra `fastapi==0.115.6` (starlette < 0.42) y `sse-starlette>=3`. Si choca, subir FastAPI en un commit propio y correr toda la suite; medir RAM con el SDK cargado (512 MB). Sale el diff de `requirements.txt`.

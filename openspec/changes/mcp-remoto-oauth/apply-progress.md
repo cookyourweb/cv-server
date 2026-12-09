@@ -35,3 +35,16 @@ Rama `mcp/pr1-migracion-0008` (desde `mcp/pr0-uvicorn`). ~230 lineas.
 - `repositorio.borrar_cuenta`: NO se toca aqui. La lista explicita se amplia en J3.9 (con `trabajos_cv`); hoy `DELETE /cuenta` ya limpia las tablas nuevas por CASCADE (probado).
 - Suite completa (BD local, destructivos activos): 1773 passed, 2 failed, 65 s. Los 2 son los flaky conocidos de `test_yo_modos.py`.
 - Tests existentes modificados: ninguno.
+
+# apply-progress: slice PR2 (logica OAuth pura)
+
+Rama `mcp/pr2-logica-oauth` (desde `mcp/pr1-migracion-0008`). 6 commits. Codigo ~355 lineas + ~650 de tests (pasa el presupuesto de 400 por los tests; el codigo solo no).
+
+- [x] 2.1 `mcp_remoto/oauth_puro.py`: `emitir_token` (256 bits con `secrets`, prefijos `cvmcp_at_`/`cvmcp_rt_`) y `hash_token` (SHA-256). RED: 6 rojos por asercion. MUT: 16 bytes, md5, prefijo fijo -> rojo.
+- [x] 2.2 `canonicalizar_recurso`, `resolver_recurso` (`invalid_target`), `audiencia_valida`. Rechaza fragmento, query, userinfo, `%`, `\`, segmentos `.`/`..`/vacios, punto final, ruta no ASCII; host unicode -> punycode; quita puerto por defecto y barra final. 53 tests. MUT: 10 mutaciones; 9 mueren. Superviviente: `isinstance(aud, str)` era redundante, se elimino el codigo.
+- [x] 2.3 `redirect_uri_valida`: igualdad exacta; excepcion loopback (localhost, 127.0.0.1, [::1]) con puerto libre, mismo host literal, esquema http y ruta. 54 tests. MUT: 11 + 4 de repaso; supervivientes equivalentes eliminados o cubiertos con tests nuevos (`http:///cb`, ruta con otra mayuscula, `"" == ""`).
+- [x] 2.4 `caducidad_codigo` (tope 10 min), `decidir_canje_codigo` (CANJEAR/CADUCADO/REUTILIZADO/INVALIDO), `decidir_refresh` (ROTAR/CADUCADO/REVOCAR_FAMILIA/RECHAZAR), reloj inyectado, fechas sin zona -> ValueError. 18 tests. MUT: 12 de 12 mueren (incluidos limites `<=` vs `<`).
+- [x] 2.5 `validar_documento_cimd(url, bytes)` -> `DocumentoCIMD` / `ErrorCIMD`: 64 KB, JSON objeto, `client_id` == URL, URL https canonica sin puerto, 1-10 redirect_uris (https o loopback), solo cliente publico, sin `client_secret*`, nombre saneado. 48 tests. MUT 12: todas mueren (tras quitar `*` redundante de una clase).
+- [x] 2.6 `mcp_remoto/config.py`: `ConfiguracionMCP.desde_entorno()` (al llamar), `decidir_montaje` falla cerrado (MCP_URL_PUBLICA, DATABASE_URL, GOOGLE_OAUTH_CLIENT_SECRET; solo nombres), campos secretos `repr=False`. 37 tests. MUT 11: todas mueren.
+- Suite completa (BD local): 1985 passed, 4 skipped, 2 failed (flaky conocidos de `test_yo_modos.py`), 77 s.
+- Tests existentes modificados: ninguno.
