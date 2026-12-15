@@ -22,13 +22,11 @@ from mcp_remoto import errores
 from mcp_remoto.ejecutor import Ocupado
 from mcp_remoto.limites import LimiteExcedido
 from mcp_remoto.trabajos_almacen import Trabajo
+from seguridad_prompt import MAX_DESCRIPCION, MAX_EMPRESA, MAX_PUESTO
 
 logger = logging.getLogger(__name__)
 
 IDIOMAS = ("es", "en")
-MAX_EMPRESA = 200
-MAX_PUESTO = 200
-MAX_DESCRIPCION = 20_000
 RECIENTES = 5
 
 ANOTACIONES_GENERAR = ToolAnnotations(read_only_hint=False, destructive_hint=False,

@@ -33,6 +33,7 @@ import encaje_core
 from repositorio import RepositorioDeUsuaria, PerfilEntrada, ConsentimientoEntrada, InteresEntrada
 import base_de_datos
 from server import CVError, generar_cv_core, generar_carta_core
+from seguridad_prompt import MAX_CONTACTO, MAX_DESCRIPCION, MAX_EMPRESA, MAX_PUESTO
 
 app = FastAPI(title="cv-server API", version="0.1.0")
 
@@ -116,9 +117,9 @@ class RagPregunta(BaseModel):
     idioma: str = "es"
 class GenerarCVRequest(BaseModel):
     email: str = Field(min_length=1)
-    empresa: str = Field(min_length=1)
-    puesto: str = Field(min_length=1)
-    descripcion: str = ""
+    empresa: str = Field(min_length=1, max_length=MAX_EMPRESA)
+    puesto: str = Field(min_length=1, max_length=MAX_PUESTO)
+    descripcion: str = Field(default="", max_length=MAX_DESCRIPCION)
     idioma: str | None = None  # "en" | "es"
 
 
@@ -257,11 +258,11 @@ def borrar_clave_api(proveedor: str, user=Depends(get_current_user)):
 
 class GenerarCartaRequest(BaseModel):
     email: str = Field(min_length=1)
-    empresa: str = Field(min_length=1)
-    puesto: str = Field(min_length=1)
-    descripcion: str = ""
+    empresa: str = Field(min_length=1, max_length=MAX_EMPRESA)
+    puesto: str = Field(min_length=1, max_length=MAX_PUESTO)
+    descripcion: str = Field(default="", max_length=MAX_DESCRIPCION)
     idioma: str | None = None
-    contacto: str | None = None
+    contacto: str | None = Field(default=None, max_length=MAX_CONTACTO)
 
 
 class GenerarCartaResponse(BaseModel):

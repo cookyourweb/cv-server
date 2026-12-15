@@ -1210,6 +1210,9 @@ def generar_cv_core(email: str, empresa: str, puesto: str,
 def generar_cv():
     """Ruta Flask fina: parsea el request y delega en generar_cv_core (ADR-001)."""
     datos = request.get_json(force=True)
+    exceso = exceso_de_longitud(datos)
+    if exceso:
+        return jsonify({"ok": False, "error": exceso}), 400
     try:
         result = generar_cv_core(
             email=datos.get("email", ""),
@@ -1459,6 +1462,9 @@ def generar_carta():
     puesto      = datos.get("puesto", "")
     descripcion = datos.get("descripcion", "")
 
+    exceso = exceso_de_longitud(datos)
+    if exceso:
+        return jsonify({"ok": False, "error": exceso}), 400
     if not email or not empresa or not puesto:
         return jsonify({"ok": False, "error": "email, empresa y puesto son requeridos"}), 400
 
