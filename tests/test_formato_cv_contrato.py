@@ -5,6 +5,8 @@ markers drift from it, or if the spec drifts from the PDF tool's `SECCIONES` map
 They never call the model: they check what the prompt ASKS for.
 """
 import ast
+import json
+import os
 import pathlib
 
 import pytest
@@ -12,12 +14,13 @@ import pytest
 import formato_cv
 import server as srv
 
-# The PDF tool lives in another repository (the private job-search system), so this
-# check only runs on the author's machine and is skipped in CI.
-CV_MD_A_PDF = pathlib.Path(
-    "/Users/vero/Desktop/proyectosActivosCookyourweb/sistema-buscartrabajo/"
-    "buscartrabajo/tools/cv_md_a_pdf.py"
-)
+# Snapshot of what the PDF tool recognises (keys of `SECCIONES`, bullet, role separator).
+SNAPSHOT = pathlib.Path(__file__).parent / "fixtures" / "cv_md_a_pdf_secciones.json"
+# The tool lives in the sibling repo `buscartrabajo`; CV_MD_A_PDF overrides the default.
+CV_MD_A_PDF = pathlib.Path(os.environ.get(
+    "CV_MD_A_PDF",
+    pathlib.Path(__file__).resolve().parent.parent.parent / "buscartrabajo" / "tools" / "cv_md_a_pdf.py",
+))
 
 TITULOS_PROMPT = {
     "es": ("PERFIL PROFESIONAL", "EXPERIENCIA PROFESIONAL", "HABILIDADES TÉCNICAS",
@@ -36,6 +39,8 @@ def _bloque_de_formato(prompt: str) -> list:
 
 
 def _lineas_de_titulo(prompt: str) -> list:
+    # Heuristic: a section title is an all-caps line of the template that is not the
+    # HEADLINE/format banner and not a placeholder, bullet or note.
     return [l for l in _bloque_de_formato(prompt)
             if l.strip() and l == l.upper() and not l.startswith(("HEADLINE", "OUTPUT", "FORMATO"))
             and not l.startswith(("[", "-", "•", "("))]
@@ -74,11 +79,21 @@ def test_los_bullets_se_piden_con_el_marcador_canonico(idioma):
     )
 
 
-@pytest.mark.parametrize("idioma", ["es", "en"])
-def test_las_habilidades_se_piden_como_etiqueta_y_valores(idioma):
-    texto = PROMPTS[idioma]
-    assert "Label: " in texto or "Etiqueta: " in texto
-    assert formato_cv.SEP_SKILLS.strip() in texto
+@pytest.mark.parametrize("idioma,plantilla", [
+    ("es", "Etiqueta: valor{s}valor{s}valor"),
+    ("en", "Label: value{s}value{s}value"),
+])
+def test_las_habilidades_se_piden_como_etiqueta_y_valores(idioma, plantilla):
+    assert formato_cv.SEP_SKILLS == " · "
+    lineas = [l.strip() for l in PROMPTS[idioma].splitlines()]
+    assert plantilla.format(s=formato_cv.SEP_SKILLS) in lineas
+
+
+def test_una_seccion_de_skills_canonica_se_parte_en_items_para_el_guardrail():
+    import guardrails
+    cv = "HABILIDADES TÉCNICAS\nFrontend: React" + formato_cv.SEP_SKILLS + "TypeScript\n"
+    # Master backs only React: TypeScript must be flagged as ONE separate item.
+    assert guardrails.detectar_skills_no_respaldadas(cv, "react") == ["TypeScript"]
 
 
 @pytest.mark.parametrize("idioma", ["es", "en"])
@@ -86,9 +101,16 @@ def test_el_prompt_ya_no_usa_el_guion_largo_como_separador_de_puesto(idioma):
     assert "] — [" not in PROMPTS[idioma]
 
 
-def test_los_titulos_de_formato_cv_son_las_claves_de_SECCIONES_del_pdf():
+def test_formato_cv_coincide_con_el_snapshot_del_pdf():
+    snap = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
+    assert set(formato_cv.TITULOS_DE_SECCION) == set(snap["SECCIONES"])
+    assert formato_cv.VINETA.strip() == snap["bullet"]
+    assert formato_cv.SEP_PUESTO.strip() == snap["role_separator"]
+
+
+def test_el_snapshot_coincide_con_el_pdf_real():
     if not CV_MD_A_PDF.exists():
-        pytest.skip(f"PDF tool not available at {CV_MD_A_PDF} (private repo, not present in CI)")
+        pytest.skip(f"PDF tool not found at {CV_MD_A_PDF.name}; set CV_MD_A_PDF to compare")
     arbol = ast.parse(CV_MD_A_PDF.read_text(encoding="utf-8"))
     claves = None
     for nodo in arbol.body:
@@ -97,4 +119,4 @@ def test_los_titulos_de_formato_cv_son_las_claves_de_SECCIONES_del_pdf():
         ):
             claves = {k.value for k in nodo.value.keys}
     assert claves, "SECCIONES not found in the PDF tool"
-    assert set(formato_cv.TITULOS_DE_SECCION) == claves
+    assert claves == set(json.loads(SNAPSHOT.read_text(encoding="utf-8"))["SECCIONES"])

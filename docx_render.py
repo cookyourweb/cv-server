@@ -123,9 +123,9 @@ def generar_docx_con_cabecera(contenido_cv: str, usuario: dict, titular: str = "
             continue
 
         limpia = linea.upper().strip()
-        # La DETECCIÓN de estructura usa `linea` cruda (necesita ver el — como
-        # marcador de empresa). El RENDER usa la versión saneada: así ningún
-        # guion largo ni flecha llega nunca al DOCX. Regla NO NEGOCIABLE.
+        # Structure DETECTION uses the raw `linea` (the legacy format needs to see the
+        # long dash as the role marker; the canonical one uses ` | `). The RENDER uses the sanitised
+        # version, so no long dash or arrow ever reaches the DOCX. NON-NEGOTIABLE rule.
         render = sanear_tipografia(linea, idioma)
 
         # Sección

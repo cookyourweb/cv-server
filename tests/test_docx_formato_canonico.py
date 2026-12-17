@@ -122,3 +122,17 @@ def test_es_linea_de_puesto():
     assert not formato_cv.es_linea_de_puesto("2020 - Actualidad")
     assert not formato_cv.es_linea_de_puesto("Tech Lead — Acme")
     assert not formato_cv.es_linea_de_puesto("x | " * 40)
+
+
+def test_una_linea_de_fechas_con_barra_no_es_un_puesto():
+    assert not formato_cv.es_linea_de_puesto("2020 - 2022 | Madrid")
+    assert not formato_cv.es_linea_de_puesto("Jan 2020 - Present | Remote")
+    assert formato_cv.es_linea_de_puesto("Senior Engineer | ACME")
+
+
+def test_la_linea_de_fechas_con_barra_se_renderiza_como_fechas():
+    cv = CANONICO_ES.replace("2020 - Actualidad", "2020 - 2022 | Madrid")
+    p = _buscar(_parrafos(cv), "2020 - 2022 | Madrid")
+    assert p.runs[0].italic is True
+    assert not p.runs[0].bold
+    assert _buscar(_parrafos(cv), "Tech Lead | Acme Falsa").runs[0].bold is True

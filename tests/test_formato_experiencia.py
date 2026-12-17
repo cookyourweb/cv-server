@@ -41,9 +41,9 @@ PROMPT_ES = _srv.PROMPT_ESTRUCTURA_ES
 def test_el_puesto_va_antes_que_la_empresa_en_los_dos_idiomas():
     """El orden de la plantilla es el orden que sale en el CV.
 
-    El separador pasó de `—` a ` | ` con el formato canónico (issue #19): el orden
-    PUESTO, EMPRESA no cambia, solo el separador. Se lee el prompt ya montado, porque
-    el separador viene de `formato_cv` y no está escrito literal en server.py."""
+    The separator moved from `—` to ` | ` with the canonical format (issue #19): the
+    POSITION, COMPANY order is unchanged. The assembled prompt is read because the
+    separator comes from `formato_cv` and is not literal in server.py."""
     assert "[Role] | [Company]" in PROMPT_EN, (
         "El bloque de formato en inglés debe pedir PUESTO | EMPRESA, en ese orden."
     )

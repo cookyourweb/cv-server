@@ -20,10 +20,12 @@ Shape of a CV in this format:
     FORMACIÓN / IDIOMAS           <- plain lines
 
 The titles must be the keys of `SECCIONES` in the PDF tool (`cv_md_a_pdf.py`, in the
-private job-search repository). `tests/test_formato_cv_contrato.py` fails if they drift.
+sibling `buscartrabajo` repository; a versioned snapshot lives in `tests/fixtures`). `tests/test_formato_cv_contrato.py` fails if they drift.
 
 Pure module: no I/O, no imports from the rest of the server.
 """
+
+import re
 
 SEP_PUESTO = " | "
 VINETA = "• "
@@ -46,6 +48,7 @@ TITULOS_DE_SECCION = frozenset({
 })
 
 _MAX_LINEA_PUESTO = 100
+_ANIO = re.compile(r"\b(?:19|20)\d{2}\b")
 
 
 def es_titulo_de_seccion(linea: str) -> bool:
@@ -58,7 +61,9 @@ def es_titulo_de_experiencia(linea: str) -> bool:
 
 def es_linea_de_puesto(linea: str) -> bool:
     """`Position | Company`. Only meaningful INSIDE the experience section: elsewhere a
-    bar is just a bar (an education line, for example)."""
+    bar is just a bar (an education line, for example). A line with a year is a dates
+    line (`2020 - 2022 | Madrid`), never a role."""
     s = linea.strip()
     return (SEP_PUESTO in s and len(s) < _MAX_LINEA_PUESTO
-            and not s.startswith(("•", "-", "*")))
+            and not s.startswith(("•", "-", "*"))
+            and not _ANIO.search(s))
