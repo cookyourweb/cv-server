@@ -108,13 +108,13 @@ class Trabajos:
                 almacen.marcar_fallido(c, trabajo_id, "ocupado", self._ahora())
             raise
         with self._abrir() as c:  # estado real al salir de la peticion (puede estar ya listo)
-            return Pedido(almacen.leer(c, trabajo_id, usuario_id) or pedido.trabajo, True, False)
+            return Pedido(almacen.leer(c, trabajo_id, usuario_id=usuario_id) or pedido.trabajo, True, False)
 
     def consultar(self, usuario_id, trabajo_id) -> almacen.Trabajo | None:
         """Solo el trabajo de esa usuaria: un id ajeno se comporta como inexistente (IDOR)."""
         with self._abrir() as c:
             almacen.borrar_vencidos(c, self._ahora())
-            return almacen.leer(c, trabajo_id, usuario_id)
+            return almacen.leer(c, trabajo_id, usuario_id=usuario_id)
 
     def recientes(self, usuario_id, limite: int = 5) -> list[almacen.Trabajo]:
         """Los ultimos trabajos de la usuaria en 48 h (`consultar_cv` sin id, R19)."""
@@ -189,7 +189,7 @@ class Trabajos:
                                    empresa=empresa, puesto=puesto, idioma=idioma,
                                    instancia=self._instancia, ahora=ahora)
             if nuevo is not None:
-                return Pedido(almacen.leer(c, nuevo, usuario_id), True, False)
+                return Pedido(almacen.leer(c, nuevo, usuario_id=usuario_id), True, False)
             en_vuelo = almacen.en_vuelo(c, usuario_id, huella)
             if en_vuelo is not None:
                 return Pedido(en_vuelo, False, False)

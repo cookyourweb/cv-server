@@ -55,14 +55,13 @@ def crear(c, *, usuario_id, client_id: str, huella: str, empresa: str, puesto: s
          "inst": instancia, "a": ahora}).scalar_one_or_none()
 
 
-def leer(c, trabajo_id, usuario_id=None) -> Trabajo | None:
-    """Un trabajo por id. Con `usuario_id`, un id ajeno se comporta como inexistente (IDOR)."""
-    if usuario_id is None:
-        fila = c.execute(text(f"SELECT {_COLUMNAS} FROM trabajos_cv WHERE id=:i"),
-                         {"i": trabajo_id}).first()
-    else:
-        fila = c.execute(text(f"SELECT {_COLUMNAS} FROM trabajos_cv WHERE id=:i AND usuario_id=:u"),
-                         {"i": trabajo_id, "u": usuario_id}).first()
+def leer(c, trabajo_id, *, usuario_id) -> Trabajo | None:
+    """Un trabajo por id, siempre de ESTA usuaria: un id ajeno se comporta como inexistente (IDOR).
+
+    `usuario_id` es obligatorio y solo por nombre: un olvido es un TypeError, no una lectura sin filtro.
+    """
+    fila = c.execute(text(f"SELECT {_COLUMNAS} FROM trabajos_cv WHERE id=:i AND usuario_id=:u"),
+                     {"i": trabajo_id, "u": usuario_id}).first()
     return Trabajo(*fila) if fila else None
 
 
