@@ -61,3 +61,9 @@ def test_empresa_y_puesto_tambien_tienen_tope():
         server.generar_cv_core("a@example.com", "E" * (server.MAX_EMPRESA + 1), "Puesto",
                                descripcion="d", idioma_in="es")
     assert exc.value.status == 400
+
+
+def test_el_fallo_de_clave_propia_se_explica_sin_detalles_del_proveedor():
+    error = RuntimeError("La clave propia no es válida o la llamada falló: 401 invalid_api_key sk-...")
+    assert server._mensaje_de_fallo_llm(error) == "La clave propia no es válida o la llamada falló"
+    assert server._mensaje_de_fallo_llm(RuntimeError("upstream 500 body...")) .startswith("Todos los LLMs fallaron")

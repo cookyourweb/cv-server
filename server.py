@@ -888,6 +888,17 @@ MAX_EMPRESA = 200
 MAX_PUESTO = 200
 
 
+_MENSAJE_CLAVE_PROPIA = "La clave propia no es válida o la llamada falló"
+
+
+def _mensaje_de_fallo_llm(error: Exception) -> str:
+    """Fixed, client-safe text for an LLM failure. A failing own key (BYOK) gets its own
+    message so the user knows what to fix, but never the provider's error details."""
+    if str(error).startswith(_MENSAJE_CLAVE_PROPIA):
+        return _MENSAJE_CLAVE_PROPIA
+    return "Todos los LLMs fallaron. Revisa las API keys y el estado de los servicios."
+
+
 def _validar_topes(empresa: str, puesto: str, descripcion: str) -> None:
     if len(empresa) > MAX_EMPRESA or len(puesto) > MAX_PUESTO:
         raise CVError(400, "empresa o puesto demasiado largos")
@@ -1052,7 +1063,7 @@ def generar_cv_core(email: str, empresa: str, puesto: str,
         raise CVError(estado, mensaje, extra)
     except RuntimeError as e:
         privacidad.registrar_fallo(logger, "LLM cascade failed", e)
-        raise CVError(503, "servicio de IA no disponible")
+        raise CVError(503, _mensaje_de_fallo_llm(e))
 
     with cuota.devolver_si_falla(reservas):  # the model answered; the CV is not delivered until it is on Drive
         # 5. Limpiar output del LLM y extraer el titular (HEADLINE)
@@ -1390,7 +1401,7 @@ def generar_carta_core(email: str, empresa: str, puesto: str,
         raise CVError(estado, mensaje, extra)
     except RuntimeError as e:
         privacidad.registrar_fallo(logger, "LLM cascade failed", e)
-        raise CVError(503, "servicio de IA no disponible")
+        raise CVError(503, _mensaje_de_fallo_llm(e))
 
     with cuota.devolver_si_falla(reservas):  # the model answered; the letter is not delivered until the response is built
         carta = carta.strip()
