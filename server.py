@@ -148,7 +148,8 @@ from llm import (  # noqa: F401
 # `server`.
 import cuota
 import privacidad
-from seguridad_prompt import encuadrar_oferta, exceso_de_longitud
+from seguridad_prompt import (MAX_DESCRIPCION, MAX_EMPRESA, MAX_PUESTO, encuadrar_oferta,
+                              exceso_de_longitud)
 import fuente_master
 import guardrails
 from guardrails import (  # noqa: F401
@@ -888,11 +889,8 @@ REGLAS FINALES:
 - Idioma: TODO el CV en español (títulos de sección y contenido)"""
 
 
-# Input caps shared by the Flask and FastAPI cores: a huge offer text costs tokens and is
-# a prompt-injection vector. Rejected before any lookup or model call.
-MAX_DESCRIPCION = 20_000
-MAX_EMPRESA = 200
-MAX_PUESTO = 200
+# Input caps (defined in seguridad_prompt) are enforced in the shared Flask/FastAPI cores:
+# a huge offer text costs tokens and widens the prompt-injection surface.
 
 
 _MENSAJE_CLAVE_PROPIA = "La clave propia no es válida o la llamada falló"

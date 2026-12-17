@@ -129,7 +129,7 @@ def capturas(monkeypatch):
                             "modelo-falso", 10, 10)
     monkeypatch.setattr(srv, "call_llm_calidad", llm)
     monkeypatch.setattr(srv, "generar_docx_con_cabecera", lambda *a, **k: b"docx")
-    monkeypatch.setattr(srv, "subir_cv_a_drive", lambda b, n: c.archivos_drive.append(n) or "https://drive/cv")
+    monkeypatch.setattr(srv, "subir_cv_a_drive", lambda b, n, **k: c.archivos_drive.append(n) or "https://drive/cv")
     monkeypatch.setattr(srv, "guardar_link_cv_en_notion",
                         lambda e, p, *a, **k: c.enlaces_notion.append((e, p)) or True)
     return c
