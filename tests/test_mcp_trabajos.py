@@ -241,8 +241,8 @@ def test_parar_interrumpe_sus_trabajos_devuelve_unidades_y_no_toca_los_ajenos(c)
 
     servicio.parar()
 
-    assert almacen.leer(c, suyo).estado == "interrumpido"
-    assert almacen.leer(c, ajeno).estado == "en_cola"
+    assert almacen.leer(c, suyo, usuario_id=uid).estado == "interrumpido"
+    assert almacen.leer(c, ajeno, usuario_id=uid).estado == "en_cola"
     assert registro.llamadas == [rid]
 
 
@@ -259,8 +259,8 @@ def test_el_barrido_al_arrancar_interrumpe_el_latido_caducado_y_devuelve_sus_uni
 
     servicio.barrer()
 
-    assert almacen.leer(c, caduco).estado == "interrumpido"
-    assert almacen.leer(c, fresco).estado == "en_cola"
+    assert almacen.leer(c, caduco, usuario_id=uid).estado == "interrumpido"
+    assert almacen.leer(c, fresco, usuario_id=uid).estado == "en_cola"
     assert registro.llamadas == [rid]
 
 

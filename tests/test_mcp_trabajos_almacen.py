@@ -36,7 +36,7 @@ def _estado_reserva(c, rid):  # noqa: F811
 def test_crear_guarda_el_estado_inicial_con_latido_y_su_id(c):
     uid = _usuario(c)
     trabajo_id = _crear(c, uid)
-    t = almacen.leer(c, trabajo_id)
+    t = almacen.leer(c, trabajo_id, usuario_id=uid)
     assert (t.estado, t.empresa, t.puesto, t.idioma) == ("en_cola", "NIQ", "Backend", "es")
     assert t.instancia == INSTANCIA and t.latido == AHORA and t.creado_en == AHORA
     assert t.usuario_id == uid and t.reserva_id is None and t.resultado is None
@@ -54,8 +54,19 @@ def test_una_segunda_peticion_en_vuelo_no_crea_otra_fila(c):
 def test_un_trabajo_ajeno_no_se_lee(c):
     duena, otra = _usuario(c), _usuario(c)
     trabajo_id = _crear(c, duena)
-    assert almacen.leer(c, trabajo_id, otra) is None
-    assert almacen.leer(c, trabajo_id, duena).id == trabajo_id
+    assert almacen.leer(c, trabajo_id, usuario_id=otra) is None
+    assert almacen.leer(c, trabajo_id, usuario_id=duena).id == trabajo_id
+
+
+def test_leer_exige_la_usuaria_y_solo_por_nombre(c):
+    """`leer` saltaba el filtro de duena si no se pasaba `usuario_id` (IDOR a un argumento olvidado)."""
+    duena = _usuario(c)
+    trabajo_id = _crear(c, duena)
+    with pytest.raises(TypeError):
+        almacen.leer(c, trabajo_id)
+    with pytest.raises(TypeError):
+        almacen.leer(c, trabajo_id, duena)
+    assert almacen.leer(c, trabajo_id, usuario_id=duena).id == trabajo_id
 
 
 def test_la_reserva_se_guarda_una_sola_vez(c):
@@ -64,7 +75,7 @@ def test_la_reserva_se_guarda_una_sola_vez(c):
     primera, segunda = _reserva(c, uid), _reserva(c, uid)
     assert almacen.guardar_reserva(c, trabajo_id, primera) is True
     assert almacen.guardar_reserva(c, trabajo_id, segunda) is False
-    assert almacen.leer(c, trabajo_id).reserva_id == primera
+    assert almacen.leer(c, trabajo_id, usuario_id=uid).reserva_id == primera
 
 
 def test_pasar_a_generando_y_a_listo_con_su_resultado(c):
@@ -73,7 +84,7 @@ def test_pasar_a_generando_y_a_listo_con_su_resultado(c):
     resultado = {"link": "https://drive/1", "idioma": "es", "avisos": []}
     assert almacen.marcar_generando(c, trabajo_id, INSTANCIA, AHORA) is True
     assert almacen.marcar_listo(c, trabajo_id, resultado, AHORA) is True
-    t = almacen.leer(c, trabajo_id)
+    t = almacen.leer(c, trabajo_id, usuario_id=uid)
     assert t.estado == "listo" and t.resultado == resultado and t.terminado_en == AHORA
     assert almacen.marcar_listo(c, trabajo_id, resultado, AHORA) is False
 
@@ -84,7 +95,7 @@ def test_un_trabajo_en_vuelo_no_pasa_a_listo_tras_ser_interrumpido(c):
     almacen.marcar_generando(c, trabajo_id, INSTANCIA, AHORA)
     almacen.interrumpir_instancia(c, INSTANCIA, AHORA)
     assert almacen.marcar_listo(c, trabajo_id, {"link": "x"}, AHORA) is False
-    assert almacen.leer(c, trabajo_id).estado == "interrumpido"
+    assert almacen.leer(c, trabajo_id, usuario_id=uid).estado == "interrumpido"
 
 
 def test_listo_reciente_solo_dentro_de_la_ventana(c):
@@ -108,9 +119,9 @@ def test_latir_solo_toca_los_trabajos_activos_de_su_instancia(c):
     almacen.marcar_generando(c, listo, INSTANCIA, AHORA)
     almacen.marcar_listo(c, listo, {"link": "x"}, AHORA)
     assert almacen.latir_instancia(c, INSTANCIA, AHORA + timedelta(seconds=30)) == 1
-    assert almacen.leer(c, propio).latido == AHORA + timedelta(seconds=30)
-    assert almacen.leer(c, ajeno).latido == AHORA
-    assert almacen.leer(c, listo).latido == AHORA
+    assert almacen.leer(c, propio, usuario_id=uid).latido == AHORA + timedelta(seconds=30)
+    assert almacen.leer(c, ajeno, usuario_id=uid).latido == AHORA
+    assert almacen.leer(c, listo, usuario_id=uid).latido == AHORA
 
 
 def test_el_barrido_interrumpe_solo_el_latido_caducado(c):
@@ -121,8 +132,8 @@ def test_el_barrido_interrumpe_solo_el_latido_caducado(c):
     almacen.guardar_reserva(c, caduco, rid)
     tocados = almacen.interrumpir_caducados(c, AHORA, AHORA - timedelta(minutes=3))
     assert tocados == [(caduco, rid)]
-    assert almacen.leer(c, caduco).estado == "interrumpido"
-    assert almacen.leer(c, fresco).estado == "en_cola"
+    assert almacen.leer(c, caduco, usuario_id=uid).estado == "interrumpido"
+    assert almacen.leer(c, fresco, usuario_id=uid).estado == "en_cola"
 
 
 def test_la_parada_interrumpe_solo_sus_trabajos_y_devuelve_sus_reservas(c):
@@ -132,8 +143,8 @@ def test_la_parada_interrumpe_solo_sus_trabajos_y_devuelve_sus_reservas(c):
     rid = _reserva(c, uid)
     almacen.guardar_reserva(c, suyo, rid)
     assert almacen.interrumpir_instancia(c, INSTANCIA, AHORA) == [(suyo, rid)]
-    assert almacen.leer(c, suyo).estado == "interrumpido"
-    assert almacen.leer(c, ajeno).estado == "en_cola"
+    assert almacen.leer(c, suyo, usuario_id=uid).estado == "interrumpido"
+    assert almacen.leer(c, ajeno, usuario_id=uid).estado == "en_cola"
     assert _estado_reserva(c, rid) == "reservada"
 
 
@@ -143,7 +154,7 @@ def test_marcar_fallido_guarda_el_codigo_sin_tocar_la_reserva(c):
     rid = _reserva(c, uid)
     almacen.guardar_reserva(c, trabajo_id, rid)
     assert almacen.marcar_fallido(c, trabajo_id, "drive", AHORA) is True
-    t = almacen.leer(c, trabajo_id)
+    t = almacen.leer(c, trabajo_id, usuario_id=uid)
     assert (t.estado, t.error_codigo, t.terminado_en) == ("fallido", "drive", AHORA)
     assert _estado_reserva(c, rid) == "reservada"
 
