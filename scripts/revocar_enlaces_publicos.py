@@ -14,9 +14,10 @@ import argparse
 import os
 import sys
 
-from dotenv import load_dotenv
+from dotenv import find_dotenv, load_dotenv
 
-load_dotenv()
+# Search from the working directory: the default searches from this script's folder.
+load_dotenv(find_dotenv(usecwd=True))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import drive  # noqa: E402  (after load_dotenv: drive reads its settings at import)
