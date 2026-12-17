@@ -103,7 +103,7 @@ def entorno(monkeypatch):
     monkeypatch.setattr(srv, "call_llm_invitada",
                         lambda p, **kw: RespuestaLLM(CV_SALIDA, "modelo-falso", 1000, 500))
     monkeypatch.setattr(srv, "generar_docx_con_cabecera", lambda *a, **k: b"docx")
-    monkeypatch.setattr(srv, "subir_cv_a_drive", lambda b, n: "https://drive/cv")
+    monkeypatch.setattr(srv, "subir_cv_a_drive", lambda b, n, **k: "https://drive/cv")
     monkeypatch.setattr(srv, "guardar_link_cv_en_notion", lambda *a, **k: True)
 
 
@@ -112,7 +112,7 @@ def _post(ruta):
 
 
 def _drive_cae(monkeypatch):
-    def cae(b, n):
+    def cae(b, n, **k):
         raise RuntimeError("Drive: token secreto-xyz caducado")
     monkeypatch.setattr(srv, "subir_cv_a_drive", cae)
 
@@ -206,7 +206,7 @@ def test_a_notion_annotation_failure_does_not_refund_a_delivered_cv(libro, monke
 def test_retrying_after_a_drive_failure_is_charged_once(libro, monkeypatch):
     _drive_cae(monkeypatch)
     assert _post("/generar-cv").status_code == 500
-    monkeypatch.setattr(srv, "subir_cv_a_drive", lambda b, n: "https://drive/cv")
+    monkeypatch.setattr(srv, "subir_cv_a_drive", lambda b, n, **k: "https://drive/cv")
     assert _post("/generar-cv").status_code == 200
     assert libro.unidades_usadas() == cuota.UNIDADES["cv"]
 

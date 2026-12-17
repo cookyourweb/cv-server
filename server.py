@@ -1118,7 +1118,7 @@ def generar_cv_core(email: str, empresa: str, puesto: str,
 
         # 7. Subir a Drive
         try:
-            link_drive = subir_cv_a_drive(docx_bytes, nombre_archivo)
+            link_drive = subir_cv_a_drive(docx_bytes, nombre_archivo, email_lectora=email)
         except Exception as e:
             privacidad.registrar_fallo(logger, "Drive upload error", e)
             raise CVError(500, "Error subiendo a Drive")

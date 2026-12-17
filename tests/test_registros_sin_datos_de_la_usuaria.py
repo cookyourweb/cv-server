@@ -37,7 +37,7 @@ def entorno(monkeypatch):
     monkeypatch.setattr(srv, "call_llm_calidad", lambda p, **kw: srv.RespuestaLLM(CV_SALIDA, "modelo-falso"))
     monkeypatch.setattr(srv, "construir_titular", lambda t, m: TITULAR_INVERTIDO)
     monkeypatch.setattr(srv, "generar_docx_con_cabecera", lambda *a, **k: b"docx")
-    monkeypatch.setattr(srv, "subir_cv_a_drive", lambda b, n: "https://drive/cv")
+    monkeypatch.setattr(srv, "subir_cv_a_drive", lambda b, n, **k: "https://drive/cv")
     monkeypatch.setattr(srv, "guardar_link_cv_en_notion", lambda *a, **k: True)
 
 
@@ -109,7 +109,7 @@ def test_a_drive_read_failure_logs_the_type_not_a_message_that_may_carry_data(ru
 
 
 def test_a_drive_upload_failure_logs_the_type_not_the_message(monkeypatch, caplog):
-    def cae(b, n):
+    def cae(b, n, **k):
         raise RuntimeError(f"cuota de Drive de {EMAIL}: {EMPRESA} {PUESTO}")
     monkeypatch.setattr(srv, "subir_cv_a_drive", cae)
     with caplog.at_level(logging.DEBUG):
