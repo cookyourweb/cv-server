@@ -40,7 +40,8 @@ def test_the_literal_is_the_pgvector_text_format():
 
 @pytest.mark.bd
 def test_nothing_stored_means_no_fingerprint(c):  # noqa: F811
-    assert vectores.huella_guardada(c, "no-existe") is None
+    uid = _usuario(c)
+    assert vectores.huella_guardada(c, "no-existe", usuario_id=uid) is None
 
 
 @pytest.mark.bd
@@ -48,7 +49,7 @@ def test_saving_twice_overwrites_the_row(c):  # noqa: F811
     uid = _usuario(c)
     vectores.guardar(c, "p1", uid, "m1", "h1", _v(1.0))
     vectores.guardar(c, "p1", uid, "m2", "h2", _v(0.0, 1.0))
-    assert vectores.huella_guardada(c, "p1") == "h2"
+    assert vectores.huella_guardada(c, "p1", usuario_id=uid) == "h2"
     assert vectores.mas_parecida(c, uid, _v(0.0, 1.0), "otra") == ("p1", pytest.approx(1.0))
     from sqlalchemy import text
     fila = c.execute(text("SELECT count(*) AS n, max(modelo) AS m FROM embeddings_oferta "
