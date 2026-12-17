@@ -19,6 +19,8 @@ from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseUpload
 
+import privacidad
+
 logger = logging.getLogger(__name__)
 
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
@@ -61,12 +63,17 @@ def subir_cv_a_drive(docx_bytes: bytes, nombre_archivo: str,
     ).execute()
 
     if email_lectora:
-        # Named reader only; no notification email is sent to them.
-        service.permissions().create(
-            fileId=file["id"],
-            body={"type": "user", "role": "reader", "emailAddress": email_lectora},
-            sendNotificationEmail=False,
-        ).execute()
+        # Named reader only; no notification email is sent to them. Drive can refuse it
+        # (e.g. an address with no Google account): the CV is already uploaded and paid
+        # for, so log the failure type (never the address) and still return the link.
+        try:
+            service.permissions().create(
+                fileId=file["id"],
+                body={"type": "user", "role": "reader", "emailAddress": email_lectora},
+                sendNotificationEmail=False,
+            ).execute()
+        except Exception as e:
+            privacidad.registrar_fallo(logger, "Drive reader permission failed", e)
 
     return file.get("webViewLink", "")
 

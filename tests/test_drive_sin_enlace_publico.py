@@ -52,3 +52,13 @@ def test_nunca_se_crea_un_permiso_anyone():
 def test_el_enlace_devuelto_no_cambia():
     _, link = _subir(email_lectora="lectora@example.com")
     assert link == "https://drive/f1"
+
+
+def test_si_falla_el_permiso_el_cv_no_se_pierde():
+    """Drive can refuse a named permission (e.g. an address with no Google account).
+    The CV is already uploaded and paid for: return the link, don't fail the generation."""
+    falso = _DriveFalso()
+    falso.service.permissions().create.side_effect = RuntimeError("no Google account")
+    with patch.object(drive, "get_drive_service", return_value=falso.service):
+        link = drive.subir_cv_a_drive(b"docx", "cv.docx", email_lectora="lectora@example.com")
+    assert link == "https://drive/f1"
