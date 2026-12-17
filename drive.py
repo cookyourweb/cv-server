@@ -181,3 +181,36 @@ def leer_cv_master_desde_drive(usuario: dict, idioma: str = "es") -> MasterCV:
     except Exception as e:
         logger.warning("No se pudo leer CV master (file_id=%s): %s", file_id, e)
         return MasterCV("", url)
+
+
+def listar_cv_publicos(service, carpeta_id: str) -> list[tuple[str, str]]:
+    """List `(file_id, permission_id)` of the files in `carpeta_id` that still carry an
+    `anyone` permission (CVs uploaded before they stopped being public). Read-only."""
+    publicos: list[tuple[str, str]] = []
+    token = None
+    while True:
+        pagina = service.files().list(
+            q=f"'{carpeta_id}' in parents and trashed = false",
+            fields="nextPageToken, files(id)", pageSize=200, pageToken=token,
+        ).execute()
+        for fichero in pagina.get("files", []):
+            permisos = service.permissions().list(
+                fileId=fichero["id"], fields="permissions(id, type, role)",
+            ).execute().get("permissions", [])
+            publicos += [(fichero["id"], p["id"]) for p in permisos if p.get("type") == "anyone"]
+        token = pagina.get("nextPageToken")
+        if not token:
+            return publicos
+
+
+def revocar_cv_publicos(service, publicos: list[tuple[str, str]]) -> int:
+    """Delete only the `anyone` permissions listed by `listar_cv_publicos`. One failure does
+    not stop the rest; it is logged by type (never the file name). Returns how many were revoked."""
+    revocados = 0
+    for file_id, permission_id in publicos:
+        try:
+            service.permissions().delete(fileId=file_id, permissionId=permission_id).execute()
+            revocados += 1
+        except Exception as e:
+            privacidad.registrar_fallo(logger, "Drive public permission revoke failed", e)
+    return revocados
