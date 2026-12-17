@@ -147,6 +147,7 @@ from llm import (  # noqa: F401
 # superficie publica del modulo: los endpoints y los tests los siguen viendo en
 # `server`.
 import cuota
+import formato_cv
 import privacidad
 from seguridad_prompt import (MAX_DESCRIPCION, MAX_EMPRESA, MAX_PUESTO, encuadrar_oferta,
                               exceso_de_longitud)
@@ -818,32 +819,33 @@ Elimina TODO rastro de texto generado por IA:
 {bloque_formato}"""
 
 
-PROMPT_ESTRUCTURA_EN = """OUTPUT FORMAT (plain text, no markdown):
+PROMPT_ESTRUCTURA_EN = f"""OUTPUT FORMAT (plain text, no markdown):
 
 HEADLINE: [professional title for this offer — see HEADLINE RULES below]
 
-PROFESSIONAL SUMMARY
+{formato_cv.PERFIL["en"]}
 [ONE single paragraph, 3-4 lines, 70 words MAXIMUM. Hard limit: whoever screens reads the headline and these three lines, and the detail is already in EXPERIENCE below, so a long summary buries what matters instead of showing it. Generated from her REAL EXPERIENCE (never copied from PERFIL BASE). Keep the career arc: where she comes from, how she evolved, what defines her today, using EVOLUCIÓN PROFESIONAL from the master. Do NOT turn it into a list of tools. Write with NO GRAMMATICAL SUBJECT, standard English CV style: "Frontend Tech Lead with 10+ years...", "Led the migration...". NEVER "She is", "She brings", "Her career spans", and never "I am".]
 
-PROFESSIONAL EXPERIENCE
-[Role] — [Company]
+{formato_cv.EXPERIENCIA["en"]}
+[Role]{formato_cv.SEP_PUESTO}[Company]
 [Start date] - [End date]
-- Real achievement from the CV master, XYZ formula, prioritised by relevance
-- Real achievement from the CV master, XYZ formula, prioritised by relevance
-- Real achievement from the CV master, XYZ formula, prioritised by relevance
-- Real achievement from the CV master, XYZ formula, prioritised by relevance
-- Real achievement from the CV master, XYZ formula, prioritised by relevance
-- Real achievement from the CV master, XYZ formula, prioritised by relevance
+{formato_cv.VINETA}Real achievement from the CV master, XYZ formula, prioritised by relevance
+{formato_cv.VINETA}Real achievement from the CV master, XYZ formula, prioritised by relevance
+{formato_cv.VINETA}Real achievement from the CV master, XYZ formula, prioritised by relevance
+{formato_cv.VINETA}Real achievement from the CV master, XYZ formula, prioritised by relevance
+{formato_cv.VINETA}Real achievement from the CV master, XYZ formula, prioritised by relevance
+{formato_cv.VINETA}Real achievement from the CV master, XYZ formula, prioritised by relevance
 (6-9 bullets for recent/relevant roles, 3-4 for older ones — always real, never padded)
 
-TECHNICAL SKILLS
-[Skills grouped by category (Frontend, AI, Design Systems, Backend, Cloud, Testing...) with concrete tools/versions, ordered by relevance to this offer]
+{formato_cv.HABILIDADES["en"]}
+Label: value{formato_cv.SEP_SKILLS}value{formato_cv.SEP_SKILLS}value
+[One line per category (Frontend, AI, Design Systems, Backend, Cloud, Testing...), the label then a colon, with concrete tools/versions separated by "{formato_cv.SEP_SKILLS.strip()}", ordered by relevance to this offer]
 
-EDUCATION
-[From the CV master]
+{formato_cv.FORMACION["en"]}
+[From the CV master, one plain line per entry]
 
-LANGUAGES
-[From the CV master]
+{formato_cv.IDIOMAS["en"]}
+[From the CV master, one plain line per language]
 
 FINAL RULES:
 - First line MUST be "HEADLINE: ..." — it becomes the header title
@@ -853,32 +855,33 @@ FINAL RULES:
 - EXPERIENCE reads as a career story told through ROLES: the job title opens every entry and the company follows it. A recruiter must be able to scan the left edge and see the progression (Tech Lead, then Front-End Developer, then Designer). Never lead with the company.
 - Language: the ENTIRE CV must be in English (section titles and content)"""
 
-PROMPT_ESTRUCTURA_ES = """FORMATO DE SALIDA (texto plano, sin markdown):
+PROMPT_ESTRUCTURA_ES = f"""FORMATO DE SALIDA (texto plano, sin markdown):
 
 HEADLINE: [titular profesional para esta oferta — ver REGLAS DEL HEADLINE abajo]
 
-PERFIL PROFESIONAL
+{formato_cv.PERFIL["es"]}
 [UN solo párrafo, 3-4 líneas, 70 palabras COMO MÁXIMO. Es un tope duro: quien criba lee el titular y estas tres líneas, y el detalle ya está abajo en EXPERIENCIA, así que un perfil largo entierra lo importante en vez de enseñarlo. Generado desde su EXPERIENCIA real (NUNCA copiado del PERFIL BASE). Mantén el arco: de dónde viene, cómo ha evolucionado y qué la define hoy, usando EVOLUCIÓN PROFESIONAL del master. NO lo conviertas en una lista de herramientas.]
 
-EXPERIENCIA PROFESIONAL
-[Puesto] — [Empresa]
+{formato_cv.EXPERIENCIA["es"]}
+[Puesto]{formato_cv.SEP_PUESTO}[Empresa]
 [Fecha inicio] - [Fecha fin]
-- Logro real del CV master, fórmula XYZ, priorizado por relevancia
-- Logro real del CV master, fórmula XYZ, priorizado por relevancia
-- Logro real del CV master, fórmula XYZ, priorizado por relevancia
-- Logro real del CV master, fórmula XYZ, priorizado por relevancia
-- Logro real del CV master, fórmula XYZ, priorizado por relevancia
-- Logro real del CV master, fórmula XYZ, priorizado por relevancia
+{formato_cv.VINETA}Logro real del CV master, fórmula XYZ, priorizado por relevancia
+{formato_cv.VINETA}Logro real del CV master, fórmula XYZ, priorizado por relevancia
+{formato_cv.VINETA}Logro real del CV master, fórmula XYZ, priorizado por relevancia
+{formato_cv.VINETA}Logro real del CV master, fórmula XYZ, priorizado por relevancia
+{formato_cv.VINETA}Logro real del CV master, fórmula XYZ, priorizado por relevancia
+{formato_cv.VINETA}Logro real del CV master, fórmula XYZ, priorizado por relevancia
 (6-9 bullets en los puestos recientes/relevantes, 3-4 en los antiguos — siempre reales, nunca de relleno)
 
-HABILIDADES TÉCNICAS
-[Skills agrupadas por categoría (Frontend, IA, Sistemas de Diseño, Backend, Cloud, Testing...) con herramientas/versiones concretas, ordenadas por relevancia para esta oferta]
+{formato_cv.HABILIDADES["es"]}
+Etiqueta: valor{formato_cv.SEP_SKILLS}valor{formato_cv.SEP_SKILLS}valor
+[Una línea por categoría (Frontend, IA, Sistemas de Diseño, Backend, Cloud, Testing...): la etiqueta, dos puntos, y herramientas/versiones concretas separadas por "{formato_cv.SEP_SKILLS.strip()}", ordenadas por relevancia para esta oferta]
 
-FORMACIÓN
-[Del CV master]
+{formato_cv.FORMACION["es"]}
+[Del CV master, una línea simple por entrada]
 
-IDIOMAS
-[Del CV master]
+{formato_cv.IDIOMAS["es"]}
+[Del CV master, una línea simple por idioma]
 
 REGLAS FINALES:
 - La primera línea DEBE ser "HEADLINE: ..." — se usa como titular de la cabecera
