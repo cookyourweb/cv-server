@@ -180,8 +180,11 @@ def get_current_user(authorization: str = Header(default="")):
     try:
         identidad = server.identificar(authorization, server.CONFIG_OIDC, server.CLAVES,
                                      autorizar=_autorizar_invitada)
-    except (server.ErrorDeAutenticacion, server.NoInvitada, server.ProveedorNoDisponible) as e:
-        raise HTTPException(status_code=401, detail=str(e))
+    except server.ErrorDeAutenticacion:
+        raise HTTPException(status_code=401, detail="no autenticada")
+    except (server.NoInvitada, server.ProveedorNoDisponible):
+        # Same 401 as before (callers depend on it); only the exception text is no longer exposed.
+        raise HTTPException(status_code=401, detail="no autenticada")
     usuario_id = None
     if base_de_datos.configurada():
         try:
@@ -406,7 +409,7 @@ def buscar_para_usuaria(req: BuscarParaUsuariaRequest):
     try:
         resultado = real_jobs.buscar_ofertas_reales(perfil=perfil, top_n=req.top_n)
     except Exception as e:
-        errores.append(str(e))
+        errores.append("busqueda de ofertas no disponible")
         resultado = {"ok": False, "ofertas": [], "total_encontradas": 0, "total_filtradas": 0}
 
     usuario_notion_id = ""
