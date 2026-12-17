@@ -105,3 +105,22 @@ data/
 
 # Base de pruebas local en modo Postgres.app (scripts/bd-pruebas.sh)
 .bd-pruebas/
+
+# ══════════════════════════════════════════════
+# Local environments, caches and infrastructure state
+# ══════════════════════════════════════════════
+.venv/
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+# Terraform state and real variable files can contain secrets
+*.tfstate
+*.tfstate.*
+.terraform/
+*.tfvars
+!*.tfvars.example
+# Encrypted backups (age)
+*.age
