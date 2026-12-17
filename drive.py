@@ -40,7 +40,13 @@ def get_drive_service():
     return build("drive", "v3", credentials=creds)
 
 
-def subir_cv_a_drive(docx_bytes: bytes, nombre_archivo: str) -> str:
+def subir_cv_a_drive(docx_bytes: bytes, nombre_archivo: str,
+                     email_lectora: str | None = None) -> str:
+    """Upload a generated CV to the generated-CVs folder and return its link.
+
+    The file is NEVER public: no `anyone` permission exists on any path. The owner
+    reaches it through the folder; `email_lectora`, if given, gets read access too.
+    """
     service = get_drive_service()
     file_metadata = {
         "name":    nombre_archivo,
@@ -54,11 +60,13 @@ def subir_cv_a_drive(docx_bytes: bytes, nombre_archivo: str) -> str:
         body=file_metadata, media_body=media, fields="id, webViewLink"
     ).execute()
 
-    # Hacer público (solo lectura)
-    service.permissions().create(
-        fileId=file["id"],
-        body={"role": "reader", "type": "anyone"},
-    ).execute()
+    if email_lectora:
+        # Named reader only; no notification email is sent to them.
+        service.permissions().create(
+            fileId=file["id"],
+            body={"type": "user", "role": "reader", "emailAddress": email_lectora},
+            sendNotificationEmail=False,
+        ).execute()
 
     return file.get("webViewLink", "")
 

@@ -136,7 +136,7 @@ def test_drive_fails_after_the_model_then_a_retry_costs_one_unit_net(libro, monk
         _core(al_reservar=primero)
     assert libro.filas[primero.id]["estado"] == "fallida"      # el trabajo queda fallido, unidades devueltas
     assert cuota.cerrar_interrumpida(primero.id) is False       # cerrar otra vez no devuelve de más
-    monkeypatch.setattr(srv, "subir_cv_a_drive", lambda b, n: "https://drive/cv")
+    monkeypatch.setattr(srv, "subir_cv_a_drive", lambda b, n, **k: "https://drive/cv")
     segundo = ReservaUnica()
     assert _core(al_reservar=segundo)["ok"] is True
     assert segundo.id != primero.id

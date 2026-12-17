@@ -146,7 +146,7 @@ def cliente_cv(monkeypatch):
     monkeypatch.setattr(srv, "leer_cv_master_desde_drive", lambda u, i: MasterCV("", ""))
     monkeypatch.setattr(srv, "construir_titular", lambda t, m: TITULAR_INVERTIDO)
     monkeypatch.setattr(srv, "generar_docx_con_cabecera", lambda *a, **k: b"docx")
-    monkeypatch.setattr(srv, "subir_cv_a_drive", lambda b, n: "https://drive/cv")
+    monkeypatch.setattr(srv, "subir_cv_a_drive", lambda b, n, **k: "https://drive/cv")
     monkeypatch.setattr(srv, "guardar_link_cv_en_notion", lambda *a, **k: True)
 
     def post():
