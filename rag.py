@@ -85,7 +85,7 @@ def responder(pregunta: str, chunks_recuperados: list[tuple[int, str, float]]) -
     except Exception as e:
         logger.warning("rag: LLM falló: %s", type(e).__name__)
         raise CVError(503, "servicio no disponible")
-    citas = [{"indice": c[0], "texto": c[1][:160], "similitud": round(c[2], 3)} for c in chunks_recuperados]
+    citas = [{"indice": i + 1, "chunk_indice": c[0], "texto": c[1][:160], "similitud": round(c[2], 3)} for i, c in enumerate(chunks_recuperados)]
     return {"respuesta": respuesta, "citas": citas}
 
 
