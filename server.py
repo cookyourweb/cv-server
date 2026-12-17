@@ -881,6 +881,31 @@ REGLAS FINALES:
 - Idioma: TODO el CV en español (títulos de sección y contenido)"""
 
 
+# Input caps shared by the Flask and FastAPI cores: a huge offer text costs tokens and is
+# a prompt-injection vector. Rejected before any lookup or model call.
+MAX_DESCRIPCION = 20_000
+MAX_EMPRESA = 200
+MAX_PUESTO = 200
+
+
+_MENSAJE_CLAVE_PROPIA = "La clave propia no es válida o la llamada falló"
+
+
+def _mensaje_de_fallo_llm(error: Exception) -> str:
+    """Fixed, client-safe text for an LLM failure. A failing own key (BYOK) gets its own
+    message so the user knows what to fix, but never the provider's error details."""
+    if str(error).startswith(_MENSAJE_CLAVE_PROPIA):
+        return _MENSAJE_CLAVE_PROPIA
+    return "Todos los LLMs fallaron. Revisa las API keys y el estado de los servicios."
+
+
+def _validar_topes(empresa: str, puesto: str, descripcion: str) -> None:
+    if len(empresa) > MAX_EMPRESA or len(puesto) > MAX_PUESTO:
+        raise CVError(400, "empresa o puesto demasiado largos")
+    if len(descripcion or "") > MAX_DESCRIPCION:
+        raise CVError(400, f"la descripcion supera {MAX_DESCRIPCION} caracteres")
+
+
 def generar_cv_core(email: str, empresa: str, puesto: str,
                     descripcion: str = "", idioma_in: str = "",
                     al_reservar: Optional[Callable] = None) -> dict:
@@ -893,6 +918,7 @@ def generar_cv_core(email: str, empresa: str, puesto: str,
     las unidades si se interrumpe (R24)."""
     if not email or not empresa or not puesto:
         raise CVError(400, "email, empresa y puesto son requeridos")
+    _validar_topes(empresa, puesto, descripcion)
 
     # Idioma autoritativo: el que n8n decidió de la descripción REAL al crear la
     # oferta (la de Notion suele ser un resumen en español que confunde la
@@ -1036,7 +1062,8 @@ def generar_cv_core(email: str, empresa: str, puesto: str,
         estado, mensaje, extra = _rechazo_de_cuota(r)
         raise CVError(estado, mensaje, extra)
     except RuntimeError as e:
-        raise CVError(503, str(e))
+        privacidad.registrar_fallo(logger, "LLM cascade failed", e)
+        raise CVError(503, _mensaje_de_fallo_llm(e))
 
     with cuota.devolver_si_falla(reservas):  # the model answered; the CV is not delivered until it is on Drive
         # 5. Limpiar output del LLM y extraer el titular (HEADLINE)
@@ -1275,6 +1302,7 @@ def generar_carta_core(email: str, empresa: str, puesto: str,
     por la ruta Flask y la ruta FastAPI. Ver docs/ADR-001."""
     if not email or not empresa or not puesto:
         raise CVError(400, "email, empresa y puesto son requeridos")
+    _validar_topes(empresa, puesto, descripcion)
 
     idioma_in = (idioma_in or "").strip().lower()
     contacto = (contacto or "").strip()
@@ -1372,7 +1400,8 @@ def generar_carta_core(email: str, empresa: str, puesto: str,
         estado, mensaje, extra = _rechazo_de_cuota(r)
         raise CVError(estado, mensaje, extra)
     except RuntimeError as e:
-        raise CVError(503, str(e))
+        privacidad.registrar_fallo(logger, "LLM cascade failed", e)
+        raise CVError(503, _mensaje_de_fallo_llm(e))
 
     with cuota.devolver_si_falla(reservas):  # the model answered; the letter is not delivered until the response is built
         carta = carta.strip()
@@ -1453,7 +1482,8 @@ def usuarios():
             })
         return jsonify({"ok": True, "usuarios": usuarios_list, "total": len(usuarios_list)})
     except Exception as e:
-        return jsonify({"ok": False, "error": str(e)}), 500
+        privacidad.registrar_fallo(logger, "Notion users listing failed", e)
+        return jsonify({"ok": False, "error": "error interno"}), 500
 
 
 @app.route("/buscar-ofertas-reales", methods=["POST"])
@@ -1483,8 +1513,8 @@ def buscar_ofertas_reales_endpoint():
         ofertas = buscar_ofertas_reales(perfil=perfil, rol=rol, stack=stack, salario_min=salario_min, modalidad=modalidad, ciudad=ciudad, top_n=top_n)
         return jsonify({"ok": True, "ofertas": ofertas, "total": len(ofertas)})
     except Exception as e:
-        logger.error("Error buscando ofertas reales: %s", e)
-        return jsonify({"ok": False, "error": str(e)}), 500
+        privacidad.registrar_fallo(logger, "Real job search failed", e)
+        return jsonify({"ok": False, "error": "busqueda de ofertas no disponible"}), 500
 
 
 @app.route("/buscar-para-usuaria", methods=["POST"])
@@ -1551,7 +1581,7 @@ def buscar_para_usuaria():
             perfil=perfil, top_n=top_n)
     except Exception as e:
         logger.error("Error buscando ofertas para %s: %s", usuario_id, type(e).__name__)
-        errores.append(str(e))
+        errores.append("busqueda de ofertas no disponible")
         resultado = {"ok": False, "ofertas": [], "total_encontradas": 0, "total_filtradas": 0}
 
     # T6: persistir ofertas en Notion vinculadas a la usuaria.
@@ -1622,8 +1652,8 @@ def crear_oferta():
     try:
         page = crear_oferta_en_notion(oferta, idioma, usuario_notion_id)
     except requests.RequestException as e:
-        logger.error("Error creando oferta en Notion: %s", e)
-        return jsonify({"ok": False, "error": str(e)}), 502
+        privacidad.registrar_fallo(logger, "Notion offer creation failed", e)
+        return jsonify({"ok": False, "error": "Notion no disponible"}), 502
 
     return jsonify({"ok": True, "notion_page_id": page.get("id", ""), "idioma": idioma})
 
