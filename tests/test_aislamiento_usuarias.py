@@ -168,13 +168,18 @@ def test_a_writes_never_change_b(c, dos, nombre):  # noqa: F811
     assert _foto(c, b) == antes
 
 
-@pytest.mark.xfail(strict=True, reason="GAP: vectores.guardar upserts ON CONFLICT (notion_page_id) and "
-                   "overwrites usuario_id, so a user can take another's embedding row. Needs a migration "
-                   "(unique key on (usuario_id, notion_page_id)); out of scope here.")
 def test_vectors_guardar_cannot_reassign_a_page_to_another_user(c, dos):  # noqa: F811
-    """Known gap: `ON CONFLICT (notion_page_id)` lets A overwrite B's embedding and take it."""
+    """A saving the same page id must not overwrite or take B's embedding (key is (usuario_id, page))."""
     a, b = dos
     vectores.guardar(c, PAGINA_DE_B, a, "modelo", "huella-a", [0.2] * DIMENSIONES)
-    dueno = c.execute(text("SELECT usuario_id FROM embeddings_oferta WHERE notion_page_id = :p"),
-                      {"p": PAGINA_DE_B}).scalar_one()
-    assert dueno == b
+    fila_de_b = c.execute(text("SELECT huella FROM embeddings_oferta "
+                               "WHERE notion_page_id = :p AND usuario_id = :u"),
+                          {"p": PAGINA_DE_B, "u": b}).scalar_one()
+    assert fila_de_b == "huella-b"
+
+
+def test_two_users_can_each_keep_an_embedding_for_the_same_page(c, dos):  # noqa: F811
+    a, b = dos
+    vectores.guardar(c, PAGINA_DE_B, a, "modelo", "huella-a", [0.2] * DIMENSIONES)
+    assert vectores.huella_guardada(c, PAGINA_DE_B, usuario_id=a) == "huella-a"
+    assert vectores.huella_guardada(c, PAGINA_DE_B, usuario_id=b) == "huella-b"

@@ -27,19 +27,22 @@ def _validar(vector: list[float]) -> str:
 
 
 def guardar(conexion, notion_page_id: str, usuario_id, modelo: str, huella: str, vector: list[float]) -> None:
-    """Insert or overwrite the embedding of one offer page."""
+    """Insert or overwrite this user's embedding of one offer page (key: user + page, migration 0010).
+    Another user's row for the same page is never touched."""
     literal = _validar(vector)
     conexion.execute(text(
         "INSERT INTO embeddings_oferta (notion_page_id, usuario_id, modelo, huella, vector) "
         "VALUES (:p, :u, :m, :h, CAST(:v AS vector)) "
-        "ON CONFLICT (notion_page_id) DO UPDATE SET usuario_id = EXCLUDED.usuario_id, "
+        "ON CONFLICT (usuario_id, notion_page_id) DO UPDATE SET "
         "modelo = EXCLUDED.modelo, huella = EXCLUDED.huella, vector = EXCLUDED.vector, creado_en = now()"),
         {"p": notion_page_id, "u": usuario_id, "m": modelo, "h": huella, "v": literal})
 
 
-def huella_guardada(conexion, notion_page_id: str) -> str | None:
-    return conexion.execute(text("SELECT huella FROM embeddings_oferta WHERE notion_page_id = :p"),
-                            {"p": notion_page_id}).scalar_one_or_none()
+def huella_guardada(conexion, notion_page_id: str, *, usuario_id) -> str | None:
+    """This user's stored fingerprint for the page; the owner is mandatory."""
+    return conexion.execute(text("SELECT huella FROM embeddings_oferta "
+                                 "WHERE usuario_id = :u AND notion_page_id = :p"),
+                            {"u": usuario_id, "p": notion_page_id}).scalar_one_or_none()
 
 
 def mas_parecida(conexion, usuario_id, vector: list[float], excluir_page_id: str) -> tuple[str, float] | None:

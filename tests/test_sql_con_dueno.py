@@ -25,7 +25,6 @@ EXCEPCIONES = {
     ("extraccion.py", "FROM extracciones WHERE creada_en"): "global extraction spend (anonymised ledger, cap about everybody)",
     ("extraccion.py", "UPDATE extracciones SET estado = 'completada'"): "closes an extraction by its own id, held by the caller",
     ("extraccion.py", "UPDATE extracciones SET estado = 'fallida'"): "same: by extraction id",
-    ("vectores.py", "SELECT huella FROM embeddings_oferta"): "KNOWN GAP: looks up by notion_page_id only (same root cause as vectores.guardar; fixed by the (usuario_id, notion_page_id) key migration)",
     ("usuarias.py", "SELECT usuario_id FROM usuario_emails WHERE email"): "resolves an email to its owner: this IS the lookup of the id",
     ("usuarias.py", "INSERT INTO usuario_emails"): "sign-up links a new email to the owner it just resolved",
     ("mcp_remoto/almacen.py", "mcp_tokens"): "tokens and codes are keyed by hashes of bearer secrets (capability)",
