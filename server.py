@@ -153,6 +153,7 @@ from seguridad_prompt import (MAX_DESCRIPCION, MAX_EMPRESA, MAX_PUESTO, encuadra
                               exceso_de_longitud)
 import fuente_master
 import guardrails
+from prompts import versionado
 from guardrails import (  # noqa: F401
     DESCRIPCION_MINIMA,
     construir_titular,
@@ -896,6 +897,12 @@ REGLAS FINALES:
 # a huge offer text costs tokens and widens the prompt-injection surface.
 
 
+# Which prompts produced a generation. Derived from the constants above, not loaded
+# from `prompts/`: these constants ARE the source of truth (see prompts/versionado.py).
+PROMPT_VERSION = versionado.version_de({
+    n: globals()[n] for n in ("PROMPT_CV", "PROMPT_CARTA", "PROMPT_ESTRUCTURA_ES", "PROMPT_ESTRUCTURA_EN")})
+
+
 _MENSAJE_CLAVE_PROPIA = "La clave propia no es válida o la llamada falló"
 
 
@@ -1203,6 +1210,7 @@ def generar_cv_core(email: str, empresa: str, puesto: str,
         # el CV es generico aunque no haya ningun otro aviso. Es lo PRIMERO que hay que
         # mirar, porque los demas guardrails no detectan un CV correcto pero vacio.
         "descripcion_oferta": descripcion_evaluada,
+        "prompt_version": PROMPT_VERSION,
     }
 
 
@@ -1449,6 +1457,7 @@ def generar_carta_core(email: str, empresa: str, puesto: str,
             "master_traducido": master.master_traducido,
             "avisos":          [a.model_dump() for a in avisos],
             "no_evaluables":   guardrails.no_evaluables(guardrails.CARTA, master.master_traducido),
+            "prompt_version":  PROMPT_VERSION,
         }
 
 

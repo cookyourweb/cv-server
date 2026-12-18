@@ -11,7 +11,8 @@ CORE = {
 
 
 def test_solo_se_guardan_link_idioma_y_avisos():
-    assert resumir(CORE) == {"link": "https://drive.google.com/x", "idioma": "en", "avisos": []}
+    assert resumir({**CORE, "prompt_version": "v1+abc"}) == {
+        "link": "https://drive.google.com/x", "idioma": "en", "avisos": [], "prompt_version": "v1+abc"}
 
 
 def test_no_se_cuela_nada_personal_ni_interno():
@@ -41,4 +42,5 @@ def test_descripcion_corta_no_evaluables_y_ficha_sin_anotar_tambien_avisan():
 
 
 def test_un_resultado_sin_los_campos_opcionales_no_rompe():
-    assert resumir({"link": "l", "idioma": "es"}) == {"link": "l", "idioma": "es", "avisos": []}
+    assert resumir({"link": "l", "idioma": "es"}) == {
+        "link": "l", "idioma": "es", "avisos": [], "prompt_version": None}

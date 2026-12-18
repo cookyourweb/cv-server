@@ -7,7 +7,9 @@ guardrails escritos en espanol y SIN el contenido de los hallazgos (solo cuantos
 
 
 def resumir(core: dict) -> dict:
-    return {"link": core.get("link"), "idioma": core.get("idioma"), "avisos": _avisos(core)}
+    # `prompt_version` rides in the jsonb: which prompts produced this CV, no migration.
+    return {"link": core.get("link"), "idioma": core.get("idioma"), "avisos": _avisos(core),
+            "prompt_version": core.get("prompt_version")}
 
 
 def _avisos(core: dict) -> list[str]:
