@@ -300,7 +300,8 @@ def test_el_generador_por_defecto_guarda_solo_el_resumen_del_nucleo(monkeypatch)
         return {"link": "L", "idioma": "es", "email": "vero@example.com", "cv_master_url": "u"}
     monkeypatch.setattr(server, "generar_cv_core", nucleo)
     entrada = Entrada(1, "cli", "vero@example.com", "NIQ", "Backend", "d", "es")
-    assert _generar_por_defecto(entrada, lambda _r: None) == {"link": "L", "idioma": "es", "avisos": []}
+    assert _generar_por_defecto(entrada, lambda _r: None) == {"link": "L", "idioma": "es", "avisos": [],
+                                                         "prompt_version": "", "modelo_usado": ""}
 
 
 def test_recientes_son_los_de_la_usuaria_de_las_ultimas_48_horas(c):

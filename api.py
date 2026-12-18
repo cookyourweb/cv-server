@@ -152,6 +152,8 @@ class GenerarCVResponse(BaseModel):
     descripcion_oferta: DescripcionOferta | None = None
     # Tokens que gasto la generacion (ADR-004: lo paga la clave de la usuaria).
     consumo: dict | None = None
+    # Which prompts produced this CV (label + content hash). See prompts/versionado.py.
+    prompt_version: str = ""
 
 
 def requiere_clave_maquina(x_clave_maquina: str = Header(default="")):
@@ -275,6 +277,7 @@ class GenerarCartaResponse(BaseModel):
     master_traducido: bool = False
     avisos: list = []
     no_evaluables: list = []
+    prompt_version: str = ""
 
 
 @app.post("/puntuar-ofertas", dependencies=[Depends(requiere_clave_maquina)])
