@@ -1,29 +1,31 @@
-# Prompts and their version
+# Prompt version (CV and letter prompts)
 
-**Source of truth: the constants in `server.py`** (`PROMPT_CV`, `PROMPT_CARTA`,
-`PROMPT_ESTRUCTURA_ES`, `PROMPT_ESTRUCTURA_EN`). They are what the model receives.
+**Source of truth: the constants in `server.py`.** `PROMPT_PIEZAS` lists everything the CV and
+letter model receives: the four templates (`PROMPT_CV`, `PROMPT_CARTA`, `PROMPT_ESTRUCTURA_ES/EN`)
+and the inline fragments spliced into them (`CONTEXTO_*`, `SALUDO_*`). Nothing is loaded from this
+folder; the old `loader.py` and `v1/*.txt` snapshot were unused and have been removed.
 
-The `v1/*.txt` files in this folder are an **old, unused snapshot**: no code loads them
-(`loader.py` is not imported anywhere) and they have drifted from the constants (for
-example, the format blocks are now f-strings built from `formato_cv`, see #58). Do not
-edit them expecting an effect. Removing them is a separate cleanup.
+## What the version is
 
-## How the version works
+`PROMPT_VERSION` = `<label>+<12 hex of the combined sha256>`, e.g. `v1+1a2b3c4d5e6f`. It is
+the **version of the CV and letter prompts**. It does not cover the model (`modelo_usado` is
+stored next to it) nor the user's own data.
 
-`versionado.py` derives `PROMPT_VERSION` = `<label>+<12 hex of sha256>` from the four
-constants. `server.PROMPT_VERSION` is returned as `prompt_version` by `/generar-cv` and
-`/generar-carta`, and stored in `trabajos_cv.resultado` (jsonb: no migration).
+It is returned as `prompt_version` by `/generar-cv` and `/generar-carta`, and stored with
+`modelo_usado` in `trabajos_cv.resultado` (jsonb, no migration).
 
-- The **label** (`versionado.PROMPT_VERSION`, now `v1`) is bumped by a person when a prompt
-  changes on purpose.
-- The **hash** is the mechanism: `tests/test_prompt_version.py` pins the full sha256 of each
-  prompt, so editing a prompt without touching that test is red.
+## How it is enforced
+
+`versiones.json` maps each label to the full hash it had. `tests/test_prompt_version.py` requires
+`versiones.json[PROMPT_LABEL]` to equal the hash of the current code. So editing any prompt or
+fragment is **red** until you add a new label.
 
 ## Changing a prompt
 
-1. Edit the constant in `server.py`.
-2. Run the tests; the pinned-hash test fails. Update the hashes in `tests/test_prompt_version.py`.
-3. Bump the label in `versionado.py` if the change is intentional behaviour (`v1` -> `v2`).
-4. Run the eval suite (`tests/test_evals_guardrails.py`, see `evals/README.md`).
+1. Edit the constant in `server.py`. `git diff` it and confirm the change is intended.
+2. Run `.venv/bin/python scripts/huella_prompts.py` (combined hash and one hash per piece).
+3. Set a new `PROMPT_LABEL` in `versionado.py` (`v1` -> `v2`) and add `"v2": "<combined hash>"` to
+   `versiones.json`. Keep the old entries as history.
+4. Run the suite, including the evals (`evals/README.md`).
 
-TODO: store eval results keyed by `prompt_version` (needs a place to keep them; not trivial).
+Follow-up (not done): eval results keyed by `prompt_version`.

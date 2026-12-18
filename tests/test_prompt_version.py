@@ -1,11 +1,15 @@
-"""TDD - prompts are versioned for real: one source of truth, a version that moves with it.
+"""The prompt version names EVERYTHING the CV/letter model receives, and it cannot drift.
 
-`prompts/v1/*.txt` and `prompts/loader.py` were never imported: the constants in
-`server.py` are what the model receives. The version is therefore derived FROM those
-constants (label + content hash), so editing a prompt without bumping the label is a
-red test, and every generation records which prompt produced it.
+The constants in `server.py` are the source of truth (`prompts/v1/` was dead code and is
+gone). The version is `<label>+<hash>`:
+
+- the hash is computed from every template and fragment the model receives (`PROMPT_PIEZAS`);
+- `prompts/versiones.json` records the hash of each label; this suite requires the manifest
+  to match the code. Editing a prompt therefore fails until a NEW label is added there
+  (old entries stay as history).
 """
-import hashlib
+import json
+import pathlib
 
 import pytest
 
@@ -15,20 +19,81 @@ from drive import MasterCV
 from mcp_remoto.resumen import resumir
 from prompts import versionado
 
-# sha256 of the rendered templates as of origin/main (after #58). If you edit a prompt
-# on purpose: update the hash here AND bump `PROMPT_VERSION` in prompts/versionado.py.
-HUELLAS = {
-    "PROMPT_CV": "6a9074ba960a8b13c25c210895d74e8ccf70f01ed0b365a4efbcbe099f537fc7",
-    "PROMPT_CARTA": "72537442fb66bc7719e86b97fc2117ac3b1184053a18f91d79cf54900f1f6295",
-    "PROMPT_ESTRUCTURA_ES": "de89e23c2d254afdbced621c6c3d66b7e93fa78163f2aa40f43d2fb0f1addbd8",
-    "PROMPT_ESTRUCTURA_EN": "e3f03818a480905b564aa00020735e387cf5b36ccc0a25f31944e97dde67c08a",
-}
+MANIFIESTO = pathlib.Path(__file__).resolve().parent.parent / "prompts" / "versiones.json"
 
 
-@pytest.mark.parametrize("nombre", sorted(HUELLAS))
-def test_the_rendered_prompts_are_byte_identical_to_main(nombre):
-    texto = getattr(srv, nombre)
-    assert hashlib.sha256(texto.encode("utf-8")).hexdigest() == HUELLAS[nombre]
+# ── The label is enforceable ─────────────────────────────────────────────────
+def test_the_manifest_matches_the_prompts_in_the_code():
+    manifiesto = json.loads(MANIFIESTO.read_text(encoding="utf-8"))
+    actual = versionado.huella(srv.PROMPT_PIEZAS)
+    assert versionado.PROMPT_LABEL in manifiesto, (
+        f"label {versionado.PROMPT_LABEL!r} is not in prompts/versiones.json")
+    assert manifiesto[versionado.PROMPT_LABEL] == actual, (
+        "A prompt or prompt fragment changed but the label did not move. Do this:\n"
+        "  1. `git diff` the prompt in server.py and decide if the change is intended.\n"
+        "  2. Pick a NEW label (v1 -> v2) in prompts/versionado.py PROMPT_LABEL.\n"
+        f"  3. Add it to prompts/versiones.json: \"<label>\": \"{actual}\" (keep old entries).\n"
+        "  Per-prompt hashes: .venv/bin/python scripts/huella_prompts.py")
+
+
+def test_the_server_version_is_label_plus_the_hash_it_really_uses():
+    assert srv.PROMPT_VERSION == f"{versionado.PROMPT_LABEL}+{versionado.huella(srv.PROMPT_PIEZAS)[:12]}"
+
+
+def test_the_version_covers_prompts_and_every_inline_fragment():
+    assert set(srv.PROMPT_PIEZAS) == {
+        "PROMPT_CV", "PROMPT_CARTA", "PROMPT_ESTRUCTURA_ES", "PROMPT_ESTRUCTURA_EN",
+        "CONTEXTO_CV_CON_MASTER", "CONTEXTO_CV_SIN_MASTER",
+        "CONTEXTO_CARTA_CON_MASTER", "CONTEXTO_CARTA_SIN_MASTER",
+        "SALUDO_CON_CONTACTO", "SALUDO_GENERICO"}
+
+
+# ── The version function ─────────────────────────────────────────────────────
+def test_the_hash_is_deterministic_and_ignores_dict_order():
+    assert versionado.huella({"a": "1", "b": "2"}) == versionado.huella({"b": "2", "a": "1"})
+
+
+@pytest.mark.parametrize("cambia", ["a", "b"])
+@pytest.mark.parametrize("orden", [("a", "b"), ("b", "a")])
+def test_changing_only_one_of_two_prompts_changes_the_hash(cambia, orden):
+    base = {n: "texto" for n in orden}
+    otro = {**base, cambia: "texto!"}
+    assert versionado.huella(base) != versionado.huella(otro)
+
+
+def test_moving_text_between_neighbours_is_not_ambiguous():
+    assert versionado.huella({"x": "ab", "y": "c"}) != versionado.huella({"x": "a", "y": "bc"})
+
+
+def test_the_version_has_label_and_twelve_hex():
+    etiqueta, corta = versionado.version_de({"a": "uno"}).split("+")
+    assert etiqueta == versionado.PROMPT_LABEL and len(corta) == 12
+
+
+# ── Fragments render byte-identical to the old inline f-strings ──────────────
+def test_cv_context_with_master_is_unchanged():
+    assert srv.CONTEXTO_CV_CON_MASTER.format(cv_master="MASTER {x}") == (
+        "CV MASTER COMPLETO (usa SOLO esta experiencia, NO inventes):\nMASTER {x}")
+
+
+def test_cv_context_without_master_is_unchanged():
+    assert srv.CONTEXTO_CV_SIN_MASTER.format(nombre="N", rol="R", stack="S", ciudad="C", perfil="P") == (
+        "PERFIL DEL CANDIDATO (sin CV master disponible):\n- Nombre: N\n- Rol objetivo: R\n"
+        "- Stack: S\n- Ciudad: C\n- Perfil: P")
+
+
+def test_letter_contexts_are_unchanged():
+    assert srv.CONTEXTO_CARTA_CON_MASTER.format(cv_master="M") == (
+        "CV MASTER (usa SOLO esta experiencia real, NO inventes nada):\nM")
+    assert srv.CONTEXTO_CARTA_SIN_MASTER.format(nombre="N", rol="R", perfil="P") == "PERFIL: N — R — P"
+
+
+def test_letter_greetings_are_unchanged():
+    assert srv.SALUDO_CON_CONTACTO.format(contacto="Ana") == (
+        'saludo dirigido a la persona de contacto ("A la atención de Ana," '
+        'en español, "Dear Ana," en inglés) — usa EXACTAMENTE ese nombre, no lo inventes ni lo cambies')
+    assert srv.SALUDO_GENERICO == (
+        'saludo formal genérico ("Estimados/as," en español, "Dear Hiring Team," en inglés)')
 
 
 def test_the_format_blocks_are_still_built_from_formato_cv():
@@ -38,27 +103,15 @@ def test_the_format_blocks_are_still_built_from_formato_cv():
     assert formato_cv.PERFIL["en"] in srv.PROMPT_ESTRUCTURA_EN
 
 
-def test_the_version_has_label_and_content_hash():
-    v = versionado.version_de({"a": "uno"})
-    etiqueta, huella = v.split("+")
-    assert etiqueta == versionado.PROMPT_VERSION and len(huella) == 12
+# ── It is recorded where it matters, with no migration ───────────────────────
+def test_resumir_stores_version_and_model_in_the_jsonb():
+    r = resumir({"link": "l", "idioma": "es", "prompt_version": "v1+abc", "modelo_usado": "m"})
+    assert r["prompt_version"] == "v1+abc" and r["modelo_usado"] == "m"
 
 
-def test_the_version_is_deterministic_and_ignores_dict_order():
-    assert versionado.version_de({"a": "1", "b": "2"}) == versionado.version_de({"b": "2", "a": "1"})
-
-
-def test_changing_one_character_of_one_prompt_changes_the_version():
-    assert versionado.version_de({"a": "uno"}) != versionado.version_de({"a": "unO"})
-
-
-def test_server_version_is_derived_from_the_prompts_it_really_uses():
-    assert srv.PROMPT_VERSION == versionado.version_de({n: getattr(srv, n) for n in HUELLAS})
-
-
-def test_the_version_is_recorded_in_what_gets_stored_without_a_migration():
-    # trabajos_cv.resultado is jsonb: one more key, no schema change.
-    assert resumir({"link": "l", "idioma": "es", "prompt_version": "v1+abc"})["prompt_version"] == "v1+abc"
+def test_resumir_without_them_stores_empty_strings():
+    r = resumir({"link": "l", "idioma": "es"})
+    assert r["prompt_version"] == "" and r["modelo_usado"] == ""
 
 
 def test_the_api_responses_declare_the_field_or_response_model_would_filter_it():
@@ -89,6 +142,24 @@ def post(monkeypatch):
 
 
 @pytest.mark.parametrize("ruta", ["/generar-cv", "/generar-carta"])
-def test_every_generation_records_the_prompt_version(post, ruta):
+def test_flask_generation_records_prompt_version_and_model(post, ruta):
     status, cuerpo = post(ruta)
-    assert status == 200 and cuerpo["prompt_version"] == srv.PROMPT_VERSION
+    assert status == 200
+    assert cuerpo["prompt_version"] == srv.PROMPT_VERSION and cuerpo["modelo_usado"] == "modelo-falso"
+
+
+@pytest.mark.parametrize("ruta,nucleo,extra", [
+    ("/generar-cv", "generar_cv_core",
+     {"link": "l", "archivo": "a", "cv_master_url": "u", "idioma": "es"}),
+    ("/generar-carta", "generar_carta_core", {"carta": "c"}),
+])
+def test_fastapi_returns_prompt_version_and_model(monkeypatch, ruta, nucleo, extra):
+    from unittest.mock import patch
+    from fastapi.testclient import TestClient
+    monkeypatch.setattr(srv, "CLAVE_MAQUINA", CLAVE)
+    fake = {"ok": True, "modelo_usado": "m-1", "email": "a@b.com", "cv_master_usado": True,
+            "prompt_version": "v1+abc123abc123", **extra}
+    with patch.object(api, nucleo, return_value=fake):
+        r = TestClient(api.app, headers={"X-Clave-Maquina": CLAVE}).post(ruta, json=DATOS)
+    assert r.status_code == 200
+    assert r.json()["prompt_version"] == "v1+abc123abc123" and r.json()["modelo_usado"] == "m-1"
