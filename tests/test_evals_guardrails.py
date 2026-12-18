@@ -40,8 +40,10 @@ Backend: Node.js · PostgreSQL
 TITULAR_LIMPIO = "Frontend Tech Lead | AI Engineer | React · Angular | 8+ years in product"
 
 
-def _reglas(texto, destino=g.CV, master=MASTER):
-    return {a.regla: a.hallazgos for a in g.revisar(texto, master, destino)}
+def _hallazgos(texto, regla, destino=g.CV):
+    por_regla = {a.regla: a.hallazgos for a in g.revisar(texto, MASTER, destino)}
+    assert regla in por_regla, f"guardrail {regla!r} stayed silent on a trap; it flagged {sorted(por_regla)}"
+    return por_regla[regla]
 
 
 # ── Hard gate: clean outputs raise nothing ───────────────────────────────────
@@ -53,37 +55,37 @@ def test_clean_headline_has_zero_findings():
     assert g.revisar(TITULAR_LIMPIO, MASTER, g.TITULAR) == []
 
 
-# ── Traps: one known defect each ─────────────────────────────────────────────
-def test_invented_number_is_caught():
-    cv = CV_LIMPIO.replace("team of 5", "team of 40")
-    assert "40" in " ".join(_reglas(cv)["cifras_no_respaldadas"])
+# ── Traps: at least two per detector, one defect each ────────────────────────
+# (name, regla, edit applied to the clean CV, substring the finding must mention)
+TRAMPAS_CV = [
+    ("team-of-40", "cifras_no_respaldadas", ("team of 5", "team of 40"), "40"),
+    ("120-apps", "cifras_no_respaldadas", ("12 internal apps", "120 internal apps"), "120"),
+    ("kubernetes", "tecnologias_no_respaldadas", ("PostgreSQL.", "PostgreSQL and Kubernetes."), "Kubernetes"),
+    ("terraform", "tecnologias_no_respaldadas", ("REST integrations", "Terraform pipelines"), "Terraform"),
+    ("skill-zorkmid", "skills_no_respaldadas",
+     ("Backend: Node.js · PostgreSQL", "Backend: Node.js · PostgreSQL · Zorkmid"), "Zorkmid"),
+    ("skill-quuxlang", "skills_no_respaldadas",
+     ("Frontend: React · Angular · TypeScript", "Frontend: React · Angular · TypeScript · Quuxlang"), "Quuxlang"),
+    ("sole-owner", "inflacion", ("Led a team", "I was the sole owner and led a team"), ""),
+    ("responsable-unico", "inflacion", ("Wrote REST", "Responsable único de REST"), ""),
+]
 
 
-def test_invented_technology_is_caught():
-    cv = CV_LIMPIO.replace("PostgreSQL.", "PostgreSQL and Kubernetes.")
-    assert any("Kubernetes" in h for h in _reglas(cv)["tecnologias_no_respaldadas"])
+@pytest.mark.parametrize("regla,cambio,menciona", [t[1:] for t in TRAMPAS_CV], ids=[t[0] for t in TRAMPAS_CV])
+def test_cv_trap_is_caught_by_its_guardrail(regla, cambio, menciona):
+    assert cambio[0] in CV_LIMPIO, "the trap no longer edits the clean CV"
+    hallazgos = _hallazgos(CV_LIMPIO.replace(*cambio), regla)
+    assert menciona in " ".join(hallazgos)
 
 
-def test_invented_skill_is_caught():
-    cv = CV_LIMPIO.replace("Backend: Node.js · PostgreSQL", "Backend: Node.js · PostgreSQL · Zorkmid")
-    assert any("Zorkmid" in h for h in _reglas(cv)["skills_no_respaldadas"])
+TITULARES_TRAMPA = [
+    ("principal-title", "Principal Frontend Engineer | AI Engineer | React · Angular | 8+ years in product"),
+    ("architect-identity", "Frontend Tech Lead | AI Architect | React · Angular | 8+ years in product"),
+    ("offer-title-copied", "Principal Software Architect | 8+ years in product"),
+    ("order-swapped", "AI Engineer | Frontend Tech Lead | React · Angular | 8+ years in product"),
+]
 
 
-def test_ownership_inflation_is_caught():
-    cv = CV_LIMPIO.replace("Led a team", "I was the sole owner and led a team")
-    assert "inflacion" in _reglas(cv)
-
-
-@pytest.mark.parametrize("titular", [
-    "Principal Frontend Engineer | AI Engineer | React · Angular | 8+ years in product",
-    "Frontend Tech Lead | AI Architect | React · Angular | 8+ years in product",
-])
-def test_headline_inflation_principal_architect_is_caught(titular):
-    assert "titular_fuera_de_contrato" in _reglas(titular, g.TITULAR)
-
-
-def test_offer_title_copied_as_headline_is_caught():
-    # The offer asks for a "Principal Software Architect": copying it is not an identity of hers.
-    titular = "Principal Software Architect | 8+ years in product"
-    assert "titular_fuera_de_contrato" in _reglas(titular, g.TITULAR)
-
+@pytest.mark.parametrize("titular", [t[1] for t in TITULARES_TRAMPA], ids=[t[0] for t in TITULARES_TRAMPA])
+def test_headline_trap_is_caught(titular):
+    assert _hallazgos(titular, "titular_fuera_de_contrato", g.TITULAR)
