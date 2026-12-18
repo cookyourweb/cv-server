@@ -5,9 +5,11 @@ fragments that are spliced into them (candidate context, letter context, greetin
 module loads nothing; it only names that set.
 
 - `PROMPT_LABEL` is the label a person moves when a prompt changes on purpose.
-- `prompts/versiones.json` maps each label to the full hash it had. A test requires the
-  manifest to match the code, so editing a prompt fails until a NEW label is added there.
-  Old entries are kept as history.
+- `prompts/versiones.json` maps each label to the full hash it had and one short hash per
+  piece. A test requires the manifest to match the code, so editing a prompt fails until a
+  NEW label is added there, and the failure names the pieces that changed. Old entries are
+  kept as history.
+- `prompts/CHANGELOG.md` says, for every label, what changed and why (a test requires it).
 """
 import hashlib
 
@@ -26,3 +28,21 @@ def huella(piezas: dict) -> str:
 def version_de(piezas: dict) -> str:
     """`<label>+<12 hex>`: what is stored next to every generation."""
     return f"{PROMPT_LABEL}+{huella(piezas)[:12]}"
+
+
+def huellas_por_pieza(piezas: dict) -> dict:
+    """Short hash of each piece on its own, to tell which one changed."""
+    return {nombre: huella({nombre: texto})[:12] for nombre, texto in piezas.items()}
+
+
+def piezas_cambiadas(registradas: dict, actuales: dict) -> list[str]:
+    """Readable diff between two per-piece hash maps: `NAME (changed|added|removed)`."""
+    cambios = []
+    for nombre in sorted(set(registradas) | set(actuales)):
+        if nombre not in actuales:
+            cambios.append(f"{nombre} (removed)")
+        elif nombre not in registradas:
+            cambios.append(f"{nombre} (added)")
+        elif registradas[nombre] != actuales[nombre]:
+            cambios.append(f"{nombre} (changed)")
+    return cambios

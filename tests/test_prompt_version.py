@@ -22,18 +22,46 @@ from prompts import versionado
 MANIFIESTO = pathlib.Path(__file__).resolve().parent.parent / "prompts" / "versiones.json"
 
 
-# ── The label is enforceable ─────────────────────────────────────────────────
+# ── The label is enforceable, and a failure says WHAT changed ────────────────
+CHANGELOG = MANIFIESTO.parent / "CHANGELOG.md"
+
+
+def _manifiesto() -> dict:
+    return json.loads(MANIFIESTO.read_text(encoding="utf-8"))
+
+
 def test_the_manifest_matches_the_prompts_in_the_code():
-    manifiesto = json.loads(MANIFIESTO.read_text(encoding="utf-8"))
-    actual = versionado.huella(srv.PROMPT_PIEZAS)
-    assert versionado.PROMPT_LABEL in manifiesto, (
-        f"label {versionado.PROMPT_LABEL!r} is not in prompts/versiones.json")
-    assert manifiesto[versionado.PROMPT_LABEL] == actual, (
-        "A prompt or prompt fragment changed but the label did not move. Do this:\n"
-        "  1. `git diff` the prompt in server.py and decide if the change is intended.\n"
-        "  2. Pick a NEW label (v1 -> v2) in prompts/versionado.py PROMPT_LABEL.\n"
-        f"  3. Add it to prompts/versiones.json: \"<label>\": \"{actual}\" (keep old entries).\n"
-        "  Per-prompt hashes: .venv/bin/python scripts/huella_prompts.py")
+    manifiesto = _manifiesto()
+    etiqueta = versionado.PROMPT_LABEL
+    assert etiqueta in manifiesto, f"label {etiqueta!r} is not in prompts/versiones.json"
+    registrada = manifiesto[etiqueta]
+    cambiadas = versionado.piezas_cambiadas(registrada["piezas"], versionado.huellas_por_pieza(srv.PROMPT_PIEZAS))
+    assert registrada["huella"] == versionado.huella(srv.PROMPT_PIEZAS), (
+        f"\n\nThe CV/letter prompt configuration changed: {', '.join(cambiadas)}.\n"
+        "If the change is intended, accept it like this:\n"
+        f"  1. Move PROMPT_LABEL in prompts/versionado.py to a new label (e.g. {etiqueta} -> next).\n"
+        "  2. Run `.venv/bin/python scripts/huella_prompts.py --json` and add its output to\n"
+        "     prompts/versiones.json under the new label (keep the old entries).\n"
+        "  3. Add a `## <label>` entry to prompts/CHANGELOG.md: what changed and why.\n"
+        "If it is not intended, revert the prompt.")
+
+
+def test_every_label_in_the_manifest_explains_itself_in_the_changelog():
+    texto = CHANGELOG.read_text(encoding="utf-8")
+    sin_entrada = [e for e in _manifiesto() if f"## {e} " not in texto and f"## {e}\n" not in texto]
+    assert not sin_entrada, f"labels without a `## <label>` entry in prompts/CHANGELOG.md: {sin_entrada}"
+
+
+def test_changed_pieces_are_named_with_what_happened_to_them():
+    antes = {"A": "1", "B": "2", "C": "3"}
+    ahora = {"A": "1", "B": "9", "D": "4"}
+    assert versionado.piezas_cambiadas(antes, ahora) == ["B (changed)", "C (removed)", "D (added)"]
+
+
+def test_per_piece_hashes_change_only_for_the_edited_piece():
+    a = versionado.huellas_por_pieza({"X": "hola", "Y": "adios"})
+    b = versionado.huellas_por_pieza({"X": "hola", "Y": "adios!"})
+    assert a["X"] == b["X"] and a["Y"] != b["Y"] and len(a["X"]) == 12
 
 
 def test_the_server_version_is_label_plus_the_hash_it_really_uses():

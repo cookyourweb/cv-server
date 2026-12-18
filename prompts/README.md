@@ -22,10 +22,14 @@ fragment is **red** until you add a new label.
 
 ## Changing a prompt
 
-1. Edit the constant in `server.py`. `git diff` it and confirm the change is intended.
-2. Run `.venv/bin/python scripts/huella_prompts.py` (combined hash and one hash per piece).
-3. Set a new `PROMPT_LABEL` in `versionado.py` (`v1` -> `v2`) and add `"v2": "<combined hash>"` to
+If you edit a prompt or a fragment, CI fails with a readable message such as
+`The CV/letter prompt configuration changed: SALUDO_GENERICO (changed)`. To accept the change:
+
+1. `git diff` the constant in `server.py` and confirm the change is intended.
+2. Set a new `PROMPT_LABEL` in `versionado.py` (`v1` -> `v2`).
+3. Run `.venv/bin/python scripts/huella_prompts.py --json` and add the entry to
    `versiones.json`. Keep the old entries as history.
-4. Run the suite, including the evals (`evals/README.md`).
+4. Add `## v2 (date)` to `CHANGELOG.md`: **what changed and why**. A test requires it.
+5. Run the suite, including the evals (`evals/README.md`).
 
 Follow-up (not done): eval results keyed by `prompt_version`.
