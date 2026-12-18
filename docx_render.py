@@ -19,6 +19,8 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
+import formato_cv
+
 # Guiones largos/medios y flechas: rastro tipográfico de IA. Regla NO NEGOCIABLE
 # de la usuaria — jamás deben aparecer en un CV o carta que sale a una empresa.
 _ARROWS = "→←⟶⟹➜➔➡⇒"
@@ -113,19 +115,23 @@ def generar_docx_con_cabecera(contenido_cv: str, usuario: dict, titular: str = "
                  "HABILIDADES TÉCNICAS", "HABILIDADES", "FORMACIÓN", "IDIOMAS",
                  "PROYECTOS", "CERTIFICACIONES", "COMPETENCIAS"]
 
+    en_experiencia = False  # the canonical role line (`Position | Company`) only counts here
+
     for linea in contenido_cv.strip().split("\n"):
         linea = linea.strip()
         if not linea:
             continue
 
         limpia = linea.upper().strip()
-        # La DETECCIÓN de estructura usa `linea` cruda (necesita ver el — como
-        # marcador de empresa). El RENDER usa la versión saneada: así ningún
-        # guion largo ni flecha llega nunca al DOCX. Regla NO NEGOCIABLE.
+        # Structure DETECTION uses the raw `linea` (the legacy format needs to see the
+        # long dash as the role marker; the canonical one uses ` | `). The RENDER uses the sanitised
+        # version, so no long dash or arrow ever reaches the DOCX. NON-NEGOTIABLE rule.
         render = sanear_tipografia(linea, idioma)
 
         # Sección
-        if any(limpia.startswith(s) for s in SECCIONES) and len(linea) < 50:
+        if (any(limpia.startswith(s) for s in SECCIONES) or formato_cv.es_titulo_de_seccion(linea)) \
+                and len(linea) < 50:
+            en_experiencia = limpia.startswith("EXPERIENCIA") or formato_cv.es_titulo_de_experiencia(linea)
             p = doc.add_paragraph()
             r = p.add_run(render.upper())
             r.bold = True; r.font.size = Pt(10); r.font.color.rgb = BLUE
@@ -148,8 +154,10 @@ def generar_docx_con_cabecera(contenido_cv: str, usuario: dict, titular: str = "
             p.paragraph_format.space_after  = Pt(2)
             continue
 
-        # Empresa / puesto (línea con — o –)
-        if ("—" in linea or "–" in linea) and len(linea) < 100:
+        # Empresa / puesto: canonical `Position | Company` inside the experience section,
+        # or the legacy line with a long/medium dash (kept for old CV text).
+        if ((en_experiencia and formato_cv.es_linea_de_puesto(linea))
+                or (("—" in linea or "–" in linea) and len(linea) < 100)):
             p = doc.add_paragraph()
             r = p.add_run(render)
             r.bold = True; r.font.size = Pt(10); r.font.color.rgb = DARK

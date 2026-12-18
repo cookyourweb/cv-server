@@ -32,14 +32,23 @@ RAIZ = pathlib.Path(__file__).resolve().parent.parent
 SRC = (RAIZ / "server.py").read_text(encoding="utf-8")
 RENDER = (RAIZ / "docx_render.py").read_text(encoding="utf-8")
 
+import server as _srv  # noqa: E402  (the prompt blocks are built from `formato_cv`)
+
+PROMPT_EN = _srv.PROMPT_ESTRUCTURA_EN
+PROMPT_ES = _srv.PROMPT_ESTRUCTURA_ES
+
 
 def test_el_puesto_va_antes_que_la_empresa_en_los_dos_idiomas():
-    """El orden de la plantilla es el orden que sale en el CV."""
-    assert "[Role] — [Company]" in SRC, (
-        "El bloque de formato en inglés debe pedir PUESTO — EMPRESA, en ese orden."
+    """El orden de la plantilla es el orden que sale en el CV.
+
+    The separator moved from `—` to ` | ` with the canonical format (issue #19): the
+    POSITION, COMPANY order is unchanged. The assembled prompt is read because the
+    separator comes from `formato_cv` and is not literal in server.py."""
+    assert "[Role] | [Company]" in PROMPT_EN, (
+        "El bloque de formato en inglés debe pedir PUESTO | EMPRESA, en ese orden."
     )
-    assert "[Puesto] — [Empresa]" in SRC, (
-        "El bloque de formato en español debe pedir PUESTO — EMPRESA, en ese orden."
+    assert "[Puesto] | [Empresa]" in PROMPT_ES, (
+        "El bloque de formato en español debe pedir PUESTO | EMPRESA, en ese orden."
     )
 
 
@@ -54,9 +63,9 @@ def test_ya_no_se_pide_la_empresa_delante():
 
 def test_el_puesto_y_la_empresa_van_en_una_sola_linea():
     """Antes eran tres líneas (empresa, puesto, fecha). Ahora dos."""
-    for plantilla in ("[Role] — [Company]", "[Puesto] — [Empresa]"):
-        i = SRC.index(plantilla)
-        siguiente = SRC[i + len(plantilla):].splitlines()[1].strip()
+    for plantilla, prompt in (("[Role] | [Company]", PROMPT_EN), ("[Puesto] | [Empresa]", PROMPT_ES)):
+        i = prompt.index(plantilla)
+        siguiente = prompt[i + len(plantilla):].splitlines()[1].strip()
         assert siguiente.startswith(("[Start date]", "[Fecha inicio]")), (
             f"Después de {plantilla!r} debe venir directamente la fecha, no otra línea. "
             f"Vino: {siguiente!r}"
@@ -68,21 +77,21 @@ def test_las_fechas_no_llevan_guion_largo_ni_medio():
 
     `generar_docx_con_cabecera` decide por el guion antes que por el año, así que una
     fecha con guion medio sale en negrita de 10pt en lugar de cursiva gris."""
-    for plantilla in ("[Start date]", "[Fecha inicio]"):
-        i = SRC.index(plantilla)
-        linea = SRC[i:].splitlines()[0]
+    for plantilla, prompt in (("[Start date]", PROMPT_EN), ("[Fecha inicio]", PROMPT_ES)):
+        i = prompt.index(plantilla)
+        linea = prompt[i:].splitlines()[0]
         assert "—" not in linea and "–" not in linea, (
             f"La línea de fechas {linea!r} lleva guion largo o medio: el render la "
             "confundirá con la línea de puesto/empresa."
         )
 
 
-def test_el_render_sigue_detectando_la_linea_de_puesto_por_el_guion():
-    """El guion largo sigue siendo el marcador: si se quita, se pierde la negrita.
+def test_el_render_sigue_detectando_la_linea_de_puesto_legacy_por_el_guion():
+    """El guion largo sigue detectándose (formato legacy): si se quita, se pierde la negrita.
 
     Documentado en CV-ADAPTATION-PROMPT.md ('no metas un saneado tipográfico global
     antes de parsear el DOCX')."""
-    assert re.search(r'if \("—" in linea or "–" in linea\)', RENDER), (
+    assert re.search(r'\("—" in linea or "–" in linea\) and len\(linea\) < 100', RENDER), (
         "Cambió la detección de la línea de puesto/empresa en el render del DOCX: "
         "revisa que la plantilla siga usando el guion largo como marcador."
     )
