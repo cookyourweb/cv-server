@@ -274,18 +274,28 @@ def call_llm(prompt: str) -> RespuestaLLM:
 # ── Capa CALIDAD: Claude primario para el CV (lo que va a empresas) ──
 _anthropic_client = None
 
+# Render serves Flask with gunicorn `--timeout 120`. The SDK default (600 s plus 2 retries)
+# let a hung Claude call outlive the worker, so the Groq fallback never ran. 75 s covers a
+# full 4096-token CV and leaves room for the fallback inside the 120 s.
+TIMEOUT_CALIDAD_S = 75
+
+
+def _cliente_calidad(api_key: str):
+    return anthropic.Anthropic(api_key=api_key, timeout=TIMEOUT_CALIDAD_S, max_retries=0)
+
+
 def get_anthropic_client():
     global _anthropic_client
     if _anthropic_client is None:
         if not CLAUDE_API_KEY:
             raise RuntimeError("CLAUDE_API_KEY no configurada")
-        _anthropic_client = anthropic.Anthropic(api_key=CLAUDE_API_KEY)
+        _anthropic_client = _cliente_calidad(CLAUDE_API_KEY)
     return _anthropic_client
 
 
 def call_claude(prompt: str, model: str, max_tokens: int = 4096, api_key: str | None = None) -> str:
     """Llama a Claude vía SDK oficial. Para CV/carta donde la calidad importa."""
-    cliente = get_anthropic_client() if api_key is None else anthropic.Anthropic(api_key=api_key)
+    cliente = get_anthropic_client() if api_key is None else _cliente_calidad(api_key)
     resp = cliente.messages.create(
         model=model,
         max_tokens=max_tokens,
