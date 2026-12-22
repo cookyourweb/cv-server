@@ -1,0 +1,33 @@
+{
+  "descripcion": "Golden set for RAG retrieval over evals/rag/cv_ficticio.md (a fictional CV, never a real one). Each question lists text that MUST appear in a retrieved chunk for it to count as a hit. Questions with esperado=[] have no answer in the CV: they measure how similar an irrelevant chunk looks, to choose a threshold.",
+  "preguntas": [
+    {"id": "p01", "pregunta": "¿Cuántos años de experiencia tiene?", "esperado": ["9 años de experiencia"]},
+    {"id": "p02", "pregunta": "¿Dónde vive y puede trabajar en remoto?", "esperado": ["Valencia, España"]},
+    {"id": "p03", "pregunta": "¿Ha liderado equipos?", "esperado": ["Lidero un equipo de cinco personas"]},
+    {"id": "p04", "pregunta": "¿Cuál es su puesto actual?", "esperado": ["Tech Lead, ViajaFácil"]},
+    {"id": "p05", "pregunta": "¿Tiene experiencia con arquitecturas serverless?", "esperado": ["AWS Lambda"]},
+    {"id": "p06", "pregunta": "¿Ha mejorado el rendimiento de algún sistema?", "esperado": ["400 milisegundos"]},
+    {"id": "p07", "pregunta": "¿Qué sabe de integración continua y despliegues?", "esperado": ["GitHub Actions"]},
+    {"id": "p08", "pregunta": "¿Ha trabajado con pasarelas de pago?", "esperado": ["Stripe y Redsys"]},
+    {"id": "p09", "pregunta": "¿Conoce la normativa PCI?", "esperado": ["PCI DSS"]},
+    {"id": "p10", "pregunta": "¿Ha programado en Python?", "esperado": ["conciliación nocturna en Python"]},
+    {"id": "p11", "pregunta": "¿Tiene experiencia con WordPress?", "esperado": ["WordPress y React"]},
+    {"id": "p12", "pregunta": "¿Sabe de accesibilidad web?", "esperado": ["WCAG 2.1 AA"]},
+    {"id": "p13", "pregunta": "¿Qué estudió en la universidad?", "esperado": ["Grado en Ingeniería Informática"]},
+    {"id": "p14", "pregunta": "¿Tiene formación en inteligencia artificial?", "esperado": ["Máster en Inteligencia Artificial"]},
+    {"id": "p15", "pregunta": "¿Ha trabajado con modelos de lenguaje?", "esperado": ["modelos de lenguaje"]},
+    {"id": "p16", "pregunta": "¿Qué nivel de inglés tiene?", "esperado": ["Inglés C1"]},
+    {"id": "p17", "pregunta": "¿Habla francés?", "esperado": ["Francés B1"]},
+    {"id": "p18", "pregunta": "¿Usa Terraform o infraestructura como código?", "esperado": ["Terraform"]},
+    {"id": "p19", "pregunta": "¿Ha dado charlas en conferencias?", "esperado": ["Ponente en la JSDay"]},
+    {"id": "p20", "pregunta": "¿Hace mentoría?", "esperado": ["Mentora en el programa Adalab"]},
+    {"id": "p21", "pregunta": "¿Qué bases de datos conoce?", "esperado": ["PostgreSQL"]},
+    {"id": "p22", "pregunta": "¿Ha migrado un monolito?", "esperado": ["Migramos el monolito", "migración de monolitos"]},
+    {"id": "p23", "pregunta": "¿Se mueve entre producto e ingeniería?", "esperado": ["entre el producto y la ingeniería"]},
+    {"id": "n01", "pregunta": "¿Tiene experiencia con Kubernetes en producción?", "esperado": []},
+    {"id": "n02", "pregunta": "¿Ha trabajado en banca de inversión?", "esperado": []},
+    {"id": "n03", "pregunta": "¿Sabe programar en Rust?", "esperado": []},
+    {"id": "n04", "pregunta": "¿Tiene carné de conducir?", "esperado": []},
+    {"id": "n05", "pregunta": "¿Cuál es su plato favorito?", "esperado": []}
+  ]
+}
