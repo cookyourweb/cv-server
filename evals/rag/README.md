@@ -65,10 +65,29 @@ are cut, and the double-overlap bug fixed in #68 never showed. v2 adds one (773 
    8 questions lost first place: p03, p05, p06, p09, p10, p11, p24, p26.
 3. v1 numbers flattered the system. A harder dataset is worth more than a high score.
 
+## Experiment, 22 Dec 2026: section-aware chunking (rejected)
+
+The hypothesis from v2: cut the CV at its headings, then by size, so that no chunk mixes topics.
+B also prefixes every chunk with its heading path ("Experiencia › Tech Lead, ViajaFácil"),
+the technique known as contextual chunk headers. The chunker had #68 applied in all three runs.
+
+| Chunker | Chunks | hit@1 | recall@4 | MRR | Misses |
+|---|---|---|---|---|---|
+| **current** (by size) | 7 | 0.69 | **1.00** | **0.84** | none |
+| A. by section | 11 | 0.73 | 0.92 | 0.81 | p04, p05 |
+| B. by section + heading | 11 | 0.69 | 0.92 | 0.80 | p04, p05 |
+
+**Rejected; production keeps chunking by size.**
+- A's +0.04 hit@1 is one question out of 26: noise.
+- Both variants **lose recall**: 11 smaller chunks with the same TOP_K=4 cover less of the CV,
+  and two answers stop reaching the LLM at all.
+- A also drops the heading lines, and the answer to p04 *is* a heading. That flaw is worth
+  remembering for any chunker that removes structure.
+
 ## Next experiments
 
-- **Section-aware chunking** (cut at `##`/`###` headings, then by size). This is the hypothesis behind
-  point 2; measure hit@1 against 0.69.
+- Section-aware chunking **with TOP_K scaled to the chunk count**, so both variants send the LLM
+  a similar share of the CV.
+- More questions per topic: with 26, one question is 4 points, so differences under ~0.1 are noise.
 
-- Smaller chunks (250) so that retrieval has to choose, then measure hit@1 and recall@2.
 - A longer fictional CV, closer to a real master CV.
