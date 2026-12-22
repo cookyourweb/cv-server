@@ -23,11 +23,13 @@ Service in production: `https://cv-server-ggd8.onrender.com` (Render).
 > uvicorn has no per-request timeout (gunicorn's `--timeout 120` could kill a CV
 > generation). One worker only, because the executor and the limits live in memory.
 > `--timeout-graceful-shutdown 20` stays under Render's 30 s grace period.
+> No `--proxy-headers`: with `--forwarded-allow-ips='*'` any client could set
+> `request.client.host` through `X-Forwarded-For`. The client IP comes from `CF-Connecting-IP`.
 > Parity with Flask is guarded by `tests/test_paridad_flask_fastapi.py`.
 >
 > New Start Command (paste in the dashboard):
 >
->     alembic upgrade head && uvicorn api:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers --forwarded-allow-ips='*' --timeout-graceful-shutdown 20
+>     alembic upgrade head && uvicorn api:app --host 0.0.0.0 --port $PORT --workers 1 --timeout-graceful-shutdown 20
 >
 > Rollback (paste the old one back, no redeploy of code needed):
 >
