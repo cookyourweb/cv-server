@@ -19,6 +19,21 @@ TOP_K = 4
 MAX_PREGUNTA = 500
 
 
+def _partir_por_palabras(texto: str, tamano: int) -> list[str]:
+    piezas, actual = [], ""
+    # A "word" longer than a chunk (a URL, a hash) is cut hard so no piece exceeds `tamano`.
+    palabras = [w[i:i + tamano] for w in texto.split() for i in range(0, len(w), tamano)]
+    for palabra in palabras:
+        if actual and len(actual) + 1 + len(palabra) > tamano:
+            piezas.append(actual)
+            actual = palabra
+        else:
+            actual = f"{actual} {palabra}" if actual else palabra
+    if actual:
+        piezas.append(actual)
+    return piezas
+
+
 def chunkear(texto: str, tamano: int = TAMANO_CHUNK, solape: int = SOLAPE) -> list[str]:
     """Divide texto en trozos de ~tamano chars con solape. Por párrafos primero."""
     if not texto or not texto.strip():
@@ -33,10 +48,12 @@ def chunkear(texto: str, tamano: int = TAMANO_CHUNK, solape: int = SOLAPE) -> li
         else:
             if actual:
                 trozos.append(actual)
-            # Si un párrafo es más grande que tamano, partirlo por frases
+            # A paragraph longer than a chunk is cut at word boundaries into pieces of up to
+            # `tamano`, with NO overlap of their own: the pass below adds the overlap to every
+            # chunk. Cutting every (tamano - solape) characters applied it twice (160 repeated
+            # characters) and split words in half.
             if len(p) > tamano:
-                for i in range(0, len(p), tamano - solape):
-                    trozos.append(p[i:i + tamano])
+                trozos.extend(_partir_por_palabras(p, tamano))
                 actual = ""
             else:
                 actual = p
