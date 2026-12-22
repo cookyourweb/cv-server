@@ -19,6 +19,9 @@ import pytest
 # never in CI, which has no `.env`. conftest loads before any test module, so this runs first.
 # `dotenv_values` (read without touching the environment) keeps working for _url_del_entorno.
 dotenv.load_dotenv = lambda *args, **kwargs: False
+# Child processes (tests that start uvicorn or import api in a subprocess) run the real
+# load_dotenv. python-dotenv >= 1.2 honours this switch, and they inherit it from os.environ.
+os.environ["PYTHON_DOTENV_DISABLED"] = "1"
 
 
 def _url_del_entorno(nombre: str) -> str:
