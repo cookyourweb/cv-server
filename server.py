@@ -133,6 +133,7 @@ from llm import (  # noqa: F401
     GEMINI_MODEL,
     GROQ_API_KEY,
     GROQ_MODEL,
+    PlazoAgotado,
     RespuestaLLM,
     call_claude,
     call_llm,
@@ -904,6 +905,8 @@ def _mensaje_de_fallo_llm(error: Exception) -> str:
     message so the user knows what to fix, but never the provider's error details."""
     if str(error).startswith(_MENSAJE_CLAVE_PROPIA):
         return _MENSAJE_CLAVE_PROPIA
+    if isinstance(error, PlazoAgotado):
+        return "La IA tardó demasiado en responder. Inténtalo de nuevo en unos minutos."
     return "Todos los LLMs fallaron. Revisa las API keys y el estado de los servicios."
 
 
