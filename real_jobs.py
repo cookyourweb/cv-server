@@ -133,7 +133,7 @@ def buscar_remotive(
         resp.raise_for_status()
         data = resp.json()
     except Exception as e:
-        logger.error("Remotive API falló: %s", e)
+        logger.error("Remotive API falló: %s", describir_error(e))
         return []
 
     jobs_raw = data.get("jobs", []) or []
@@ -404,12 +404,12 @@ def buscar_tecnoempleo(rol: str = "", max_results: int = 20) -> list:
         resp = requests.get(url, timeout=15)
         resp.raise_for_status()
     except Exception as e:
-        logger.error("Tecnoempleo RSS falló: %s", e)
+        logger.error("Tecnoempleo RSS falló: %s", describir_error(e))
         return []
     try:
         root = ET.fromstring(resp.content)
     except Exception as e:
-        logger.error("Tecnoempleo XML inválido: %s", e)
+        logger.error("Tecnoempleo XML inválido: %s", describir_error(e))
         return []
     ofertas = []
     for item in root.iter("item"):
@@ -637,7 +637,7 @@ Score: 0-100. Motivo: máximo 15 palabras en español.
         resp.raise_for_status()
         raw_content = resp.json()["choices"][0]["message"]["content"]
     except Exception as e:
-        logger.error("Groq ranking falló: %s — usando fallback heurístico", e)
+        logger.error("Groq ranking falló: %s — usando fallback heurístico", describir_error(e))
         return _ranking_fallback(ofertas, top_n)
 
     # Parsear el JSON que devuelve el LLM (puede venir con markdown wrapper)

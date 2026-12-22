@@ -40,3 +40,40 @@ def test_the_log_still_says_what_failed(monkeypatch, caplog):
 
     assert "HTTPError" in caplog.text
     assert "401" in caplog.text
+
+
+# ── The other providers in real_jobs: same rule, log the type, never the message ────────
+# Today their URLs carry no key, but an exception message is third-party text: it can carry
+# a URL, a header or response content. The SerpApi leak came from exactly that pattern.
+
+import pytest
+
+SECRETO = "texto-que-no-debe-salir"
+
+
+def _falla(*args, **kwargs):
+    raise requests.ConnectionError(f"Max retries exceeded with url: /x?token={SECRETO}")
+
+
+@pytest.mark.parametrize("llamar", [
+    lambda: real_jobs.buscar_remotive("python"),
+    lambda: real_jobs.buscar_tecnoempleo("python"),
+    lambda: real_jobs.rankear_con_groq([{"titulo": f"Dev {i}", "empresa": "X"} for i in range(3)],
+                                       top_n=1, api_key="k", model="m"),  # more offers than top_n, or no call
+], ids=["remotive", "tecnoempleo", "groq"])
+def test_no_provider_failure_logs_the_exception_message(monkeypatch, caplog, llamar):
+    monkeypatch.setattr(real_jobs.requests, "get", _falla)
+    monkeypatch.setattr(real_jobs.requests, "post", _falla)
+
+    with caplog.at_level(logging.DEBUG):
+        llamar()
+
+    assert SECRETO not in caplog.text
+    assert "ConnectionError" in caplog.text
+
+
+def test_urllib3_never_logs_request_urls():
+    """At DEBUG urllib3 logs 'GET /search?...&api_key=...'. Pinned to WARNING on import."""
+    import privacidad  # noqa: F401  (configures the third-party loggers)
+
+    assert logging.getLogger("urllib3").level >= logging.WARNING  # its own level, not the inherited one
