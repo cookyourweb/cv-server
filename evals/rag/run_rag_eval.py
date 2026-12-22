@@ -47,7 +47,8 @@ def correr(variante: str) -> dict:
         embed_chunks=partial(embeddings.embeddings, tipo_tarea=tarea_chunks),
     )
     resumen = ev.resumir(resultados, k=rag.TOP_K)
-    resumen.update(variante=variante, chunks=len(chunks), modelo=embeddings.MODELO,
+    version = json.loads((AQUI / "preguntas.json").read_text(encoding="utf-8")).get("version", 1)
+    resumen.update(version_preguntas=version, variante=variante, chunks=len(chunks), modelo=embeddings.MODELO,
                    tamano_chunk=rag.TAMANO_CHUNK, solape=rag.SOLAPE,
                    detalle=[r.__dict__ for r in resultados])
     return resumen
@@ -61,7 +62,10 @@ def main():
     salida.mkdir(exist_ok=True)
     for variante in [args.variante] if args.variante else list(VARIANTES):
         r = correr(variante)
-        (salida / f"{date.today()}-{variante}.json").write_text(
+        # The golden-set version is in the name, so a run on a new set never overwrites a
+        # baseline computed on the old one (it happened once: the v1 baseline had to be
+        # recovered from git history).
+        (salida / f"{date.today()}-v{r['version_preguntas']}-{variante}.json").write_text(
             json.dumps(r, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"{variante:13} hit@1={r['hit@1']:.2f}  recall@{rag.TOP_K}={r[f'recall@{rag.TOP_K}']:.2f}  "
               f"mrr={r['mrr']:.2f}  fallos={r['fallos']}  "

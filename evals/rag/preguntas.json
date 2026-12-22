@@ -1,4 +1,5 @@
 {
+  "version": 2,
   "descripcion": "Golden set for RAG retrieval over evals/rag/cv_ficticio.md (a fictional CV, never a real one). Each question lists text that MUST appear in a retrieved chunk for it to count as a hit. Questions with esperado=[] have no answer in the CV: they measure how similar an irrelevant chunk looks, to choose a threshold. p24-p26 live in a paragraph longer than a chunk, so the eval covers how long paragraphs are cut.",
   "preguntas": [
     {
