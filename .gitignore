@@ -101,7 +101,10 @@ docs/privado/
 
 # Local analysis output of the CV master checker (contains CV text).
 data/
-.claude/
+
+# Local Claude Code state is ignored; the project agents in .claude/agents/ are shared.
+.claude/*
+!.claude/agents/
 
 # Base de pruebas local en modo Postgres.app (scripts/bd-pruebas.sh)
 .bd-pruebas/
