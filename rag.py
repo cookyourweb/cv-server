@@ -20,17 +20,20 @@ MAX_PREGUNTA = 500
 
 
 def _partir_por_palabras(texto: str, tamano: int) -> list[str]:
+    """Pieces of up to `tamano` characters, cut between words. Whitespace is kept as it was,
+    so a long list keeps its line breaks. A "word" longer than a chunk (a URL, a hash) is cut
+    hard so no piece exceeds `tamano`."""
+    tokens = []  # each token is a word plus the whitespace after it
+    for t in re.findall(r"\S+\s*", texto):
+        tokens += [t[i:i + tamano] for i in range(0, len(t), tamano)]
     piezas, actual = [], ""
-    # A "word" longer than a chunk (a URL, a hash) is cut hard so no piece exceeds `tamano`.
-    palabras = [w[i:i + tamano] for w in texto.split() for i in range(0, len(w), tamano)]
-    for palabra in palabras:
-        if actual and len(actual) + 1 + len(palabra) > tamano:
-            piezas.append(actual)
-            actual = palabra
-        else:
-            actual = f"{actual} {palabra}" if actual else palabra
-    if actual:
-        piezas.append(actual)
+    for t in tokens:
+        if actual and len(actual) + len(t.rstrip()) > tamano:
+            piezas.append(actual.rstrip())
+            actual = ""
+        actual += t
+    if actual.strip():
+        piezas.append(actual.rstrip())
     return piezas
 
 

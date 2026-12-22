@@ -26,3 +26,23 @@ def test_nothing_of_the_text_is_lost():
     chunks = rag.chunkear(LARGO)
     for i in range(150):
         assert any(f"palabra{i:03d}" in c for c in chunks), i
+
+
+def test_a_long_bullet_list_keeps_its_line_breaks():
+    """Cutting at words must not flatten a long list into one line (the LLM and the citations
+    would see '- a - b - c'). Found by the reviewer agent on #68."""
+    lista = "\n".join(f"- logro {i} con bastante texto descriptivo" for i in range(30))
+
+    chunks = rag.chunkear(lista)
+
+    assert len(chunks) > 1
+    assert all("\n- logro" in c for c in chunks), [c[:80] for c in chunks]
+
+
+def test_a_word_longer_than_a_chunk_is_cut_hard():
+    largo = "x" * (rag.TAMANO_CHUNK * 2 + 7)
+
+    chunks = rag.chunkear(largo)
+
+    assert len(chunks) == 3
+    assert all(len(c) <= rag.TAMANO_CHUNK + rag.SOLAPE + 1 for c in chunks)
