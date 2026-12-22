@@ -44,8 +44,31 @@ Each run is saved in `resultados/` to compare against.
    scores above the least similar answerable one (0.728). Any cut that drops the first also
    drops real answers. Saying "not in the CV" stays the LLM's job, as the prompt asks.
 
+## Golden set v2, 22 Dec 2026: a long paragraph
+
+The v1 CV had no paragraph longer than a chunk, so the eval never tested how long paragraphs
+are cut, and the double-overlap bug fixed in #68 never showed. v2 adds one (773 characters) and
+3 questions answered inside it (p24-p26). A test now requires such a paragraph.
+
+| Chunker | Chunks | hit@1 | recall@4 | MRR |
+|---|---|---|---|---|
+| main (double overlap) | 7 | 0.69 | 1.00 | 0.84 |
+| #68 (overlap once, cut at words) | 7 | 0.69 | 1.00 | 0.84 |
+
+**What it settled:**
+
+1. **#68 is hygiene, not a retrieval gain.** No repeated text and no words cut in half, at the
+   same metrics.
+2. **A more realistic CV dropped hit@1 from 0.96 to 0.69, with either chunker.** The cause
+   is chunks that **mix topics**. The chunker cuts by size, not by section, so one chunk ends
+   the ViajaFácil project and starts PagoSeguro, and it competes for questions about both.
+   8 questions lost first place: p03, p05, p06, p09, p10, p11, p24, p26.
+3. v1 numbers flattered the system. A harder dataset is worth more than a high score.
+
 ## Next experiments
 
-- Fix the overlap that `rag.chunkear` applies twice to long paragraphs, then measure.
+- **Section-aware chunking** (cut at `##`/`###` headings, then by size). This is the hypothesis behind
+  point 2; measure hit@1 against 0.69.
+
 - Smaller chunks (250) so that retrieval has to choose, then measure hit@1 and recall@2.
 - A longer fictional CV, closer to a real master CV.

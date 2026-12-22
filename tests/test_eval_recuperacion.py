@@ -135,3 +135,12 @@ def test_the_task_type_can_be_chosen(monkeypatch):
     embeddings.embeddings(["hola"], tipo_tarea="RETRIEVAL_QUERY")
 
     assert anotadas == ["RETRIEVAL_QUERY"]
+
+
+def test_the_fictional_cv_has_a_paragraph_longer_than_a_chunk():
+    """Without one, the eval never exercises how long paragraphs are cut (PR #68 went unseen)."""
+    import re
+
+    parrafos = [p for p in re.split(r"\n\s*\n", CV) if p.strip()]
+
+    assert any(len(p) > rag.TAMANO_CHUNK for p in parrafos)

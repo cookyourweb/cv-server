@@ -1,13 +1,13 @@
 {
-  "preguntas": 23,
-  "hit@1": 0.9565217391304348,
+  "preguntas": 26,
+  "hit@1": 0.6923076923076923,
   "recall@4": 1.0,
-  "mrr": 0.9782608695652174,
+  "mrr": 0.8365384615384616,
   "fallos": [],
-  "con_respuesta_similitud_min": 0.7276000561272978,
-  "sin_respuesta_similitud_max": 0.7617422169017029,
+  "con_respuesta_similitud_min": 0.725954657689464,
+  "sin_respuesta_similitud_max": 0.7612237064630523,
   "variante": "actual",
-  "chunks": 5,
+  "chunks": 7,
   "modelo": "gemini-embedding-001",
   "tamano_chunk": 500,
   "solape": 80,
@@ -16,67 +16,67 @@
       "id": "p01",
       "tiene_respuesta": true,
       "posicion": 1,
-      "similitud_top": 0.7758546279172732
+      "similitud_top": 0.7752161915354595
     },
     {
       "id": "p02",
       "tiene_respuesta": true,
       "posicion": 1,
-      "similitud_top": 0.791141227927997
+      "similitud_top": 0.7911561697141204
     },
     {
       "id": "p03",
       "tiene_respuesta": true,
       "posicion": 2,
-      "similitud_top": 0.7981186279764194
+      "similitud_top": 0.7976302211564507
     },
     {
       "id": "p04",
       "tiene_respuesta": true,
       "posicion": 1,
-      "similitud_top": 0.7789010508913148
+      "similitud_top": 0.7785740712448244
     },
     {
       "id": "p05",
       "tiene_respuesta": true,
-      "posicion": 1,
-      "similitud_top": 0.7777255957037652
+      "posicion": 2,
+      "similitud_top": 0.769567342927939
     },
     {
       "id": "p06",
       "tiene_respuesta": true,
-      "posicion": 1,
-      "similitud_top": 0.7276000561272978
+      "posicion": 4,
+      "similitud_top": 0.762701619359901
     },
     {
       "id": "p07",
       "tiene_respuesta": true,
       "posicion": 1,
-      "similitud_top": 0.7721633571412293
+      "similitud_top": 0.7655820735308156
     },
     {
       "id": "p08",
       "tiene_respuesta": true,
       "posicion": 1,
-      "similitud_top": 0.8218232404071795
+      "similitud_top": 0.7880877965208285
     },
     {
       "id": "p09",
       "tiene_respuesta": true,
-      "posicion": 1,
-      "similitud_top": 0.735432455553283
+      "posicion": 2,
+      "similitud_top": 0.725954657689464
     },
     {
       "id": "p10",
       "tiene_respuesta": true,
-      "posicion": 1,
-      "similitud_top": 0.7927289775045271
+      "posicion": 2,
+      "similitud_top": 0.772348869345082
     },
     {
       "id": "p11",
       "tiene_respuesta": true,
-      "posicion": 1,
-      "similitud_top": 0.7794921873834162
+      "posicion": 2,
+      "similitud_top": 0.7679568942899262
     },
     {
       "id": "p12",
@@ -88,13 +88,13 @@
       "id": "p13",
       "tiene_respuesta": true,
       "posicion": 1,
-      "similitud_top": 0.7816686728091188
+      "similitud_top": 0.7807521985950783
     },
     {
       "id": "p14",
       "tiene_respuesta": true,
       "posicion": 1,
-      "similitud_top": 0.8288018499145422
+      "similitud_top": 0.8290614137866056
     },
     {
       "id": "p15",
@@ -148,19 +148,37 @@
       "id": "p23",
       "tiene_respuesta": true,
       "posicion": 1,
-      "similitud_top": 0.8203416368885361
+      "similitud_top": 0.8203572568831077
+    },
+    {
+      "id": "p24",
+      "tiene_respuesta": true,
+      "posicion": 2,
+      "similitud_top": 0.7603742850063261
+    },
+    {
+      "id": "p25",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7770549110783305
+    },
+    {
+      "id": "p26",
+      "tiene_respuesta": true,
+      "posicion": 2,
+      "similitud_top": 0.7737357424434793
     },
     {
       "id": "n01",
       "tiene_respuesta": false,
       "posicion": null,
-      "similitud_top": 0.7617422169017029
+      "similitud_top": 0.7539504905311506
     },
     {
       "id": "n02",
       "tiene_respuesta": false,
       "posicion": null,
-      "similitud_top": 0.7413920629520784
+      "similitud_top": 0.7353277307052294
     },
     {
       "id": "n03",
@@ -178,7 +196,7 @@
       "id": "n05",
       "tiene_respuesta": false,
       "posicion": null,
-      "similitud_top": 0.7149977239352472
+      "similitud_top": 0.710151807329812
     }
   ]
 }
