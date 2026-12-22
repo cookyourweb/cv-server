@@ -42,6 +42,7 @@ from html import unescape
 import xml.etree.ElementTree as ET
 
 import match
+from llm import describir_error
 
 logger = logging.getLogger(__name__)
 
@@ -456,7 +457,9 @@ def buscar_google_jobs(rol: str = "", api_key: str = None, max_results: int = 20
         resp.raise_for_status()
         data = resp.json()
     except Exception as e:
-        logger.error("Google Jobs (SerpApi) falló: %s", e)
+        # Only the type and HTTP code: SerpApi takes the key as a query parameter, so the
+        # HTTPError message carries the full URL with the key in it.
+        logger.error("Google Jobs (SerpApi) falló: %s", describir_error(e))
         return []
     jobs = data.get("jobs_results", []) or []
     ofertas = []
