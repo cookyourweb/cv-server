@@ -7,9 +7,15 @@ updates:
     schedule:
       interval: weekly
     groups:
+      # The web stack moves together: FastAPI pins starlette, and sse-starlette and mcp pin it
+      # too. Its own PR, so a breaking change there does not hide among routine bumps.
+      web-stack:
+        patterns: ["fastapi", "starlette", "sse-starlette", "mcp", "uvicorn"]
       python:
         patterns: ["*"]
-    open-pull-requests-limit: 3
+        exclude-patterns: ["fastapi", "starlette", "sse-starlette", "mcp", "uvicorn"]
+        update-types: ["minor", "patch"]
+    open-pull-requests-limit: 5
 
   - package-ecosystem: github-actions
     directory: /
