@@ -17,6 +17,7 @@ from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, Uplo
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
+import limite_peticiones
 import server
 import usuarias
 import cuota
@@ -853,3 +854,28 @@ def montar_mcp(destino=None, entorno=None) -> bool:
 
 
 montar_mcp()
+
+
+
+# Request limit and security headers: same rules as Flask (server.limitar_peticiones and
+# server.cabeceras_de_seguridad), from the same module. Registered LAST on purpose: in
+# Starlette the last middleware is the outermost, so a 429 never reaches the routes and every
+# response, CORS preflights and 429s included, gets the security headers.
+@app.middleware("http")
+async def _limite_y_cabeceras_de_seguridad(request: Request, call_next):
+    espera = None
+    if request.method != "OPTIONS":
+        espera = limite_peticiones.esperar_antes_de(
+            request.url.path,
+            limite_peticiones.ip_del_cliente(request.headers, request.client.host if request.client else None),
+            server.clave_maquina_valida(request.headers.get("x-clave-maquina", "")),
+        )
+    if espera is not None:
+        respuesta = JSONResponse({"ok": False, "error": limite_peticiones.MENSAJE_429},
+                                 status_code=429, headers={"Retry-After": str(espera)})
+    else:
+        respuesta = await call_next(request)
+    tipo = (respuesta.headers.get("content-type") or "").split(";")[0]
+    for nombre, valor in limite_peticiones.cabeceras_de_seguridad(tipo).items():
+        respuesta.headers.setdefault(nombre, valor)
+    return respuesta
