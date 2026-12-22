@@ -10,7 +10,15 @@ Ver `tests/test_modulos_sin_entorno.py`, que lo comprueba en un proceso limpio.
 import os
 from pathlib import Path
 
+import dotenv
 import pytest
+
+# Tests never read the developer's `.env`. `api.py` calls load_dotenv() on import, so whichever
+# test imported it first copied every `.env` variable into os.environ for the rest of the run:
+# INVITADAS_COMO_RESPALDO made two test_yo_modos tests fail locally, only after an API test, and
+# never in CI, which has no `.env`. conftest loads before any test module, so this runs first.
+# `dotenv_values` (read without touching the environment) keeps working for _url_del_entorno.
+dotenv.load_dotenv = lambda *args, **kwargs: False
 
 
 def _url_del_entorno(nombre: str) -> str:
