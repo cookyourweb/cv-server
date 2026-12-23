@@ -35,7 +35,9 @@ import base_de_datos
 from server import CVError, generar_cv_core, generar_carta_core
 from seguridad_prompt import MAX_CONTACTO, MAX_DESCRIPCION, MAX_EMPRESA, MAX_PUESTO
 
-app = FastAPI(title="cv-server API", version="0.1.0")
+# strict_content_type=False: read a JSON body even without `Content-Type: application/json`,
+# like Flask's request.get_json(force=True). FastAPI 0.132+ rejects it by default (422).
+app = FastAPI(title="cv-server API", version="0.1.0", strict_content_type=False)
 
 # Paridad con Flask: CVError -> {"ok": False, "error": ..., **extra} con el status del error.
 @app.exception_handler(CVError)
