@@ -45,7 +45,7 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 - [ ] 0.1 [VERO] `pg_dump` de Neon guardado fuera de la nube de Neon.
 - [ ] 0.2 [VERO] Crear la rama de Neon `pre-0011`.
 - [ ] 0.3 [VERO] Exportar la base de Notion (Ofertas, Usuarios) a un `.zip` local.
-- [ ] 0.4 La agente anota los recuentos (fichas por estado y por usuaria) en `docs/COPIAS-previas.md` (sin datos personales). Test: un test de documentación comprueba que el fichero existe y tiene la fecha y los tres recuentos (evita avanzar sin copias).
+- [x] 0.4 La agente anota los recuentos (fichas por estado y por usuaria) en `docs/COPIAS-previas.md` (sin datos personales). Test: un test de documentación comprueba que el fichero existe y tiene la fecha y los tres recuentos (evita avanzar sin copias).
 - [ ] 0.5 [VERO] Confirma por escrito «copias hechas». **Sin esto no se aplica `0011` en Neon** (R20b).
 
 **Ficheros**: `docs/COPIAS-previas.md`. **~30 líneas.** **Verificar**: Vero confirma; recuentos anotados. **Vuelta atrás**: nada que revertir.
@@ -62,13 +62,13 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 
 **Objetivo**: tablas nuevas, aditivas y reversibles. **Cubre**: R1-R6, R8 (esquema). **Depende de** F1-0 confirmado.
 
-- [ ] 2.1 **Test primero** (`tests/test_migracion_0011.py`, Postgres local): ida y vuelta 0010 → 0011 → 0010 deja intactas las tablas previas y borra las nuevas (R6). ROJO: no existe `0011`.
-- [ ] 2.2 Tests de restricciones, uno por requisito (R1-R5): misma `url_normalizada` → rechazo; `ofertas` sin columna `usuario_id`; `ofertas_usuaria` sin `usuario_id` → falla; par `(usuario, oferta)` repetido → falla; misma oferta para A y B = 1 oferta + 2 filas; candidatura de A con fila de B → rechazo (FK compuesta); estado `Enviado a empresa` aceptado; `intento_envio` con otro estado → violación de `CHECK`; `notion_page_id` repetido → rechazo.
-- [ ] 2.3 Test: `ofertas_embeddings` con `(oferta_id, modelo)` único y `huella`; mismo modelo + huella → no recalcular (R2).
-- [ ] 2.4 Test: `downgrade` se niega si `ofertas_usuaria` tiene filas de más de una usuaria.
-- [ ] 2.5 Escribir `migraciones/versions/0011_catalogo_y_capa_usuaria.py` con el DDL del diseño (sin el índice parcial por `Aprobado`, D20) → VERDE.
-- [ ] 2.6 Ampliar `tests/test_aislamiento_usuarias.py`: `TABLAS_SEMBRADAS` suma `ofertas_usuaria`, `candidaturas`, `documentos`, `eventos`, `huellas_eliminadas`; `ofertas_notion` a `FUERA_DE_ALCANCE` con test propio.
-- [ ] 2.7 **Mutación**: quitar `UNIQUE (id, usuario_id)` o la FK compuesta → un test cae.
+- [x] 2.1 **Test primero** (`tests/test_migracion_0011.py`, Postgres local): ida y vuelta 0010 → 0011 → 0010 deja intactas las tablas previas y borra las nuevas (R6). ROJO: no existe `0011`.
+- [x] 2.2 Tests de restricciones, uno por requisito (R1-R5): misma `url_normalizada` → rechazo; `ofertas` sin columna `usuario_id`; `ofertas_usuaria` sin `usuario_id` → falla; par `(usuario, oferta)` repetido → falla; misma oferta para A y B = 1 oferta + 2 filas; candidatura de A con fila de B → rechazo (FK compuesta); estado `Enviado a empresa` aceptado; `intento_envio` con otro estado → violación de `CHECK`; `notion_page_id` repetido → rechazo.
+- [x] 2.3 Test: `ofertas_embeddings` con `(oferta_id, modelo)` único y `huella`; mismo modelo + huella → no recalcular (R2).
+- [x] 2.4 Test: `downgrade` se niega si `ofertas_usuaria` tiene filas de más de una usuaria.
+- [x] 2.5 Escribir `migraciones/versions/0011_catalogo_y_capa_usuaria.py` con el DDL del diseño (sin el índice parcial por `Aprobado`, D20) → VERDE.
+- [x] 2.6 Ampliar `tests/test_aislamiento_usuarias.py`: `TABLAS_SEMBRADAS` suma `ofertas_usuaria`, `candidaturas`, `documentos`, `eventos`, `huellas_eliminadas`; `ofertas_notion` a `FUERA_DE_ALCANCE` con test propio.
+- [x] 2.7 **Mutación**: quitar `UNIQUE (id, usuario_id)` o la FK compuesta → un test cae.
 - [ ] 2.8 [VERO] Aplicar `0011` en Neon (tras 0.5) y comprobar `alembic current` = 0011.
 
 **Ficheros**: `migraciones/versions/0011_*.py`, `tests/test_migracion_0011.py`, `tests/test_aislamiento_usuarias.py`. **~220 líneas.** **Verificar**: `pytest -q`; `alembic upgrade head && alembic downgrade -1` en la base de pruebas. **Vuelta atrás**: `alembic downgrade 0010` (o rama `pre-0011`); es aditiva, nada existente depende de ella.
