@@ -69,7 +69,7 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 - [x] 2.5 Escribir `migraciones/versions/0011_catalogo_y_capa_usuaria.py` con el DDL del diseño (sin el índice parcial por `Aprobado`, D20) → VERDE.
 - [x] 2.6 Ampliar `tests/test_aislamiento_usuarias.py`: `TABLAS_SEMBRADAS` suma `ofertas_usuaria`, `candidaturas`, `documentos`, `eventos`, `huellas_eliminadas`; `ofertas_notion` a `FUERA_DE_ALCANCE` con test propio.
 - [x] 2.7 **Mutación**: quitar `UNIQUE (id, usuario_id)` o la FK compuesta → un test cae.
-- [ ] 2.8 [VERO] Aplicar `0011` en Neon (tras 0.5) y comprobar `alembic current` = 0011.
+- [x] 2.8 [VERO] Aplicar `0011` en Neon (tras 0.5) y comprobar `alembic current` = 0011. (Hecho 23-dic: «OK: 0011 aplicada».)
 
 **Ficheros**: `migraciones/versions/0011_*.py`, `tests/test_migracion_0011.py`, `tests/test_aislamiento_usuarias.py`. **~220 líneas.** **Verificar**: `pytest -q`; `alembic upgrade head && alembic downgrade -1` en la base de pruebas. **Vuelta atrás**: `alembic downgrade 0010` (o rama `pre-0011`); es aditiva, nada existente depende de ella.
 
@@ -79,8 +79,8 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 
 **Objetivo**: acceso a datos con dueña obligatoria. **Cubre**: R7, R8, R9, R10 (parte repositorio), R36 (repositorio), D5, D14, D15.
 
-- [ ] 3.1 **Test primero** `normalizar_url` (parametrize): minúsculas, sin `www.`, sin fragmento ni parámetros de rastreo, query ordenada, sin barra final; sin URL → `sin-url:` + sha256 (D5). ROJO → VERDE en `catalogo_ofertas.py`.
-- [ ] 3.2 Test `CatalogoOfertas`: sin ningún método de listado (test de reflexión sobre métodos públicos); `obtener_o_crear(url)` devuelve una sola fila por URL normalizada.
+- [x] 3.1 **Test primero** `normalizar_url` (parametrize): minúsculas, sin `www.`, sin fragmento ni parámetros de rastreo, query ordenada, sin barra final; sin URL → `sin-url:` + sha256 (D5). ROJO → VERDE en `catalogo_ofertas.py`.
+- [x] 3.2 Test `CatalogoOfertas`: sin ningún método de listado (test de reflexión sobre métodos públicos); `obtener_o_crear(url)` devuelve una sola fila por URL normalizada.
 - [ ] 3.3 Test `RepositorioCandidaturas(conexion, usuario_id)`: construir sin `usuario_id` → `TypeError` (R7); aislamiento A/B byte a byte para `listar`, `leer`, `editar`, `eliminar`, `restaurar`; id de B desde A → mismo 404 que inexistente (R8); `UPDATE`/`DELETE` de A sobre B → 0 filas.
 - [ ] 3.4 Test: `eliminar` escribe `huellas_eliminadas`; `crear_fila` respeta huellas (no reimporta); `restaurar` recrea.
 - [ ] 3.5 Test del aviso `posible_duplicada` (en `avisos`): solo compara dentro de la misma usuaria (R10) — B no ve X de A.
