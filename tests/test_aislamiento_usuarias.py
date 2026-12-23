@@ -31,13 +31,16 @@ PAGINA_DE_B = "notion-page-de-b"
 
 # Tables with a `usuario_id` column that the contract seeds and checks row by row.
 TABLAS_SEMBRADAS = ("perfil", "cv_master", "consentimientos", "intereses", "claves_api",
-                    "embeddings_oferta", "trabajos_cv", "gastos_generacion", "usuario_emails")
+                    "embeddings_oferta", "trabajos_cv", "gastos_generacion", "usuario_emails",
+                    "ofertas_usuaria", "candidaturas", "documentos", "eventos", "huellas_eliminadas")
 # Tables with `usuario_id` that are NOT covered here, each with the reason.
 FUERA_DE_ALCANCE = {
     "extracciones": "anonymised ledger written only by the extraction flow; no owner-scoped reader",
     "mcp_codigos": "keyed by hashes of single-use secrets (capability), covered in test_mcp_almacen",
     "mcp_tokens": "keyed by hashes of bearer tokens (capability), covered in test_mcp_almacen",
     "invitaciones": "admin-managed; has no usuario_id column, only `usada_por`",
+    "ofertas_notion": "migration bridge (Notion page id -> row); only the owner-scoped repository "
+                      "resolves it, covered by test_ofertas_notion_is_a_bridge_not_a_reader",
 }
 
 
@@ -62,8 +65,30 @@ def _sembrar_a_b(c, b):  # noqa: F811
                   idioma="es", instancia="inst", ahora=AHORA)
     c.execute(text("INSERT INTO gastos_generacion (usuario_id, tipo, modelo, unidades, estado, coste_estimado) "
                    "VALUES (:u, 'cv', 'm', 0.7, 'reservada', 0.01)"), {"u": b})
+    oferta = c.execute(text("INSERT INTO ofertas (url_normalizada, empresa, puesto) "
+                            "VALUES (:u, 'Acme', 'Dev') RETURNING id"), {"u": f"https://acme.test/{uuid.uuid4().hex}"}).scalar_one()
+    fila = c.execute(text("INSERT INTO ofertas_usuaria (usuario_id, oferta_id) VALUES (:u, :o) RETURNING id"),
+                     {"u": b, "o": oferta}).scalar_one()
+    cand = c.execute(text("INSERT INTO candidaturas (usuario_id, oferta_usuaria_id) VALUES (:u, :f) RETURNING id"),
+                     {"u": b, "f": fila}).scalar_one()
+    c.execute(text("INSERT INTO documentos (usuario_id, candidatura_id, tipo) VALUES (:u, :k, 'cv')"), {"u": b, "k": cand})
+    c.execute(text("INSERT INTO eventos (usuario_id, candidatura_id, tipo, fecha) VALUES (:u, :k, 'x', now()::date)"),
+              {"u": b, "k": cand})
+    c.execute(text("INSERT INTO huellas_eliminadas (usuario_id, url_normalizada, copia) VALUES (:u, 'https://x.test', '{}')"),
+              {"u": b})
     c.execute(text("INSERT INTO usuario_emails (email, usuario_id, principal) VALUES (:e, :u, true)"),
               {"e": f"{uuid.uuid4().hex}@example.com", "u": b})
+
+
+def test_ofertas_notion_is_a_bridge_not_a_reader(c):  # noqa: F811
+    """The bridge table keeps its owner only through the composite FK: it cannot name a foreign row."""
+    a, b = _usuario(c), _usuario(c)
+    _sembrar_a_b(c, b)
+    fila_b = c.execute(text("SELECT id FROM ofertas_usuaria WHERE usuario_id = :u"), {"u": b}).scalar_one()
+    with pytest.raises(Exception):
+        with c.begin_nested():
+            c.execute(text("INSERT INTO ofertas_notion (notion_page_id, usuario_id, oferta_usuaria_id) "
+                           "VALUES (:p, :a, :f)"), {"p": uuid.uuid4().hex, "a": a, "f": fila_b})
 
 
 def _foto(c, usuario):  # noqa: F811

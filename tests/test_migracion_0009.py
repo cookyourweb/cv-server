@@ -35,11 +35,16 @@ def _cuenta(c, tabla="trabajos_cv"):  # noqa: F811
     return c.execute(text(f"SELECT count(*) FROM {tabla}")).scalar_one()
 
 
+# Tables created by later migrations (0011): absent after the downgrade, present after the upgrade.
+POSTERIORES = {"ofertas", "ofertas_embeddings", "ofertas_usuaria", "candidaturas", "documentos",
+               "eventos", "huellas_eliminadas", "ofertas_notion"}
+
+
 def _foto_de_lo_existente(motor):  # noqa: F811
     """Columns, constraints and indexes of every table that is not new."""
     insp = inspect(motor)
     foto = {}
-    for t in sorted(set(insp.get_table_names()) - NUEVAS - {"alembic_version"}):
+    for t in sorted(set(insp.get_table_names()) - NUEVAS - POSTERIORES - {"alembic_version"}):
         foto[t] = (
             [(x["name"], str(x["type"]), x["nullable"], str(x["default"])) for x in insp.get_columns(t)],
             sorted(str(x) for x in insp.get_check_constraints(t)),
