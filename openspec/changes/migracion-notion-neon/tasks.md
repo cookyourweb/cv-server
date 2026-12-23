@@ -81,13 +81,13 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 
 - [x] 3.1 **Test primero** `normalizar_url` (parametrize): minúsculas, sin `www.`, sin fragmento ni parámetros de rastreo, query ordenada, sin barra final; sin URL → `sin-url:` + sha256 (D5). ROJO → VERDE en `catalogo_ofertas.py`.
 - [x] 3.2 Test `CatalogoOfertas`: sin ningún método de listado (test de reflexión sobre métodos públicos); `obtener_o_crear(url)` devuelve una sola fila por URL normalizada.
-- [ ] 3.3 Test `RepositorioCandidaturas(conexion, usuario_id)`: construir sin `usuario_id` → `TypeError` (R7); aislamiento A/B byte a byte para `listar`, `leer`, `editar`, `eliminar`, `restaurar`; id de B desde A → mismo 404 que inexistente (R8); `UPDATE`/`DELETE` de A sobre B → 0 filas.
-- [ ] 3.4 Test: `eliminar` escribe `huellas_eliminadas`; `crear_fila` respeta huellas (no reimporta); `restaurar` recrea.
-- [ ] 3.5 Test del aviso `posible_duplicada` (en `avisos`): solo compara dentro de la misma usuaria (R10) — B no ve X de A.
-- [ ] 3.6 Test de concurrencia (dos conexiones): dos `transicion(id, desde=['En proceso'], a='Enviado a empresa')` simultáneas → **exactamente una gana** (D14/D15); `transicion` desde estado fuera de `desde` → `None` y 0 cambios.
-- [ ] 3.7 Implementar `repositorio_candidaturas.py` (`crear_fila`, `leer`, `listar`, `transicion`, `editar`, `eliminar`, `restaurar`, `registrar_candidatura`) → VERDE.
-- [ ] 3.8 Ampliar `tests/test_sql_con_dueno.py`: recorre las consultas SQL del repositorio y falla si una toca tablas personales sin `usuario_id` (R9).
-- [ ] 3.9 **Mutaciones**: quitar `usuario_id = :u`; quitar `estado = ANY(:desde)`; quitar el JOIN con la capa personal → cada una pone al menos un test en rojo.
+- [x] 3.3 Test `RepositorioCandidaturas(conexion, usuario_id)`: construir sin `usuario_id` → `TypeError` (R7); aislamiento A/B byte a byte para `listar`, `leer`, `editar`, `eliminar`, `restaurar`; id de B desde A → mismo 404 que inexistente (R8); `UPDATE`/`DELETE` de A sobre B → 0 filas.
+- [x] 3.4 Test: `eliminar` escribe `huellas_eliminadas`; `crear_fila` respeta huellas (no reimporta); `restaurar` recrea.
+- [x] 3.5 Test del aviso `posible_duplicada` (en `avisos`): solo compara dentro de la misma usuaria (R10) — B no ve X de A.
+- [x] 3.6 Test de concurrencia (dos conexiones): dos `transicion(id, desde=['En proceso'], a='Enviado a empresa')` simultáneas → **exactamente una gana** (D14/D15); `transicion` desde estado fuera de `desde` → `None` y 0 cambios.
+- [x] 3.7 Implementar `repositorio_candidaturas.py` (`crear_fila`, `leer`, `listar`, `transicion`, `editar`, `eliminar`, `restaurar`, `registrar_candidatura`) → VERDE.
+- [x] 3.8 Ampliar `tests/test_sql_con_dueno.py`: recorre las consultas SQL del repositorio y falla si una toca tablas personales sin `usuario_id` (R9).
+- [x] 3.9 **Mutaciones**: quitar `usuario_id = :u`; quitar `estado = ANY(:desde)`; quitar el JOIN con la capa personal → cada una pone al menos un test en rojo.
 
 **Ficheros**: `catalogo_ofertas.py`, `repositorio_candidaturas.py`, `tests/test_repositorio_candidaturas.py`, `tests/test_sql_con_dueno.py`. **~380 líneas** (en el límite; si pasa de 400, mover 3.4 a F1-8b). **Verificar**: `pytest -q` con Postgres local. **Vuelta atrás**: revertir el PR; nadie lo usa aún.
 
