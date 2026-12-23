@@ -23,11 +23,24 @@ Service in production: `https://cv-server-ggd8.onrender.com` (Render).
 > uvicorn has no per-request timeout (gunicorn's `--timeout 120` could kill a CV
 > generation). One worker only, because the executor and the limits live in memory.
 > `--timeout-graceful-shutdown 20` stays under Render's 30 s grace period.
+> No `--proxy-headers`: with `--forwarded-allow-ips='*'` any client could set
+> `request.client.host` through `X-Forwarded-For`. The client IP comes from `CF-Connecting-IP`.
+> Consequences to know at the cut-over (reviewer agent):
+> - Do not set `FORWARDED_ALLOW_IPS` in Render: uvicorn reads it and would trust those
+>   addresses again.
+> - Access logs show the proxy's IP for every request; the real client IP is in
+>   `CF-Connecting-IP`.
+> - The ASGI scheme is `http`, so a trailing-slash redirect (`/mcp/` to `/mcp`) would answer
+>   with an `http://` Location. Clients must use the exact path, without the trailing slash.
+>   Check `POST /mcp` from a real MCP client after the cut-over.
+> - The per-IP limit relies on Cloudflare setting `CF-Connecting-IP`. A request that reaches
+>   Render without it falls back to the proxy's IP, a single bucket shared by everyone; the
+>   global LLM ceiling (#66) still bounds the cost.
 > Parity with Flask is guarded by `tests/test_paridad_flask_fastapi.py`.
 >
 > New Start Command (paste in the dashboard):
 >
->     alembic upgrade head && uvicorn api:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers --forwarded-allow-ips='*' --timeout-graceful-shutdown 20
+>     alembic upgrade head && uvicorn api:app --host 0.0.0.0 --port $PORT --workers 1 --timeout-graceful-shutdown 20
 >
 > Rollback (paste the old one back, no redeploy of code needed):
 >

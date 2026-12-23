@@ -58,7 +58,7 @@ Deshacer: `alembic downgrade` a la revisión anterior (tienen `downgrade`).
 SOLO después de fusionar PR0 (sin sus arreglos, FastAPI rompe `/` y el CORS). En Render,
 Settings, Start Command:
 
-    alembic upgrade head && uvicorn api:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers --forwarded-allow-ips='*' --timeout-graceful-shutdown 20
+    alembic upgrade head && uvicorn api:app --host 0.0.0.0 --port $PORT --workers 1 --timeout-graceful-shutdown 20
 
 Prueba `/health`, `/` y el panel. **Rollback:** pegar de nuevo
 
