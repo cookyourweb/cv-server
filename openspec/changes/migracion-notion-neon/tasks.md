@@ -97,9 +97,9 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 
 **Objetivo**: copia idempotente de solo lectura. **Cubre**: R11-R16. Paralelo con F1-5a.
 
-- [ ] 4.1 Fixtures herméticas `tests/fixtures/notion/*.json`: ficha normal, sin relación, con dos usuarias, misma URL repetida, `Enviado a empresa` con `Fecha Envio Empresa`, estado desconocido (`Oferta recibida`), usuaria sin cuenta.
-- [ ] 4.2 **Test primero** `traducir_ficha(pagina, mapa_usuarias, veronica_id) -> FilasFicha` (puro, parametrize): 1 `ofertas` por URL; 1 fila personal por usuaria; sin usuaria → Vero; dos usuarias → dos filas con su Estado/notas; cada ficha deja `notion_page_id` (R13); `Enviado a empresa` → `intento_envio = NULL`.
-- [ ] 4.3 Tests de reglas de parada: usuaria sin cuenta → código ≠ 0 y 0 filas (R14); estado desconocido → parada con la lista (D8); `--simulacro` contra URL de producción → se niega (R12).
+- [x] 4.1 Fixtures herméticas `tests/fixtures/notion/*.json`: ficha normal, sin relación, con dos usuarias, misma URL repetida, `Enviado a empresa` con `Fecha Envio Empresa`, estado desconocido (`Oferta recibida`), usuaria sin cuenta.
+- [x] 4.2 **Test primero** `traducir_ficha(pagina, mapa_usuarias, veronica_id) -> FilasFicha` (puro, parametrize): 1 `ofertas` por URL; 1 fila personal por usuaria; sin usuaria → Vero; dos usuarias → dos filas con su Estado/notas; cada ficha deja `notion_page_id` (R13); `Enviado a empresa` → `intento_envio = NULL`.
+- [x] 4.3 Tests de reglas de parada: usuaria sin cuenta → código ≠ 0 y 0 filas (R14); estado desconocido → parada con la lista (D8); `--simulacro` contra URL de producción → se niega (R12).
 - [ ] 4.4 Tests de integración: dos ejecuciones = mismas filas (R11); el simulacro no deja filas (ROLLBACK); doble de Notion que explota ante cualquier escritura → termina bien (R11); doble de embeddings que explota → termina bien y los vectores coinciden (R16).
 - [ ] 4.5 Test del recuento (R15): desfase de una fila → falla indicando estado y usuaria; fichas repetidas se fusionan y se informan (D18).
 - [ ] 4.6 Implementar `scripts/migrar_notion.py` con los 7 upserts en orden del diseño → VERDE.
