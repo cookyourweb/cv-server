@@ -153,3 +153,35 @@ def test_rotating_forged_client_ips_still_hit_a_global_ceiling_on_ai_routes(clie
 
     assert r.status_code == 429
     assert lp.MAXIMO_IA < lp.MAXIMO_IA_GLOBAL
+
+
+# ── A 429 the panel can read ──────────────────────────────────────────────────
+# The browser hides any cross-origin response without Access-Control-Allow-Origin, so a 429
+# without it reaches the panel as a bare network error instead of "too many requests".
+PANEL = "https://panel.example"
+
+
+def _hasta_el_429(cliente, origen):
+    respuesta = None
+    for _ in range(lp.MAXIMO_GENERAL + 1):
+        respuesta = cliente("/yo", headers=_desde("203.0.113.7", Origin=origen))
+    assert respuesta.status_code == 429
+    return respuesta
+
+
+def test_a_429_to_the_panel_carries_its_cors_headers(cliente, monkeypatch):
+    monkeypatch.setattr(srv, "ORIGENES_PERMITIDOS", [PANEL])
+
+    respuesta = _hasta_el_429(cliente, PANEL)
+
+    assert respuesta.headers.get("Access-Control-Allow-Origin") == PANEL
+    assert "Origin" in respuesta.headers.get("Vary", "")
+    assert respuesta.headers.get("X-Content-Type-Options") == "nosniff"
+
+
+def test_a_429_to_an_unknown_origin_gets_no_cors_headers(cliente, monkeypatch):
+    monkeypatch.setattr(srv, "ORIGENES_PERMITIDOS", [PANEL])
+
+    respuesta = _hasta_el_429(cliente, "https://otra-web.example")
+
+    assert "Access-Control-Allow-Origin" not in respuesta.headers
