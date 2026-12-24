@@ -180,3 +180,53 @@ def test_the_dry_run_refuses_to_run_when_it_cannot_know_which_one_is_production(
 ])
 def test_allowed_targets(destino, simulacro):
     migrar.comprobar_destino(destino, PRODUCCION, simulacro=simulacro)
+
+
+# --- R15: the recount, broken down by user and state (D18 merges are expected) --------------------
+
+def test_the_recount_passes_when_every_user_and_state_match():
+    cuenta = {(VERO, "Pendiente"): 2, (ANA, "Enviado"): 1}
+    assert migrar.recuento(cuenta, dict(cuenta)) == []
+
+
+def test_one_missing_row_is_reported_with_its_state_and_user():
+    fallos = migrar.recuento({(VERO, "Pendiente"): 2}, {(VERO, "Pendiente"): 1})
+    assert fallos == [f"user {VERO}, state 'Pendiente': expected 2, found 1"]
+
+
+def test_rows_given_to_the_wrong_user_fail_even_with_equal_totals():
+    fallos = migrar.recuento({(VERO, "Pendiente"): 2, (ANA, "Pendiente"): 1},
+                             {(VERO, "Pendiente"): 1, (ANA, "Pendiente"): 2})
+    assert len(fallos) == 2 and any(VERO in f for f in fallos) and any(ANA in f for f in fallos)
+
+
+# --- R34: a failure never shows the connection string or the token --------------------------------
+
+def _falla(*args, **kwargs):
+    raise RuntimeError("could not reach postgresql://u:s3cret@db.test/x with token ntn_hidden")
+
+
+@pytest.mark.parametrize("donde", ["notion", "base_de_datos"])
+def test_a_failure_logs_neither_the_token_nor_the_connection_string(donde, monkeypatch, capsys, caplog):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:s3cret@db.test/x")
+    monkeypatch.setenv("NOTION_TOKEN_LECTURA", "ntn_hidden")
+    monkeypatch.setenv("NOTION_DB_OFERTAS", "db")
+    if donde == "notion":
+        monkeypatch.setattr(migrar, "leer_notion", _falla)
+    else:
+        monkeypatch.setattr(migrar, "leer_notion", lambda *a: ([], []))
+        monkeypatch.setattr(migrar.base_de_datos, "crear_motor", _falla)
+    assert migrar.main(["--aplicar", "--veronica-email", "vero@example.com"]) == 1
+    salida = "".join(capsys.readouterr()) + caplog.text
+    assert "RuntimeError" in salida
+    assert not any(s in salida for s in ("s3cret", "ntn_hidden", "db.test"))
+
+
+@pytest.mark.parametrize("falta", ["DATABASE_URL", "NOTION_TOKEN_LECTURA", "NOTION_DB_OFERTAS"])
+def test_a_missing_variable_is_named_and_nothing_is_read(falta, monkeypatch, capsys):
+    for nombre in ("DATABASE_URL", "NOTION_TOKEN_LECTURA", "NOTION_DB_OFERTAS"):
+        monkeypatch.setenv(nombre, "x")
+    monkeypatch.delenv(falta)
+    monkeypatch.setattr(migrar, "leer_notion", _falla)
+    assert migrar.main(["--aplicar", "--veronica-email", "vero@example.com"]) == 1
+    assert falta in capsys.readouterr().err
