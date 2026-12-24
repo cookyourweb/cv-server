@@ -200,6 +200,24 @@ def test_rows_given_to_the_wrong_user_fail_even_with_equal_totals():
     assert len(fallos) == 2 and any(VERO in f for f in fallos) and any(ANA in f for f in fallos)
 
 
+# --- D21: what she deleted stays deleted --------------------------------------------------------
+
+JOBS_1 = "https://acme.test/jobs/1"
+PAGINA_1 = "00000001000040008000000000000001"
+
+
+@pytest.mark.parametrize("huellas, lapidas, existentes, borrada", [
+    (set(), set(), set(), False),
+    ({(JOBS_1, VERO)}, set(), set(), True),                  # footprint of the offer
+    (set(), {PAGINA_1}, set(), True),                        # tombstone of one of its pages
+    ({(JOBS_1, ANA)}, set(), set(), False),                  # somebody else's footprint
+    (set(), {PAGINA_1}, {(JOBS_1, VERO)}, False),            # restored: the row is there again
+])
+def test_a_row_is_skipped_only_when_she_deleted_it(huellas, lapidas, existentes, borrada):
+    assert migrar.filas_borradas(plan("ficha_normal"), huellas, lapidas, existentes) == (
+        {(JOBS_1, VERO)} if borrada else set())
+
+
 # --- R34: a failure never shows the connection string or the token --------------------------------
 
 def _falla(*args, **kwargs):

@@ -1,6 +1,7 @@
 """One-off copy of the Notion offers into Postgres (migracion-notion-neon, F1-4; R11-R16).
 
-Notion is only read. `traducir_ficha` turns one page into rows, `planificar` merges the pages of
+Notion is only read. A re-run never brings back a row the user deleted (footprint or tombstone,
+D21): it is skipped and counted apart. `traducir_ficha` turns one page into rows, `planificar` merges the pages of
 the same offer (same normalised URL) and stops, before anything is written, on a state or a user
 the schema cannot take (D8, R14). `migrar` writes, copies the stored vectors and recounts inside
 one transaction: any failure, and every dry run, rolls it back.
@@ -205,7 +206,8 @@ def _fila_de(fichas: list, oferta: dict) -> dict:
     # What her newest page says differently from the shared catalogue stays hers (D6).
     correcciones = {k: v for k, v in fichas[-1].oferta.items() if k != "url" and v and v != oferta.get(k)}
     return {"personal": personal, "candidatura": candidatura, "documentos": list(documentos.values()),
-            "eventos": eventos, "correcciones": correcciones, "creada": min(f.creada for f in fichas)}
+            "eventos": eventos, "correcciones": correcciones, "creada": min(f.creada for f in fichas),
+            "paginas": [f.page_id for f in fichas]}
 
 
 def planificar(fichas: list) -> Plan:
@@ -269,8 +271,32 @@ def _crear(c, tabla: str, clave: dict, resto: dict) -> str:
     return str(nuevo)
 
 
-def copiar(c, plan: Plan) -> dict:
-    """Write the plan in the order of the design. Returns url key -> catalogue offer id."""
+def filas_borradas(plan: Plan, huellas: set, lapidas: set, existentes: set) -> set:
+    """The (url key, user id) rows she deleted: a footprint for the offer, or a tombstone for one
+    of its pages (D21). A row that exists is not deleted, even if it left a tombstone behind."""
+    return {quien for quien, fila in plan.filas.items()
+            if quien not in existentes and (quien in huellas or lapidas.intersection(fila["paginas"]))}
+
+
+def _borradas(c, plan: Plan) -> set:
+    """`filas_borradas` with what the database says today."""
+    de_quien = {"u": sorted({u for _, u in plan.filas})}
+    huellas = {(url, u) for url, u in c.execute(text(
+        "SELECT url_normalizada, usuario_id::text FROM huellas_eliminadas "
+        "WHERE usuario_id = ANY(CAST(:u AS uuid[]))"), de_quien)}
+    existentes = {(url, u) for url, u in c.execute(text(
+        "SELECT o.url_normalizada, ou.usuario_id::text FROM ofertas_usuaria ou "
+        "JOIN ofertas o ON o.id = ou.oferta_id WHERE ou.usuario_id = ANY(CAST(:u AS uuid[]))"), de_quien)}
+    lapidas = set(c.execute(text(
+        "SELECT notion_page_id FROM ofertas_notion WHERE notion_page_id = ANY(:p) "
+        "AND usuario_id IS NULL AND oferta_usuaria_id IS NULL AND NOT ambigua"),
+        {"p": [p for p, _, _ in plan.puente]}).scalars())
+    return filas_borradas(plan, huellas, lapidas, existentes)
+
+
+def copiar(c, plan: Plan) -> tuple[dict, set]:
+    """Write the plan in the order of the design. Returns (url key -> catalogue offer id, the
+    (url key, user id) rows skipped because she deleted them)."""
     catalogo = CatalogoOfertas(c)
     ofertas = {}
     for clave, campos in plan.ofertas.items():
@@ -278,8 +304,10 @@ def copiar(c, plan: Plan) -> dict:
         ofertas[clave], _ = catalogo.obtener_o_crear(
             resto.pop("url", None), resto.pop("empresa"), resto.pop("puesto"), **resto)
 
+    borradas = _borradas(c, plan)
+    vivas = {k: fila for k, fila in plan.filas.items() if k not in borradas}
     filas = {}
-    for (clave, usuaria), fila in plan.filas.items():
+    for (clave, usuaria), fila in vivas.items():
         personal = dict(fila["personal"])
         if fila["correcciones"]:
             personal["correcciones"] = json.dumps(fila["correcciones"], ensure_ascii=False)
@@ -289,12 +317,15 @@ def copiar(c, plan: Plan) -> dict:
                                        {"usuario_id": usuaria, "oferta_id": ofertas[clave]}, personal)
 
     for page_id, clave, usuaria in plan.puente:  # an ambiguous page points at no row (D9)
+        ambigua = usuaria is None
+        if (clave, usuaria) in borradas:  # a new page of a deleted row is born a tombstone (D21)
+            usuaria = None
         c.execute(text(
             "INSERT INTO ofertas_notion (notion_page_id, usuario_id, oferta_usuaria_id, ambigua) "
             "VALUES (:p, :u, :f, :a) ON CONFLICT (notion_page_id) DO NOTHING"),
-            {"p": page_id, "u": usuaria, "f": filas.get((clave, usuaria)), "a": usuaria is None})
+            {"p": page_id, "u": usuaria, "f": filas.get((clave, usuaria)), "a": ambigua})
 
-    for (clave, usuaria), fila in plan.filas.items():
+    for (clave, usuaria), fila in vivas.items():
         if fila["candidatura"] is None:
             continue
         candidatura = _crear(c, "candidaturas", {"oferta_usuaria_id": filas[clave, usuaria]},
@@ -305,7 +336,7 @@ def copiar(c, plan: Plan) -> dict:
             _crear(c, "documentos", {"candidatura_id": candidatura, "tipo": doc["tipo"]}, {**dueno, **resto})
         for tipo, fecha in fila["eventos"]:
             _crear(c, "eventos", {"candidatura_id": candidatura, "tipo": tipo, "fecha": fecha}, dueno)
-    return ofertas
+    return ofertas, borradas
 
 
 def copiar_huellas(c, plan: Plan, eliminadas, veronica_id: str) -> list[str]:
@@ -342,9 +373,11 @@ def copiar_vectores(c, plan: Plan, ofertas: dict) -> int:
                      {"i": list(ofertas.values())}).scalar_one()
 
 
-def comprobar_recuento(c, plan: Plan) -> Counter:
-    """Compare what the database holds with what the pages say, or stop (R15)."""
-    esperado = Counter((u, fila["personal"]["estado"]) for (_, u), fila in plan.filas.items())
+def comprobar_recuento(c, plan: Plan, borradas: set) -> Counter:
+    """Compare what the database holds with what the pages say, or stop (R15). The rows she
+    deleted are not expected."""
+    esperado = Counter((u, fila["personal"]["estado"]) for (clave, u), fila in plan.filas.items()
+                       if (clave, u) not in borradas)
     real = {(u, e): n for u, e, n in c.execute(text(
         "SELECT usuario_id::text, estado, count(*) FROM ofertas_usuaria "
         "WHERE usuario_id = ANY(CAST(:u AS uuid[])) GROUP BY 1, 2"),
@@ -373,12 +406,13 @@ def migrar(c, paginas_ofertas, paginas_usuarias, *, veronica_email: str, elimina
     vivas = [p for p in paginas_ofertas if not (p.get("archived") or p.get("in_trash"))]
     plan = planificar([traducir_ficha(p, mapa, veronica) for p in vivas])
 
-    ofertas = copiar(c, plan)
+    ofertas, borradas = copiar(c, plan)
     omitidas = copiar_huellas(c, plan, eliminadas, veronica)
     vectores = copiar_vectores(c, plan, ofertas)
-    esperado = comprobar_recuento(c, plan)
+    esperado = comprobar_recuento(c, plan, borradas)
     return {
-        "paginas": len(vivas), "ofertas": len(ofertas), "filas": len(plan.filas),
+        "paginas": len(vivas), "ofertas": len(ofertas), "filas": len(plan.filas) - len(borradas),
+        "omitidas": {"skipped: deleted by the user": len(borradas)},
         "por_usuaria_y_estado": [[u, e, n] for (u, e), n in sorted(esperado.items())],
         "sin_relacion": plan.sin_relacion,
         "ambiguas": [p for p, _, u in plan.puente if u is None],

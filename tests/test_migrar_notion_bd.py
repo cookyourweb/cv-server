@@ -11,6 +11,7 @@ from sqlalchemy import text
 import base_de_datos
 import embeddings
 import notion
+from repositorio_candidaturas import RepositorioCandidaturas
 from test_migracion_0001 import c, motor  # noqa: F401
 from test_migrar_notion import ANA_NOTION, VERO_NOTION, migrar, paginas
 
@@ -127,6 +128,96 @@ def test_deleted_offers_leave_a_footprint_only_when_no_live_page_holds_them(c, c
     assert filas(c, "SELECT usuario_id::text, url_normalizada FROM huellas_eliminadas") == [
         (cuentas.ids["vero"], "https://acme.test/old")]
     assert informe["huellas"] == 1 and informe["huellas_omitidas"] == ["2", "3"]
+
+
+# --- D21: a re-run never brings back what she deleted in the panel --------------------------------
+
+JOBS_7 = "https://acme.test/jobs/7"  # the fixture row with application and events
+JOBS_1 = "https://acme.test/jobs/1"
+
+
+def eliminar(c, usuario, url):  # noqa: F811
+    """The panel delete: the real repository path."""
+    repo = RepositorioCandidaturas(c, usuario)
+    fila = next(f["id"] for f in repo.listar() if f["url_normalizada"] == url)
+    assert repo.eliminar(fila)
+    return repo
+
+
+def de(c, usuario, url):  # noqa: F811
+    return len([f for f in RepositorioCandidaturas(c, usuario).listar() if f["url_normalizada"] == url])
+
+
+def puente(c, page_id):  # noqa: F811
+    return filas(c, "SELECT usuario_id, oferta_usuaria_id, ambigua FROM ofertas_notion "
+                    "WHERE notion_page_id = :p", p=page_id)
+
+
+def test_a_deleted_offer_does_not_come_back_on_a_second_run(c, cuentas):  # noqa: F811
+    vero = cuentas.ids["vero"]
+    primero = copiar(c, cuentas)
+    assert primero["omitidas"] == {"skipped: deleted by the user": 0}
+    eliminar(c, vero, JOBS_7)
+    antes = volcado(c)  # includes the tombstone and no application, documents or events of that row
+
+    informe = copiar(c, cuentas)
+
+    assert de(c, vero, JOBS_7) == 0
+    assert volcado(c) == antes
+    assert informe["omitidas"] == {"skipped: deleted by the user": 1}
+    assert informe["filas"] == primero["filas"] - 1
+    assert sum(n for _, _, n in informe["por_usuaria_y_estado"]) == informe["filas"]
+
+
+def test_the_tombstone_holds_when_the_page_changes_url(c, cuentas):  # noqa: F811
+    vero = cuentas.ids["vero"]
+    copiar(c, cuentas, "ficha_normal")
+    eliminar(c, vero, JOBS_1)
+    cambiada = paginas("ficha_normal")
+    cambiada[0]["properties"]["Link oferta"]["url"] = "https://acme.test/jobs/1-moved"
+
+    informe = migrar.migrar(c, cambiada, cuentas.usuarias, veronica_email=cuentas.email_vero)
+
+    assert RepositorioCandidaturas(c, vero).listar() == []
+    assert informe["filas"] == 0 and informe["omitidas"] == {"skipped: deleted by the user": 1}
+    assert puente(c, "00000001000040008000000000000001") == [(None, None, False)]
+
+
+def test_a_new_page_of_a_deleted_offer_is_linked_to_nothing(c, cuentas):  # noqa: F811
+    vero = cuentas.ids["vero"]
+    copiar(c, cuentas, "ficha_normal")
+    eliminar(c, vero, JOBS_1)
+    repetida = paginas("ficha_normal")
+    repetida[0]["id"] = "00000099-0000-4000-8000-000000000099"
+
+    informe = migrar.migrar(c, repetida, cuentas.usuarias, veronica_email=cuentas.email_vero)
+
+    assert de(c, vero, JOBS_1) == 0
+    assert informe["omitidas"] == {"skipped: deleted by the user": 1}
+    assert puente(c, "00000099000040008000000000000099") == [(None, None, False)]
+
+
+def test_one_user_deleting_a_shared_page_keeps_the_other_row(c, cuentas):  # noqa: F811
+    vero, ana = cuentas.ids["vero"], cuentas.ids["ana"]
+    copiar(c, cuentas, "dos_usuarias")  # ambiguous page: no tombstone, only her footprint
+    url = RepositorioCandidaturas(c, vero).listar()[0]["url_normalizada"]
+    eliminar(c, vero, url)
+
+    informe = copiar(c, cuentas, "dos_usuarias")
+
+    assert (de(c, vero, url), de(c, ana, url)) == (0, 1)
+    assert informe["filas"] == 1 and informe["omitidas"] == {"skipped: deleted by the user": 1}
+
+
+def test_a_restored_row_is_counted_again(c, cuentas):  # noqa: F811
+    vero = cuentas.ids["vero"]
+    copiar(c, cuentas, "ficha_normal")
+    assert eliminar(c, vero, JOBS_1).restaurar(JOBS_1)  # the tombstone stays behind
+
+    informe = copiar(c, cuentas, "ficha_normal")
+
+    assert de(c, vero, JOBS_1) == 1
+    assert informe["filas"] == 1 and informe["omitidas"] == {"skipped: deleted by the user": 0}
 
 
 # --- the command: a fake Notion that only reads ---------------------------------------------------

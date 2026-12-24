@@ -119,9 +119,10 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 - [x] 4.6 Implementar `scripts/migrar_notion.py` con los 7 upserts en orden del diseño → VERDE.
 - [x] 4.7 Test: fallo en la copia no incluye cadena de conexión ni token (R34).
 - [x] 4.8 **Mutación**: recuento sin desglose por usuaria → un test cae.
+- [x] 4.10 **Corrección**: una segunda ejecución recreaba la fila eliminada en el panel. Con huella `(usuaria, url)` o lápida de la página (D21) se omiten fila, candidatura, documentos y eventos, no entran en el recuento y el informe los cuenta en `omitidas` («skipped: deleted by the user»). Tests puro y de BD; mutaciones en rojo.
 - [ ] 4.9 [VERO] Dar el token de **solo lectura** de Notion (local, nunca en el repo) y la ruta de `eliminadas.json`; la agente ejecuta el simulacro sobre una rama nueva de Neon y revisan el informe juntos (cuántas fichas con varias usuarias/ambiguas, si aparece `Oferta recibida`: preguntas abiertas del diseño).
 
-**Bloqueo antes de `--aplicar` (hallado en F1-4)**: en `0011`, el `ON DELETE SET NULL` de `ofertas_notion` viola su propio `CHECK ((oferta_usuaria_id IS NULL) = ambigua)`; borrar una fila personal copiada (o la cuenta) falla. Hay que corregirlo con una migración nueva antes del corte.
+**Bloqueo antes de `--aplicar` (hallado en F1-4)**: en `0011`, el `ON DELETE SET NULL` de `ofertas_notion` viola su propio `CHECK ((oferta_usuaria_id IS NULL) = ambigua)`; borrar una fila personal copiada (o la cuenta) falla. Hay que corregirlo con una migración nueva antes del corte. **Resuelto** con `0012` (F1-2b).
 
 **Ficheros**: `scripts/migrar_notion.py`, `tests/fixtures/notion/*.json`, `tests/test_migrar_notion.py`. **~390 líneas** (fixtures aparte no cuentan como lógica). **Verificar**: `pytest -q`; simulacro con código 0 e informe revisado. **Vuelta atrás**: revertir; solo escribe en ramas de simulacro.
 
