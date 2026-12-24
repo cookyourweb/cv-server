@@ -23,8 +23,19 @@ def test_procfile_starts_uvicorn_with_the_agreed_flags():
     assert cmd[cmd.index("--port") + 1] == "$PORT"
     assert cmd[cmd.index("--workers") + 1] == "1"
     assert cmd[cmd.index("--timeout-graceful-shutdown") + 1] == "20"
-    assert "--proxy-headers" in cmd
-    assert "--forwarded-allow-ips=*" in cmd
+
+
+def test_procfile_does_not_trust_forwarded_headers_from_anyone():
+    """--forwarded-allow-ips='*' let any client set request.client.host through X-Forwarded-For.
+
+    Render's proxy has no published address range to trust instead, and nothing in the app
+    needs the forwarded scheme or IP: the client IP comes from CF-Connecting-IP
+    (limite_peticiones) and the OAuth URLs from configuration. So the socket address stays the
+    proxy's: useless to identify a client, but impossible to forge.
+    """
+    cmd = _procfile()
+    assert "--proxy-headers" not in cmd
+    assert not any(a.startswith("--forwarded-allow-ips") for a in cmd)
 
 
 def test_procfile_has_no_per_request_timeout():
@@ -44,6 +55,8 @@ def test_dockerfile_uses_one_worker_and_graceful_shutdown():
 
 def test_changelog_documents_the_dashboard_start_command_and_the_rollback():
     texto = (RAIZ / "CHANGELOG.md").read_text()
-    assert ("uvicorn api:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers "
-            "--forwarded-allow-ips='*' --timeout-graceful-shutdown 20") in texto
+    assert ("uvicorn api:app --host 0.0.0.0 --port $PORT --workers 1 "
+            "--timeout-graceful-shutdown 20") in texto
+    comandos = [l for l in texto.splitlines() if "uvicorn api:app" in l]
+    assert comandos and not any("--forwarded-allow-ips" in l for l in comandos)
     assert "gunicorn server:app --bind 0.0.0.0:$PORT --timeout 120" in texto

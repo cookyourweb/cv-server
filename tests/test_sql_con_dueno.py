@@ -13,7 +13,8 @@ import pytest
 
 RAIZ = Path(__file__).resolve().parent.parent
 MODULOS = ("repositorio.py", "cuota.py", "vectores.py", "usuarias.py", "extraccion.py",
-           "mcp_remoto/trabajos_almacen.py", "mcp_remoto/almacen.py", "mcp_remoto/identidad.py")
+           "mcp_remoto/trabajos_almacen.py", "mcp_remoto/almacen.py", "mcp_remoto/identidad.py",
+           "repositorio_candidaturas.py", "catalogo_ofertas.py")
 SQL = re.compile(r"^\s*(SELECT|INSERT|UPDATE|DELETE|WITH)\b", re.IGNORECASE)
 
 # (file, unique fragment of the statement) -> why it does not filter by owner.
@@ -90,3 +91,17 @@ def test_every_exception_still_matches_a_statement():
     vistas = {(m, f) for m in MODULOS for _, t in _sentencias(m) for (mm, f) in EXCEPCIONES if mm == m and f in t}
     huerfanas = set(EXCEPCIONES) - vistas
     assert not huerfanas, f"exceptions that match no statement: {sorted(huerfanas)}"
+
+
+def test_the_scanner_knows_the_personal_layer_and_reads_the_new_repository():
+    """F1-3: the new personal tables are owner-scoped, and the repository really holds SQL on them."""
+    assert {"ofertas_usuaria", "candidaturas", "documentos", "eventos", "huellas_eliminadas"} <= _tablas_con_dueno()
+    sobre_personales = [t for _, t in _sentencias("repositorio_candidaturas.py")
+                        if _tabla_mencionada(t, _tablas_con_dueno())]
+    assert len(sobre_personales) >= 8
+
+
+def test_the_catalogue_is_the_only_module_allowed_to_touch_ofertas_without_an_owner():
+    """`ofertas` has no owner column: the catalogue must not mention any personal table."""
+    personales = _tablas_con_dueno()
+    assert not [t for _, t in _sentencias("catalogo_ofertas.py") if _tabla_mencionada(t, personales)]

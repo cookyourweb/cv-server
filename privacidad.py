@@ -21,6 +21,10 @@ import traceback
 
 _BIBLIOTECAS = ("pypdf", "docx", "lxml", "PIL", "fontTools")
 
+# At DEBUG, urllib3 logs every request line ("GET /search?...&api_key=..."). SerpApi only takes
+# its key in the URL, so urllib3 never logs below WARNING, whatever the root level is.
+logging.getLogger("urllib3").setLevel(logging.WARNING)
+
 
 def silenciar_bibliotecas() -> None:
     """Raise the level of the parsing libraries' loggers above CRITICAL."""

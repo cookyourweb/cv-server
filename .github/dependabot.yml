@@ -1,0 +1,26 @@
+# Weekly PRs to update dependencies, so security fixes arrive without anyone remembering.
+# Grouped to keep the noise to one PR per ecosystem per week.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # The web stack moves together: FastAPI pins starlette, and sse-starlette and mcp pin it
+      # too. Its own PR, so a breaking change there does not hide among routine bumps.
+      web-stack:
+        patterns: ["fastapi", "starlette", "sse-starlette", "mcp", "uvicorn"]
+      python:
+        patterns: ["*"]
+        exclude-patterns: ["fastapi", "starlette", "sse-starlette", "mcp", "uvicorn"]
+        update-types: ["minor", "patch"]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

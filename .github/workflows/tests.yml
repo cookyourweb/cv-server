@@ -54,3 +54,20 @@ jobs:
         # conftest.py inyecta credenciales dummy: los tests mockean las llamadas
         # externas y no tocan Notion, Drive ni ningun LLM.
         run: pytest -q
+
+  # Known vulnerabilities in the pinned dependencies. Before this job nobody looked, and on
+  # 22-dic-2026 there were 52 advisories in 8 packages. It fails the PR on any new one.
+  pip-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Audit requirements.txt
+        # No ignores: any known vulnerability in a pinned dependency fails the build.
+        run: |
+          pip install pip-audit
+          pip-audit -r requirements.txt
