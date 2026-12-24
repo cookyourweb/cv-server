@@ -13,7 +13,8 @@ import os
 from pathlib import Path
 from datetime import datetime, timezone
 
-from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, Security, UploadFile
+from fastapi.security import HTTPBearer
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -178,8 +179,16 @@ def _autorizar_invitada(identidad):
         return False
 
 
-def get_current_user(authorization: str = Header(default="")):
+# Solo para OpenAPI: hace que Swagger (/docs) muestre el boton "Authorize" y mande
+# "Authorization: Bearer <token>". auto_error=False: no valida nada; la regla sigue
+# siendo la de `identificar`, que recibe la cabecera cruda (paridad con Flask).
+_token_de_google = HTTPBearer(auto_error=False, scheme_name="TokenDeGoogle",
+                              description="ID token de Google (el que usa el panel). Caduca en ~1 h.")
+
+
+def get_current_user(request: Request, _documentado=Security(_token_de_google)):
     """Resuelve la identidad y el usuario_id de Neon a partir del token de Google."""
+    authorization = request.headers.get("authorization", "")
     try:
         identidad = server.identificar(authorization, server.CONFIG_OIDC, server.CLAVES,
                                      autorizar=_autorizar_invitada)
