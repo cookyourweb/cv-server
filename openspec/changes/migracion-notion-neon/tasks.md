@@ -19,6 +19,7 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 | F1-0 | Copias previas | — | previa |
 | F1-1 | Spec + diseño + tareas | — | previa |
 | F1-2 | Esquema `0011` | F1-0 | A |
+| F1-2b | Esquema `0012` (lápida en `ofertas_notion`) | F1-2 | A |
 | F1-3 | Catálogo y repositorios | F1-2 | A |
 | F1-4 | Script de copia + simulacro | F1-3 | A |
 | F1-5a | Puerto `fuente_datos` + usuarias | F1-3 | A |
@@ -72,6 +73,19 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 - [x] 2.8 [VERO] Aplicar `0011` en Neon (tras 0.5) y comprobar `alembic current` = 0011. (Hecho 23-dic: «OK: 0011 aplicada».)
 
 **Ficheros**: `migraciones/versions/0011_*.py`, `tests/test_migracion_0011.py`, `tests/test_aislamiento_usuarias.py`. **~220 líneas.** **Verificar**: `pytest -q`; `alembic upgrade head && alembic downgrade -1` en la base de pruebas. **Vuelta atrás**: `alembic downgrade 0010` (o rama `pre-0011`); es aditiva, nada existente depende de ella.
+
+---
+
+## F1-2b Esquema `0012_ofertas_notion_lapida` (arreglo de `0011`)
+
+**Objetivo**: poder borrar una oferta copiada o su cuenta (D21). **Depende de** F1-2. **Antes de** la copia (F1-4 `--aplicar`) y del borrado desde el panel (F1-8b).
+
+- [x] 2b.1 **Test primero** (`tests/test_migracion_0012.py`): sobre `0011`, borrar la fila personal enlazada o la cuenta falla por `ofertas_notion_check` (ROJO).
+- [x] 2b.2 Migración `0012` → VERDE; ida y vuelta, y `downgrade` que se niega si hay lápidas.
+- [x] 2b.3 **Mutación**: dejar el `CHECK` antiguo, o quitar la guarda del `downgrade` → tests en rojo.
+- [ ] 2b.4 [VERO] Aplicar `0012` en Neon y comprobar `alembic current` = 0012.
+
+**Ficheros**: `migraciones/versions/0012_*.py`, `tests/test_migracion_0012.py`. **Vuelta atrás**: `alembic downgrade 0011_catalogo_y_capa_usuaria` (solo sin lápidas).
 
 ---
 
@@ -264,8 +278,8 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 
 **Objetivo**: Notion deja de usarse del todo; todo vive solo en Neon. **Cubre**: R32. **No se fusiona antes de 7 días desde F1-10 y sin OK de Vero.**
 
-- [ ] 11a.1 **Tests primero**: ningún módulo contiene escrituras a Notion (test textual); no existe `FUENTE_DATOS` ni `fuente_notion.py`; `0012` borra `embeddings_oferta` (ida y vuelta).
-- [ ] 11a.2 Borrar `fuente_notion.py`, escrituras de `notion.py`, `FUENTE_DATOS` (queda solo Postgres), migración `0012` → VERDE; `ofertas_notion` se conserva hasta H2 + 30 días.
+- [ ] 11a.1 **Tests primero**: ningún módulo contiene escrituras a Notion (test textual); no existe `FUENTE_DATOS` ni `fuente_notion.py`; `0013` borra `embeddings_oferta` (ida y vuelta).
+- [ ] 11a.2 Borrar `fuente_notion.py`, escrituras de `notion.py`, `FUENTE_DATOS` (queda solo Postgres), migración `0013` → VERDE; `ofertas_notion` se conserva hasta H2 + 30 días.
 - [ ] 11a.3 [VERO] Revocar el token de escritura (gestor) y el de lectura; actualizar `SECRETOS.md` (columna «Tras F1-11»). Verificar `/maquina/salud` y `/health`.
 
 **Ficheros**: ver «Ficheros» del diseño (F1-11a). **~400 líneas, casi todo borrado.** **Verificar**: `pytest -q`; humo completo. **Vuelta atrás**: revertir el PR (tokens revocados no vuelven: por eso va tras los 7 días y con OK).
