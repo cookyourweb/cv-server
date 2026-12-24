@@ -35,6 +35,7 @@ from docx.shared import Pt, RGBColor
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 
 # Búsqueda de ofertas reales (Fase 3.0)
+import limite_peticiones
 from real_jobs import buscar_ofertas_reales
 
 # ─────────────────────────────────────────────
@@ -426,14 +427,16 @@ def _rechazo_de_cuota(rechazada) -> tuple:
     return estado, mensaje, extra
 
 
+def clave_maquina_valida(recibida: str) -> bool:
+    """Constant-time check of the machine key. Shared by the routes and the request limit."""
+    return bool(CLAVE_MAQUINA) and hmac.compare_digest((recibida or "").encode(), CLAVE_MAQUINA.encode())
+
+
 def requiere_clave_maquina(vista):
     """Solo deja pasar a quien trae la clave de maquina en X-Clave-Maquina."""
     @wraps(vista)
     def protegida(*args, **kwargs):
-        recibida = request.headers.get("X-Clave-Maquina", "")
-        if not CLAVE_MAQUINA or not hmac.compare_digest(
-            recibida.encode(), CLAVE_MAQUINA.encode()
-        ):
+        if not clave_maquina_valida(request.headers.get("X-Clave-Maquina", "")):
             return jsonify({"ok": False, "error": "no autorizado"}), 401
         return vista(*args, **kwargs)
     protegida.exige_clave_maquina = True  # lo comprueba tests/test_rutas_de_maquina.py
@@ -1736,6 +1739,31 @@ def _origen_permitido(origen: str) -> bool:
     if origen in ORIGENES_PERMITIDOS:
         return True
     return _ORIGENES_PREVIEW.fullmatch(origen) is not None
+
+
+@app.before_request
+def limitar_peticiones():
+    """Per-IP request limit (limite_peticiones). A 429 with Retry-After when exceeded."""
+    if request.method == "OPTIONS":
+        return None
+    espera = limite_peticiones.esperar_antes_de(
+        request.path,
+        limite_peticiones.ip_del_cliente(request.headers, request.remote_addr),
+        clave_maquina_valida(request.headers.get("X-Clave-Maquina", "")),
+    )
+    if espera is None:
+        return None
+    respuesta = jsonify({"ok": False, "error": limite_peticiones.MENSAJE_429})
+    respuesta.status_code = 429
+    respuesta.headers["Retry-After"] = str(espera)
+    return respuesta
+
+
+@app.after_request
+def cabeceras_de_seguridad(respuesta):
+    for nombre, valor in limite_peticiones.cabeceras_de_seguridad(respuesta.mimetype).items():
+        respuesta.headers.setdefault(nombre, valor)
+    return respuesta
 
 
 @app.after_request

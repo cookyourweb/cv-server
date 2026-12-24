@@ -118,3 +118,13 @@ def _sin_base_de_datos_de_servicio(monkeypatch):
     """No test may reach the service database by accident: the legacy (no database)
     mode is the default, and a test that wants a database sets DATABASE_URL itself."""
     monkeypatch.delenv("DATABASE_URL", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _limite_de_peticiones_limpio():
+    """The per-IP request limit is process-wide state, and every test client comes from the same
+    address. Without this, the suite would start getting 429s after 60 requests."""
+    import limite_peticiones
+    limite_peticiones.reiniciar()
+    yield
+    limite_peticiones.reiniciar()

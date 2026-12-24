@@ -18,6 +18,7 @@ from fastapi.security import HTTPBearer
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
+import limite_peticiones
 import server
 import usuarias
 import cuota
@@ -69,21 +70,26 @@ def _aplica_cors(origen: str, ruta: str) -> bool:
     return bool(origen) and server._origen_permitido(origen) and bool(server._RUTAS_CON_CORS.match(ruta))
 
 
-@app.middleware("http")
-async def _cabeceras_cors(request: Request, call_next):
+def _poner_cors(request: Request, respuesta: Response) -> Response:
+    """CORS headers for a panel origin. Also used by the request limit, whose 429 is answered
+    before this middleware runs: without them the browser hides the 429 from the panel."""
     origen = request.headers.get("origin")
-    con_cors = _aplica_cors(origen, request.url.path)
-    if con_cors and request.method == "OPTIONS":
-        respuesta = Response(status_code=200)
-    else:
-        respuesta = await call_next(request)
-    if con_cors:
+    if _aplica_cors(origen, request.url.path):
         respuesta.headers["Access-Control-Allow-Origin"] = origen
         respuesta.headers["Vary"] = "Origin"
         if request.method == "OPTIONS":
             respuesta.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
             respuesta.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type"
     return respuesta
+
+
+@app.middleware("http")
+async def _cabeceras_cors(request: Request, call_next):
+    if request.method == "OPTIONS" and _aplica_cors(request.headers.get("origin"), request.url.path):
+        respuesta = Response(status_code=200)
+    else:
+        respuesta = await call_next(request)
+    return _poner_cors(request, respuesta)
 
 
 _PORTADA = Path(__file__).parent / "templates" / "inicio.html"
@@ -864,3 +870,29 @@ def montar_mcp(destino=None, entorno=None) -> bool:
 
 
 montar_mcp()
+
+
+
+# Request limit and security headers: same rules as Flask (server.limitar_peticiones and
+# server.cabeceras_de_seguridad), from the same module. Registered LAST on purpose: in
+# Starlette the last middleware is the outermost, so a 429 never reaches the routes and every
+# response, CORS preflights and 429s included, gets the security headers.
+@app.middleware("http")
+async def _limite_y_cabeceras_de_seguridad(request: Request, call_next):
+    espera = None
+    if request.method != "OPTIONS":
+        espera = limite_peticiones.esperar_antes_de(
+            request.url.path,
+            limite_peticiones.ip_del_cliente(request.headers, request.client.host if request.client else None),
+            server.clave_maquina_valida(request.headers.get("x-clave-maquina", "")),
+        )
+    if espera is not None:
+        respuesta = _poner_cors(request, JSONResponse(
+            {"ok": False, "error": limite_peticiones.MENSAJE_429},
+            status_code=429, headers={"Retry-After": str(espera)}))
+    else:
+        respuesta = await call_next(request)
+    tipo = (respuesta.headers.get("content-type") or "").split(";")[0]
+    for nombre, valor in limite_peticiones.cabeceras_de_seguridad(tipo).items():
+        respuesta.headers.setdefault(nombre, valor)
+    return respuesta
