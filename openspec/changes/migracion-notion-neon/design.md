@@ -75,6 +75,7 @@ Siglas: **RLS** (Row-Level Security, filtros por fila que aplica Postgres). **FK
 | **D18** | **Dedup entre días** | `crear_para_usuaria` devuelve `(id, nueva)`; `/buscar-para-usuaria` devuelve `ofertas_nuevas[]` solo con las nuevas y los datos del correo. En Fase A con el adaptador de Notion se acepta el comportamiento actual (no se invierte en Notion) | Consultar Notion por URL antes de crear (más código que se borra en F1-11) |
 | **D20** | **El cron «Revisar Aprobadas» muere con Notion** | Fase A: se mantiene (Notion no avisa de un Aprobado a mano). Fase B: tras el corte sigue publicado pero ocioso durante los 7 días de vuelta atrás (en Postgres el listado sale vacío y «n8n no se toca» sigue siendo verdad: si hay vuelta atrás, Aprobado a mano vuelve a ser posible y el cron lo cubre). **Se borra en F1-11b**, junto con `GET /maquina/ofertas?estado=`, `FuenteOfertas.por_estado` y la excepción de R21. Tras el corte, `acciones/aprobar` 200 → generar CV/carta en la misma ejecución | Borrarlo en F1-10 (rompe la vuelta atrás: aprobar a mano en Notion dejaría de generar CV). Mantenerlo para siempre (listado cruzando inquilinas sin motivo, 96 llamadas/día de salud + consulta) |
 | **D19** | **Generación por oferta** | `/generar-cv` y `/generar-carta` aceptan `oferta_id`: cv-server lee la oferta y la dueña del almacén e ignora email/empresa/puesto del cuerpo. Sin `oferta_id` y con 2+ usuarias → 422. `guardar_link_cv` escribe por id, nunca por empresa + puesto | Seguir pasando el email desde n8n con la cuenta de Vero de reserva |
+| **D21** | **Fila personal borrada: el mapeo queda como lápida** (24-dic, migración `0012`) | Borrar una fila de `ofertas_usuaria` (panel o baja de la cuenta) conserva la fila de `ofertas_notion` con `usuario_id` y `oferta_usuaria_id` a NULL y `ambigua = false`. Tres estados: enlazada, ambigua (NULL + `ambigua`) y borrada (NULL sin `ambigua`). El enlace viejo responde el mismo 404 que un id desconocido (R22); la copia sabe que esa página ya se trató y no recrea la fila. No queda ningún identificador de la usuaria. El `downgrade` de `0012` se niega si hay lápidas | `ON DELETE CASCADE` (pierde la trazabilidad de R13 y una repetición de la copia trataría la página como nueva). Marcarla `ambigua` (daría 409 y aviso al admin por algo que la usuaria borró). Quitar la FK para guardar el id borrado (se pierde la garantía de dueña). `0011` tal cual: su `CHECK` rechazaba el borrado |
 
 ## Esquema `0011_catalogo_y_capa_usuaria`
 
@@ -149,6 +150,7 @@ CREATE TABLE ofertas_notion (
   FOREIGN KEY (oferta_usuaria_id, usuario_id) REFERENCES ofertas_usuaria (id, usuario_id) ON DELETE SET NULL);
 ```
 
+- **`0012_ofertas_notion_lapida`** (D21) sustituye el `CHECK` de `ofertas_notion` por `CHECK (NOT ambigua OR oferta_usuaria_id IS NULL)`. El DDL de arriba es el de `0011`, ya aplicado en producción.
 - **`ON DELETE RESTRICT` en `oferta_id`**: borrar del catálogo nunca se lleva la fila personal de nadie.
 - **Eliminar desde el panel** borra la fila personal y escribe `huellas_eliminadas`; restaurar la recrea.
 - **`downgrade`**: `DROP` en orden inverso; se niega si `ofertas_usuaria` tiene filas de más de una usuaria (como `0010`).
@@ -232,7 +234,7 @@ Todas bajo `/maquina`, con un `APIRouter(dependencies=[requiere_clave_maquina])`
 
 La petición solo trae `id`. Solución:
 
-1. Al copiar, cada página deja una fila en `ofertas_notion`: con una usuaria, su fila; sin relación, la de Verónica; con varias, la cuyo email coincide con `Email Enviado`, o si no con `Email usuario`; si no coincide ninguna o coinciden varias → `ambigua`.
+1. Al copiar, cada página deja una fila en `ofertas_notion`: con una usuaria, su fila; sin relación, la de Verónica; con varias, la cuyo email coincide con `Email Enviado`, o si no con `Email usuario`; si no coincide ninguna o coinciden varias → `ambigua`. Si después se borra la fila personal, el mapeo queda como lápida (D21).
 2. n8n pasa el id tal cual a `/maquina/ofertas/{id}`; cv-server lo resuelve. Ambigua → 409, página genérica y aviso al admin.
 3. Los correos enviados en Fase A siguen llevando ids de Notion (`ofertas_notion` los cubre); los posteriores al corte, uuid. `ofertas_notion` se conserva hasta H2 + 30 días.
 
@@ -304,6 +306,7 @@ La petición solo trae `id`. Solución:
 | Fichero | Acción | PR |
 |---|---|---|
 | `migraciones/versions/0011_catalogo_y_capa_usuaria.py`, `tests/test_migracion_0011.py`, `tests/test_aislamiento_usuarias.py` | Crear / ampliar | F1-2 |
+| `migraciones/versions/0012_ofertas_notion_lapida.py`, `tests/test_migracion_0012.py` | Crear | F1-2b |
 | `catalogo_ofertas.py`, `repositorio_candidaturas.py` (con `transicion`), `tests/test_repositorio_candidaturas.py`, `tests/test_sql_con_dueno.py` | Crear / ampliar | F1-3 |
 | `scripts/migrar_notion.py`, `tests/fixtures/notion/*.json`, `tests/test_migrar_notion.py` | Crear | F1-4 |
 | `fuente_datos.py`, `fuente_notion.py`, `fuente_postgres.py` (usuarias), `server.py:553-563,942,1332,1810`, `api.py:290`, `mcp_remoto/*` (`sin_perfil`) | Crear / modificar | F1-5a |
@@ -313,7 +316,7 @@ La petición solo trae `id`. Solución:
 | buscartrabajo `workflows/PROD/workflow.json`, `nodes/*.js`, `credenciales/n8n.json`, test estructural | Modificar | F1-7 |
 | `rutas_ofertas.py` (panel), panel-empleo `ofertas/*` (sin `desde-notion.ts`) | Modificar | F1-8a/b |
 | `docs/RUNBOOK-corte-notion.md`, `scripts/exportar_a_notion.py` | Crear | F1-9 |
-| `fuente_notion.py`, las escrituras de `notion.py`, `embeddings_oferta` (`0012`), `FUENTE_DATOS` | Borrar | F1-11a |
+| `fuente_notion.py`, las escrituras de `notion.py`, `embeddings_oferta` (`0013`), `FUENTE_DATOS` | Borrar | F1-11a |
 | `GET /maquina/ofertas?estado=`, `por_estado`, excepción en `test_sql_con_dueno`; workflow.json: rama del cron de 15 min | Borrar | F1-11b |
 
 ## Estrategia de tests
