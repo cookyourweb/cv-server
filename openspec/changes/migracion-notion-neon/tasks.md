@@ -153,14 +153,20 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 
 **Objetivo**: ofertas en catálogo + capa personal; sin duplicados entre días. **Cubre**: R10, R18, R19 (embedding una vez), R41, R42.
 
-- [ ] 5b.1 **Tests primero** (parametrize): URL ya en `ofertas` encontrada por otra usuaria → no se descarga, solo se crea su fila personal (R18); misma URL al día siguiente → 0 filas nuevas y no sale en `ofertas_nuevas` (R41); URL conocida por otra usuaria → «nueva» para esta.
-- [ ] 5b.2 Tests de embeddings: URL conocida con huella igual → doble de embeddings sin llamadas (R19); mismo oferta para A y B → una sola llamada de embedding y dos filas; descripción cambiada → recalcula solo ese vector.
-- [ ] 5b.3 Tests `/generar-cv` y `/generar-carta`: con `oferta_id` de B y un cuerpo con otro email → perfil de B; sin `oferta_id` y 2+ usuarias → 422 (R42); `guardar_link_cv` por id, nunca por empresa + puesto.
-- [ ] 5b.4 Implementar `crear_para_usuaria -> (id, nueva)` en `fuente_postgres.py`; `api.py:376-447` devuelve `ofertas_nuevas[]`; `notion.py:385` por id → VERDE.
-- [ ] 5b.5 Test: con el adaptador de Notion se acepta el comportamiento actual (D18); documentado en el test.
-- [ ] 5b.6 **Mutaciones**: volver a buscar por empresa + puesto; quitar el JOIN de `posible_duplicada` → tests en rojo.
+- [x] 5b.1 **Tests primero** (parametrize): URL ya en `ofertas` encontrada por otra usuaria → no se descarga, solo se crea su fila personal (R18); misma URL al día siguiente → 0 filas nuevas y no sale en `ofertas_nuevas` (R41); URL conocida por otra usuaria → «nueva» para esta.
+- [x] 5b.2 Tests de embeddings: URL conocida con huella igual → doble de embeddings sin llamadas (R19); mismo oferta para A y B → una sola llamada de embedding y dos filas; descripción cambiada → recalcula solo ese vector.
+- [x] 5b.3 Tests `/generar-cv` y `/generar-carta`: con `oferta_id` de B y un cuerpo con otro email → perfil de B; sin `oferta_id` y 2+ usuarias → 422 (R42); `guardar_link_cv` por id, nunca por empresa + puesto.
+- [x] 5b.4 Implementar `crear_para_usuaria -> (id, nueva)` en `fuente_postgres.py`; `api.py:376-447` devuelve `ofertas_nuevas[]`; `notion.py:385` por id → VERDE.
+- [x] 5b.5 Test: con el adaptador de Notion se acepta el comportamiento actual (D18); documentado en el test.
+- [x] 5b.6 **Mutaciones**: volver a buscar por empresa + puesto; quitar el JOIN de `posible_duplicada` → tests en rojo.
 
 **Ficheros**: `fuente_postgres.py` (ofertas), `api.py`, `notion.py`, rutas de generación. **~350 líneas.** **Verificar**: `pytest -q`. **Vuelta atrás**: revertir; con `FUENTE_DATOS=notion` no cambia nada salvo `oferta_id` opcional.
+
+**Hecho (25-dic)**, en tres PR encadenados (búsqueda; oferta por id en los adaptadores; rutas). Notas (detalle en D24):
+- 5b.1 «no se descarga» se cumple por construcción: las fuentes devuelven la oferta entera, no hay descarga por oferta. El ranking no excluye las ya conocidas: un día puede traer 0 nuevas.
+- 5b.3 el 422 solo rige con `postgres`; con `notion` nada cambia para el n8n publicado.
+- El adaptador de Notion de las acciones `/maquina` (6a.6) sigue sin hacer: falta decidir dónde guarda Notion `intento_envio`.
+- Fuera de alcance: `/crear-oferta` y las rutas Flask de `server.py` no pasan por el puerto de ofertas.
 
 ---
 
