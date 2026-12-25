@@ -10,6 +10,8 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy import text
 
+import vectores
+
 _RASTREO = {"fbclid", "gclid", "msclkid", "ref", "refid", "trk", "trackingid", "mc_cid", "mc_eid"}
 _COLUMNAS = ("url", "descripcion", "ubicacion", "modalidad", "salario_publicado", "tipo_contrato",
              "idioma", "fuente", "fecha_publicacion", "contacto_nombre", "contacto_email",
@@ -59,6 +61,19 @@ class CatalogoOfertas:
         existente = self._c.execute(text("SELECT id FROM ofertas WHERE url_normalizada = :k"),
                                     {"k": clave}).scalar_one()
         return str(existente), False
+
+    def huella_de_vector(self, oferta_id, modelo: str) -> str | None:
+        """Fingerprint of the text embedded for this offer and model (D7), or None."""
+        return self._c.execute(text("SELECT huella FROM ofertas_embeddings WHERE oferta_id = :o AND modelo = :m"),
+                               {"o": str(oferta_id), "m": modelo}).scalar_one_or_none()
+
+    def guardar_vector(self, oferta_id, modelo: str, huella: str, vector: list[float]) -> None:
+        """One vector per offer and model, shared by everybody who has the offer (R19)."""
+        self._c.execute(text(
+            "INSERT INTO ofertas_embeddings (oferta_id, modelo, huella, vector) "
+            "VALUES (:o, :m, :h, CAST(:v AS vector)) ON CONFLICT (oferta_id, modelo) DO UPDATE SET "
+            "huella = EXCLUDED.huella, vector = EXCLUDED.vector, creado_en = now()"),
+            {"o": str(oferta_id), "m": modelo, "h": huella, "v": vectores.literal(vector)})
 
     def leer(self, oferta_id) -> dict | None:
         """La fila del catalogo por id; un id mal formado cuenta como inexistente."""

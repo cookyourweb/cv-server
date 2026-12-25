@@ -23,6 +23,19 @@ class UsuariasNotion:
         return self._crear(datos)
 
 
+class OfertasNotion:
+    campo_id = "notion_page_id"
+    etiqueta = "notion"
+
+    def __init__(self, crear=None):
+        self._crear = crear or notion.crear_oferta_en_notion
+
+    def crear_para_usuaria(self, usuaria: dict, oferta: dict, idioma: str) -> tuple[str | None, bool]:
+        """Always a new page, as before: Phase A does not look for it in Notion (D18)."""
+        pagina = self._crear(oferta, idioma, usuaria.get("notion_id", ""))
+        return (pagina.get("id") if isinstance(pagina, dict) else None) or None, True
+
+
 def _resumen(pagina: dict) -> dict:
     props = pagina.get("properties", {})
     return {

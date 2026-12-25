@@ -383,6 +383,14 @@ class BuscarParaUsuariaRequest(BaseModel):
     top_n: int = 5
 
 
+_CAMPOS_DEL_CORREO = ("empresa", "puesto", "link", "salario", "modalidad", "ubicacion", "tipo_contrato")
+
+
+def _oferta_para_correo(id_oferta: str, oferta: dict, idioma: str) -> dict:
+    """What the notification e-mail needs about a new offer (R41)."""
+    return {"id": id_oferta, "idioma": idioma, **{k: oferta.get(k, "") for k in _CAMPOS_DEL_CORREO}}
+
+
 @app.post("/buscar-para-usuaria", dependencies=[Depends(requiere_clave_maquina)])
 def buscar_para_usuaria(req: BuscarParaUsuariaRequest):
     if not base_de_datos.configurada():
@@ -423,25 +431,30 @@ def buscar_para_usuaria(req: BuscarParaUsuariaRequest):
         errores.append("busqueda de ofertas no disponible")
         resultado = {"ok": False, "ofertas": [], "total_encontradas": 0, "total_filtradas": 0}
 
-    usuario_notion_id = ""
+    duena = {"user_id": usuario_id, "notion_id": ""}
     if email:
         u = server.perfil_de(email)
         if u:
-            usuario_notion_id = u.get("notion_id", "")
+            duena["notion_id"] = u.get("notion_id", "")
 
+    almacen = server.ofertas_de_la_fuente()
     ofertas_creadas = 0
     notion_page_ids = []
+    ofertas_nuevas = []
     for oferta in (resultado.get("ofertas") or []):
         try:
             idioma = server.idioma_de_oferta(oferta.get("puesto", ""), oferta.get("descripcion", ""), oferta.get("empresa", ""))
-            page = server.crear_oferta_en_notion(oferta, idioma, usuario_notion_id)
-            pid = page.get("id", "") if isinstance(page, dict) else ""
-            if pid:
-                notion_page_ids.append(pid)
-                oferta["notion_page_id"] = pid
-            ofertas_creadas += 1
+            id_oferta, nueva = almacen.crear_para_usuaria(duena, oferta, idioma)
+            if id_oferta:
+                oferta[almacen.campo_id] = id_oferta
+                if almacen.campo_id == "notion_page_id":
+                    notion_page_ids.append(id_oferta)
+            if nueva:
+                ofertas_creadas += 1
+                if id_oferta:
+                    ofertas_nuevas.append(_oferta_para_correo(id_oferta, oferta, idioma))
         except Exception as e:
-            errores.append(f"notion: {oferta.get('empresa','?')}/{oferta.get('puesto','?')}")
+            errores.append(f"{almacen.etiqueta}: {oferta.get('empresa','?')}/{oferta.get('puesto','?')}")
 
     duracion_ms = int((time.monotonic() - inicio) * 1000)
     return {
@@ -450,6 +463,7 @@ def buscar_para_usuaria(req: BuscarParaUsuariaRequest):
         "ofertas_encontradas": resultado.get("total_encontradas", 0),
         "ofertas_creadas": ofertas_creadas,
         "notion_page_ids": notion_page_ids,
+        "ofertas_nuevas": ofertas_nuevas,
         "ofertas_descartadas": max(0, resultado.get("total_encontradas", 0) - resultado.get("total_filtradas", 0)),
         "errores": errores,
         "duracion_ms": duracion_ms,
