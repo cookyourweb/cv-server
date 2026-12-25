@@ -374,17 +374,18 @@ def crear_oferta(req: CrearOfertaRequest):
     if not oferta.get("empresa") or not oferta.get("puesto"):
         raise HTTPException(status_code=400, detail="empresa y puesto son requeridos")
     idioma = server.idioma_de_oferta(oferta["puesto"], oferta.get("descripcion", ""), oferta["empresa"])
-    usuario_notion_id = ""
-    if req.email:
-        u = server.perfil_de(req.email)
-        if u:
-            usuario_notion_id = u.get("notion_id", "")
+    usuaria = (server.perfil_de(req.email) if req.email else None) or {}
+    ofertas = server.ofertas_de_la_fuente()
     try:
-        page = server.crear_oferta_en_notion(oferta, idioma, usuario_notion_id)
+        id_oferta, nueva = ofertas.crear_para_usuaria(usuaria, oferta, idioma)
+    except CVError:
+        raise
     except Exception as e:
         import logging; logging.getLogger(__name__).warning("crear_oferta: error %s", type(e).__name__)
         raise HTTPException(status_code=502, detail="servicio no disponible")
-    return {"ok": True, "notion_page_id": page.get("id", ""), "idioma": idioma}
+    if id_oferta is None and not nueva:
+        raise CVError(409, "oferta eliminada")
+    return {"ok": True, ofertas.campo_id: id_oferta or "", "idioma": idioma}
 
 
 class BuscarParaUsuariaRequest(BaseModel):
