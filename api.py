@@ -312,6 +312,8 @@ def puntuar_ofertas():
     """Thin route: scores every exempt user's pending offers (ADR-011)."""
     try:
         return puntuacion.puntuar_ofertas_core()
+    except usuarias.BaseDeDatosNoDisponible:
+        raise HTTPException(status_code=503, detail="servicio no disponible")
     except Exception as e:
         raise HTTPException(status_code=502, detail="Notion no disponible")
 

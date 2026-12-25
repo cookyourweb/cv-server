@@ -41,4 +41,4 @@ def test_without_url_the_key_is_stable_and_depends_on_the_identity():
 def test_the_catalog_has_no_listing_method():
     """R7: nothing that enumerates the catalog; it is reached by key only."""
     publicos = {n for n, _ in insp.getmembers(CatalogoOfertas, insp.isfunction) if not n.startswith("_")}
-    assert publicos == {"obtener_o_crear", "leer", "huella_de_vector", "guardar_vector"}  # by id only
+    assert publicos == {"obtener_o_crear", "leer", "huella_de_vector", "vector", "guardar_vector"}  # by id only

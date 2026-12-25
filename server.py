@@ -1772,6 +1772,8 @@ def puntuar_ofertas():
     """Thin route: scores every exempt user's pending offers (ADR-011). n8n calls it daily."""
     try:
         return jsonify(puntuar_ofertas_core())
+    except usuarias.BaseDeDatosNoDisponible:
+        return jsonify({"ok": False, "error": "servicio no disponible"}), 503
     except requests.RequestException as e:
         # Never echo the exception: it may carry Notion details.
         logger.error("Error puntuando ofertas: %s", type(e).__name__)

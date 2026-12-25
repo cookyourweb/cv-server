@@ -5,6 +5,7 @@ enumerando (R7). Lo personal (estado, notas, encaje) vive en `ofertas_usuaria` y
 `RepositorioCandidaturas`. Nada aqui hace commit: la conexion es del llamador.
 """
 import hashlib
+import json
 import uuid
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -66,6 +67,13 @@ class CatalogoOfertas:
         """Fingerprint of the text embedded for this offer and model (D7), or None."""
         return self._c.execute(text("SELECT huella FROM ofertas_embeddings WHERE oferta_id = :o AND modelo = :m"),
                                {"o": str(oferta_id), "m": modelo}).scalar_one_or_none()
+
+    def vector(self, oferta_id, modelo: str) -> tuple[str, list[float]] | None:
+        """(fingerprint, vector) stored for this offer and model, or None."""
+        fila = self._c.execute(text("SELECT huella, CAST(vector AS text) AS v FROM ofertas_embeddings "
+                                    "WHERE oferta_id = :o AND modelo = :m"),
+                               {"o": str(oferta_id), "m": modelo}).first()
+        return None if fila is None else (fila.huella, json.loads(fila.v))
 
     def guardar_vector(self, oferta_id, modelo: str, huella: str, vector: list[float]) -> None:
         """One vector per offer and model, shared by everybody who has the offer (R19)."""
