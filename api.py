@@ -27,6 +27,7 @@ import puntuacion
 import notion
 import notion_resumen
 import rag
+import rutas_ofertas
 import real_jobs
 import base_de_datos
 import time
@@ -836,6 +837,10 @@ def fijar_extraccion(req: AjusteDeExtraccion):
     """Kill switch del gasto de extracción (solo machine key). Delega en alta_core."""
     return alta_core.fijar_extraccion_core(req.activa)
 
+
+
+# Panel read API (F1-8a).
+rutas_ofertas.registrar(app, get_current_user)
 
 
 # --- MCP remoto con OAuth propio (cambio mcp-remoto-oauth). Apagado salvo MCP_REMOTO_ACTIVO=1. Va AL FINAL:

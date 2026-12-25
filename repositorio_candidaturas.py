@@ -20,6 +20,20 @@ EDITABLES = ("notas", "fase", "seguimiento", "fecha_entrevista", "formato_tecnic
 _CANDIDATURA = ("via_envio", "modo_contratacion", "fecha_envio", "email_enviado")
 _FILA = ("SELECT ou.*, o.url_normalizada, o.url, o.empresa, o.puesto "
          "FROM ofertas_usuaria ou JOIN ofertas o ON o.id = ou.oferta_id WHERE ou.usuario_id = :u ")
+# The list also carries what the panel shows: catalogue fields, application, documents and the
+# day it really reached the company. Every joined personal table repeats the owner filter.
+_LISTA = (
+    "SELECT ou.*, o.url_normalizada, o.url, o.empresa, o.puesto, o.descripcion, o.ubicacion, o.modalidad, "
+    "o.salario_publicado, o.tipo_contrato, o.idioma, o.fecha_publicacion, o.contacto_nombre, "
+    "o.contacto_email, o.contacto_telefono, ca.via_envio, ca.modo_contratacion, ca.fecha_envio, "
+    "ca.email_enviado, cv.link_drive AS cv, cv.nombre AS cv_usado, carta.texto AS carta, "
+    "carta.aviso_autonoma, (SELECT max(e.fecha) FROM eventos e WHERE e.usuario_id = :u "
+    "AND e.candidatura_id = ca.id AND e.tipo = 'enviado_empresa') AS enviado_empresa "
+    "FROM ofertas_usuaria ou JOIN ofertas o ON o.id = ou.oferta_id "
+    "LEFT JOIN candidaturas ca ON ca.oferta_usuaria_id = ou.id AND ca.usuario_id = :u "
+    "LEFT JOIN documentos cv ON cv.candidatura_id = ca.id AND cv.usuario_id = :u AND cv.tipo = 'cv' "
+    "LEFT JOIN documentos carta ON carta.candidatura_id = ca.id AND carta.usuario_id = :u AND carta.tipo = 'carta' "
+    "WHERE ou.usuario_id = :u ")
 DUPLICADA = "posible_duplicada"
 
 
@@ -71,9 +85,34 @@ class RepositorioCandidaturas:
 
     def listar(self, estado: str | None = None) -> list[dict]:
         filas = self._c.execute(text(
-            _FILA + "AND (CAST(:e AS text) IS NULL OR ou.estado = :e) "
+            _LISTA + "AND (CAST(:e AS text) IS NULL OR ou.estado = :e) "
             "ORDER BY ou.creado_en DESC, ou.id"), {"u": self._u, "e": estado}).mappings().all()
         return [_fila(f) for f in filas]
+
+    def eliminadas(self) -> list[dict]:
+        """Her deleted offers, newest first: the stored copy plus the catalogue fields."""
+        filas = self._c.execute(text(
+            "SELECT h.copia, h.eliminada_en, o.url, o.empresa, o.puesto, o.descripcion, o.ubicacion, "
+            "o.modalidad, o.salario_publicado, o.tipo_contrato, o.idioma, o.fecha_publicacion, "
+            "o.contacto_nombre, o.contacto_email, o.contacto_telefono "
+            "FROM huellas_eliminadas h LEFT JOIN ofertas o ON o.url_normalizada = h.url_normalizada "
+            "WHERE h.usuario_id = :u ORDER BY h.eliminada_en DESC, h.url_normalizada"),
+            {"u": self._u}).mappings().all()
+        return [dict(f) for f in filas]
+
+    def valores_usados(self) -> dict[str, list[str]]:
+        """The values she already typed in the free-choice fields, for the panel dropdowns."""
+        filas = self._c.execute(text(
+            "SELECT 'fase' AS campo, fase AS valor FROM ofertas_usuaria WHERE usuario_id = :u "
+            "UNION SELECT 'formatoTecnico', formato_tecnico FROM ofertas_usuaria WHERE usuario_id = :u "
+            "UNION SELECT 'viaEnvio', via_envio FROM candidaturas WHERE usuario_id = :u "
+            "UNION SELECT 'modoContratacion', modo_contratacion FROM candidaturas WHERE usuario_id = :u "
+            "ORDER BY 1, 2"), {"u": self._u}).all()
+        valores = {c: [] for c in ("fase", "formatoTecnico", "viaEnvio", "modoContratacion")}
+        for campo, valor in filas:
+            if valor:
+                valores[campo].append(valor)
+        return valores
 
     def transicion(self, fila_id, desde: list[str], a: str, **extra) -> dict | None:
         """Cambia de estado SOLO si ahora esta en `desde` (D14): una sola sentencia, sin leer antes.

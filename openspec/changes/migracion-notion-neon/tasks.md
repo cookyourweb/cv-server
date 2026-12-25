@@ -83,7 +83,7 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 - [x] 2b.1 **Test primero** (`tests/test_migracion_0012.py`): sobre `0011`, borrar la fila personal enlazada o la cuenta falla por `ofertas_notion_check` (ROJO).
 - [x] 2b.2 Migración `0012` → VERDE; ida y vuelta, y `downgrade` que se niega si hay lápidas.
 - [x] 2b.3 **Mutación**: dejar el `CHECK` antiguo, o quitar la guarda del `downgrade` → tests en rojo.
-- [ ] 2b.4 [VERO] Aplicar `0012` en Neon y comprobar `alembic current` = 0012.
+- [x] 2b.4 [VERO] Aplicar `0012` en Neon y comprobar `alembic current` = 0012.
 
 **Ficheros**: `migraciones/versions/0012_*.py`, `tests/test_migracion_0012.py`. **Vuelta atrás**: `alembic downgrade 0011_catalogo_y_capa_usuaria` (solo sin lápidas).
 
@@ -120,7 +120,7 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 - [x] 4.7 Test: fallo en la copia no incluye cadena de conexión ni token (R34).
 - [x] 4.8 **Mutación**: recuento sin desglose por usuaria → un test cae.
 - [x] 4.10 **Corrección**: una segunda ejecución recreaba la fila eliminada en el panel. Con huella `(usuaria, url)` o lápida de la página (D21) se omiten fila, candidatura, documentos y eventos, no entran en el recuento y el informe los cuenta en `omitidas` («skipped: deleted by the user»). Tests puro y de BD; mutaciones en rojo.
-- [ ] 4.9 [VERO] Dar el token de **solo lectura** de Notion (local, nunca en el repo) y la ruta de `eliminadas.json`; la agente ejecuta el simulacro sobre una rama nueva de Neon y revisan el informe juntos (cuántas fichas con varias usuarias/ambiguas, si aparece `Oferta recibida`: preguntas abiertas del diseño).
+- [x] 4.9 [VERO] Dar el token de **solo lectura** de Notion (local, nunca en el repo) y la ruta de `eliminadas.json`; la agente ejecuta el simulacro sobre una rama nueva de Neon y revisan el informe juntos (cuántas fichas con varias usuarias/ambiguas, si aparece `Oferta recibida`: preguntas abiertas del diseño).
 
 **Bloqueo antes de `--aplicar` (hallado en F1-4)**: en `0011`, el `ON DELETE SET NULL` de `ofertas_notion` viola su propio `CHECK ((oferta_usuaria_id IS NULL) = ambigua)`; borrar una fila personal copiada (o la cuenta) falla. Hay que corregirlo con una migración nueva antes del corte. **Resuelto** con `0012` (F1-2b).
 
@@ -224,10 +224,12 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 
 **Cubre**: R25 (lectura), R8.
 
-- [ ] 8a.1 **Tests primero**: `GET /candidaturas`, `GET /candidaturas/eliminadas`, `GET /opciones` con JWT de Google: devuelven solo lo de la usuaria; un JWT de A nunca ve filas de B; sin JWT → 401.
-- [ ] 8a.2 Implementar `rutas_ofertas.py` (lectura), con el contrato de `puente.py:8-12` → VERDE.
-- [ ] 8a.3 Panel (`panel-empleo/`): tests de Angular para el servicio que lee por API (sin `desde-notion.ts` para lectura).
-- [ ] 8a.4 **Mutación**: quitar `usuario_id` en `listar` → test rojo.
+**Desviación (25-dic, aprobada)**: se hace antes que F1-5c y F1-6a. Leer solo necesita el repositorio de F1-3 y el JWT; 5x y 6x siguen pendientes. 2b.4: `0012` aplicada el 24-dic con el despliegue de Render. 4.9: copia aplicada en producción el 25-dic.
+
+- [x] 8a.1 **Tests primero**: `GET /candidaturas`, `GET /candidaturas/eliminadas`, `GET /opciones` con JWT de Google: devuelven solo lo de la usuaria; un JWT de A nunca ve filas de B; sin JWT → 401.
+- [x] 8a.2 Implementar `rutas_ofertas.py` (lectura), con el contrato de `puente.py:8-12` → VERDE.
+- [x] 8a.3 Panel (`panel-empleo/`): tests de Angular para el servicio que lee por API (sin `desde-notion.ts` para lectura).
+- [x] 8a.4 **Mutación**: quitar `usuario_id` en `listar` → test rojo.
 
 **Ficheros**: `rutas_ofertas.py`, `panel-empleo/.../ofertas/*`. **~300 líneas.** **Verificar**: `pytest -q`, tests de Angular, vista del panel con datos de prueba. **Vuelta atrás**: revertir; el panel antiguo sigue.
 
