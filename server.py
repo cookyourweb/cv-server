@@ -150,7 +150,7 @@ from llm import (  # noqa: F401
 import cuota
 import formato_cv
 import privacidad
-from seguridad_prompt import (MAX_DESCRIPCION, MAX_EMPRESA, MAX_PUESTO, encuadrar_oferta,
+from seguridad_prompt import (MAX_CONTACTO, MAX_DESCRIPCION, MAX_EMPRESA, MAX_PUESTO, encuadrar_oferta,
                               exceso_de_longitud)
 import fuente_datos
 import fuente_master
@@ -556,7 +556,42 @@ def perfil_de(email: str) -> dict | None:
 def ofertas_de_la_fuente():
     """The offers port of the live store, over this module's Notion functions (looked up on
     each call, so tests can replace them)."""
-    return fuente_datos.fuente(crear_oferta=crear_oferta_en_notion).ofertas
+    return fuente_datos.fuente(crear_oferta=crear_oferta_en_notion, buscar_oferta=buscar_oferta_en_notion,
+                               anotar_cv=guardar_link_cv_en_notion).ofertas
+
+
+def _en_la_fuente(trabajo):
+    try:
+        return trabajo()
+    except usuarias.BaseDeDatosNoDisponible:
+        raise CVError(503, "servicio no disponible") from None
+
+
+def exigir_oferta_id(oferta_id: str | None) -> None:
+    """R42, for the machine routes: with two or more users, a request must say which offer."""
+    if not oferta_id and _en_la_fuente(lambda: ofertas_de_la_fuente().exige_id()):
+        raise CVError(422, "falta oferta_id: hay más de una usuaria")
+
+
+def _oferta_por_id(oferta_id: str) -> tuple[str, dict]:
+    """(owner's e-mail, offer) from the live store, cut to the limits of a request."""
+    leida = _en_la_fuente(lambda: ofertas_de_la_fuente().leer_por_id(oferta_id))
+    if leida is None:
+        raise CVError(404, "oferta no encontrada")
+    email, oferta = leida
+    topes = {"empresa": MAX_EMPRESA, "puesto": MAX_PUESTO, "descripcion": MAX_DESCRIPCION,
+             "contacto": MAX_CONTACTO, "idioma": 2}
+    return email, {k: (oferta.get(k) or "")[:tope] for k, tope in topes.items()}
+
+
+def _exigir_master(usuario: dict, idioma_in: str, empresa: str, puesto: str, descripcion: str, email: str) -> None:
+    """A store without a profile text never generates without a CV master (D24). Called before
+    the BYOK gate, so a refusal does not spend a trial generation."""
+    if fuente_datos.fuente().usuarias.perfil_basta_sin_master:
+        return
+    idioma = idioma_in if idioma_in in ("en", "es") else idioma_de_oferta(puesto, descripcion, empresa)
+    if not _resolver_master(usuario, idioma, email).texto:
+        raise CVError(409, "no hay un CV maestro disponible: súbelo y acepta su envío a la IA")
 
 
 def _no_encontrada(email: str) -> str:
@@ -946,14 +981,21 @@ def _validar_topes(empresa: str, puesto: str, descripcion: str) -> None:
 
 def generar_cv_core(email: str, empresa: str, puesto: str,
                     descripcion: str = "", idioma_in: str = "",
-                    al_reservar: Optional[Callable] = None) -> dict:
+                    al_reservar: Optional[Callable] = None, oferta_id: str = "") -> dict:
     """Núcleo de /generar-cv (sin Flask): orquesta Notion/Drive/LLM y devuelve
     el dict de respuesta. Lanza CVError(status, msg) en los errores. Lo comparten
     la ruta Flask y la ruta FastAPI. Ver docs/ADR-001.
 
     `al_reservar(reserva_id)`, si se da, se llama una vez creada la reserva de cuota (nunca
     para la dueña ni el modo heredado): un trabajo MCP guarda así el id para poder devolver
-    las unidades si se interrumpe (R24)."""
+    las unidades si se interrumpe (R24).
+
+    Con `oferta_id`, la dueña y los datos de la oferta salen del almacén y los de la petición
+    se ignoran (D19)."""
+    if oferta_id:
+        email, oferta = _oferta_por_id(oferta_id)
+        empresa, puesto, descripcion = oferta["empresa"], oferta["puesto"], oferta["descripcion"]
+        idioma_in = idioma_in or oferta["idioma"]
     if not email or not empresa or not puesto:
         raise CVError(400, "email, empresa y puesto son requeridos")
     _validar_topes(empresa, puesto, descripcion)
@@ -962,8 +1004,8 @@ def generar_cv_core(email: str, empresa: str, puesto: str,
     # oferta (la de Notion suele ser un resumen en español que confunde la
     # detección). Prioridad: body.idioma > Idioma guardado en Notion > detección.
     idioma_in = (idioma_in or "").strip().lower()
-    if not descripcion.strip() or idioma_in not in ("en", "es"):
-        oferta = buscar_oferta_en_notion(empresa, puesto)
+    if not oferta_id and (not descripcion.strip() or idioma_in not in ("en", "es")):
+        oferta = ofertas_de_la_fuente().buscar_sin_id(empresa, puesto)
         if oferta:
             descripcion = descripcion or oferta.get("descripcion", "")
             idioma_in = idioma_in or (oferta.get("idioma") or "").strip().lower()
@@ -972,6 +1014,7 @@ def generar_cv_core(email: str, empresa: str, puesto: str,
     usuario = perfil_de(email)
     if not usuario:
         raise CVError(404, _no_encontrada(email))
+    _exigir_master(usuario, idioma_in, empresa, puesto, descripcion, email)
 
     # Puerta BYOK (T4): diagnóstico previo, sin cambiar todavía la key real de LLM.
     byok_api_key = None
@@ -1196,7 +1239,9 @@ def generar_cv_core(email: str, empresa: str, puesto: str,
     # 8. Anotar el enlace en la ficha de Notion, ahora, no via n8n. Si la cadena
     #    de n8n muere despues (timeout de 120s del nodo que llama aqui), el CV
     #    sigue estando localizable desde la ficha. Ver guardar_link_cv_en_notion.
-    link_anotado = guardar_link_cv_en_notion(empresa, puesto, link_drive, nombre_archivo)
+    almacen = ofertas_de_la_fuente()
+    link_anotado = (almacen.guardar_documentos(oferta_id, link_drive, nombre_archivo) if oferta_id
+                    else almacen.guardar_cv_sin_id(empresa, puesto, link_drive, nombre_archivo))
 
     return {
         "ok":              True,
@@ -1342,18 +1387,23 @@ def cv_master_check():
 
 def generar_carta_core(email: str, empresa: str, puesto: str,
                       descripcion: str = "", idioma_in: str = "",
-                      contacto: str = "") -> dict:
+                      contacto: str = "", oferta_id: str = "") -> dict:
     """Nucleo de /generar-carta (sin Flask): orquesta Notion/Drive/LLM y devuelve
     el dict de respuesta. Lanza CVError(status, msg) en los errores. Compartido
-    por la ruta Flask y la ruta FastAPI. Ver docs/ADR-001."""
+    por la ruta Flask y la ruta FastAPI. Ver docs/ADR-001.
+    Con `oferta_id`, como en `generar_cv_core` (D19)."""
+    if oferta_id:
+        email, oferta = _oferta_por_id(oferta_id)
+        empresa, puesto, descripcion = oferta["empresa"], oferta["puesto"], oferta["descripcion"]
+        idioma_in, contacto = idioma_in or oferta["idioma"], oferta["contacto"]
     if not email or not empresa or not puesto:
         raise CVError(400, "email, empresa y puesto son requeridos")
     _validar_topes(empresa, puesto, descripcion)
 
     idioma_in = (idioma_in or "").strip().lower()
     contacto = (contacto or "").strip()
-    if not descripcion.strip() or not contacto or idioma_in not in ("en", "es"):
-        oferta = buscar_oferta_en_notion(empresa, puesto)
+    if not oferta_id and (not descripcion.strip() or not contacto or idioma_in not in ("en", "es")):
+        oferta = ofertas_de_la_fuente().buscar_sin_id(empresa, puesto)
         if oferta:
             descripcion = descripcion or oferta.get("descripcion", "")
             contacto = contacto or oferta.get("nombre_contacto", "").strip()
@@ -1362,6 +1412,7 @@ def generar_carta_core(email: str, empresa: str, puesto: str,
     usuario = perfil_de(email)
     if not usuario:
         raise CVError(404, _no_encontrada(email))
+    _exigir_master(usuario, idioma_in, empresa, puesto, descripcion, email)
 
     # Puerta BYOK (igual que /generar-cv)
     byok_api_key = None

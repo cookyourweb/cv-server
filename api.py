@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, Security, UploadFile
 from fastapi.security import HTTPBearer
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 import limite_peticiones
 import fuente_datos
@@ -129,10 +129,21 @@ class RagPregunta(BaseModel):
     email: str = Field(min_length=1)
     pregunta: str = Field(min_length=1)
     idioma: str = "es"
-class GenerarCVRequest(BaseModel):
-    email: str = Field(min_length=1)
-    empresa: str = Field(min_length=1, max_length=MAX_EMPRESA)
-    puesto: str = Field(min_length=1, max_length=MAX_PUESTO)
+class _PorOfertaOPorDatos(BaseModel):
+    """`oferta_id` (the store then decides owner and data, D19) or all of e-mail, company and position."""
+    oferta_id: str | None = Field(default=None, max_length=64)
+    email: str = ""
+    empresa: str = Field(default="", max_length=MAX_EMPRESA)
+    puesto: str = Field(default="", max_length=MAX_PUESTO)
+
+    @model_validator(mode="after")
+    def _completos(self):
+        if not self.oferta_id and not (self.email and self.empresa and self.puesto):
+            raise ValueError("email, empresa and puesto are required without oferta_id")
+        return self
+
+
+class GenerarCVRequest(_PorOfertaOPorDatos):
     descripcion: str = Field(default="", max_length=MAX_DESCRIPCION)
     idioma: str | None = None  # "en" | "es"
 
@@ -278,10 +289,7 @@ def borrar_clave_api(proveedor: str, user=Depends(get_current_user)):
     return {"ok": True}
 
 
-class GenerarCartaRequest(BaseModel):
-    email: str = Field(min_length=1)
-    empresa: str = Field(min_length=1, max_length=MAX_EMPRESA)
-    puesto: str = Field(min_length=1, max_length=MAX_PUESTO)
+class GenerarCartaRequest(_PorOfertaOPorDatos):
     descripcion: str = Field(default="", max_length=MAX_DESCRIPCION)
     idioma: str | None = None
     contacto: str | None = Field(default=None, max_length=MAX_CONTACTO)
@@ -737,7 +745,9 @@ async def cv_master_check(request: Request):
 def generar_cv(req: GenerarCVRequest):
     """Ruta FastAPI: contrato Pydantic + delega en generar_cv_core (ADR-001)."""
     try:
+        server.exigir_oferta_id(req.oferta_id)
         result = generar_cv_core(
+            oferta_id=req.oferta_id or "",
             email=req.email,
             empresa=req.empresa,
             puesto=req.puesto,
@@ -753,7 +763,9 @@ def generar_cv(req: GenerarCVRequest):
 def generar_carta(req: GenerarCartaRequest):
     """Ruta FastAPI: delega en generar_carta_core (ADR-001)."""
     try:
+        server.exigir_oferta_id(req.oferta_id)
         result = generar_carta_core(
+            oferta_id=req.oferta_id or "",
             email=req.email,
             empresa=req.empresa,
             puesto=req.puesto,
