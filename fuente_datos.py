@@ -67,6 +67,10 @@ class FuenteOfertas(Protocol):
         """`{plain id: {puesto, descripcion, idioma, tags}}` for the ids that are HERS; the rest
         are silently absent."""
 
+    def pendientes(self, email: str | None) -> list[dict]:
+        """The `Pendiente` offers for the summary. Postgres: of one user only (`email`, or the
+        only account there is). Notion keeps listing them all."""
+
     def buscar_sin_id(self, empresa: str, puesto: str) -> dict | None:
         """Notion only, for callers without an `oferta_id` (until F1-7)."""
 
