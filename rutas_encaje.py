@@ -3,11 +3,11 @@
 Behind `@con_usuaria`. The match itself is `match.evaluar` (pure, rule based, no model
 call). What this module adds is WHO may ask for what:
 
-- An offer is the caller's only if its Notion "Usuario" relation holds her Notion page
-  id (found by her verified email). Not hers, nobody's, missing, malformed: all the same
+- An offer is the caller's only if the live store (`fuente_datos`) says it is hers: the
+  Notion "Usuario" relation, or her own row in Neon. Not hers, nobody's, missing, malformed: all the same
   404 with the same body, so the route is no existence oracle. In a batch such ids are
   silently left out.
-- Notion errors fail closed with a generic 503: never a guess, never another user's data.
+- Store errors fail closed with a generic 503: never a guess, never another user's data.
 - The profile comes from her own rows and the master from `fuente_master.resolver_master`,
   which already enforces the `enviar_cv_a_ia` consent for a stored master.
 - The response is the match and nothing else: no CV text beyond the short evidence
@@ -19,11 +19,13 @@ from flask import Blueprint, g, jsonify, request
 from sqlalchemy.exc import SQLAlchemyError
 
 import base_de_datos
+import fuente_datos
 import fuente_master
 import match
 import notion
 import privacidad
 from repositorio import RepositorioDeUsuaria
+from usuarias import BaseDeDatosNoDisponible
 
 logger = logging.getLogger(__name__)
 
@@ -57,28 +59,21 @@ def _perfil_de(usuario_id):
         return RepositorioDeUsuaria(conexion, usuario_id).obtener_perfil()
 
 
-def _usuario_notion(email: str):
-    """Her Notion record, or None when she has none. Raises _Respuesta(503) on any failure."""
-    try:
-        usuario = notion.buscar_usuario_por_email(email)
-    except Exception as error:  # fail closed whatever it was; never leak its message
-        privacidad.registrar_fallo(logger, "notion user lookup failed in the match", error)
-        raise _Respuesta(_NO_DISPONIBLE)
-    if usuario is None and not notion.NOTION_DB_USUARIOS:
-        raise _Respuesta(_NO_DISPONIBLE)  # unconfigured is not "she owns nothing"
-    return usuario
-
-
 def _ofertas_propias(ids) -> tuple:
-    """(usuario Notion, {plain id: offer}) for the ids that belong to the caller."""
-    usuario = _usuario_notion(g.identidad.email)
-    notion_id = (usuario or {}).get("notion_id") or ""
-    if not notion_id:
-        return usuario, {}
+    """(her record, {plain id: offer}) for the ids that belong to the caller. Raises
+    _Respuesta(503) on any failure."""
+    fuente = fuente_datos.fuente()
     try:
-        return usuario, notion.leer_ofertas_de_usuaria(ids, notion_id)
-    except notion.ErrorDeNotion as error:
-        privacidad.registrar_fallo(logger, "notion offers lookup failed in the match", error)
+        usuario = fuente.usuarias.perfil_por_email(g.identidad.email)
+    except Exception as error:  # fail closed whatever it was; never leak its message
+        privacidad.registrar_fallo(logger, "user lookup failed in the match", error)
+        raise _Respuesta(_NO_DISPONIBLE)
+    if usuario is None and not fuente.usuarias.configurada():
+        raise _Respuesta(_NO_DISPONIBLE)  # unconfigured is not "she owns nothing"
+    try:
+        return usuario, fuente.ofertas.leer_de_usuaria({**(usuario or {}), "user_id": g.usuario_id}, ids)
+    except (notion.ErrorDeNotion, BaseDeDatosNoDisponible) as error:
+        privacidad.registrar_fallo(logger, "offers lookup failed in the match", error)
         raise _Respuesta(_NO_DISPONIBLE)
 
 

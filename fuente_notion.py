@@ -33,6 +33,9 @@ class UsuariasNotion:
         """The raw pages (`/usuarios?formato=notion`). Notion only: not part of the port."""
         return self._paginas()
 
+    def configurada(self) -> bool:
+        return bool(notion.NOTION_DB_USUARIOS)
+
     def para_puntuar(self) -> list[dict]:
         return notion.usuarios_activos()
 
@@ -105,6 +108,10 @@ class OfertasNotion:
 
     def escribir_encaje(self, usuaria: dict, id_opaco: str, encaje: int, avisos: list[str]) -> None:
         notion.escribir_encaje(id_opaco, encaje, avisos)
+
+    def leer_de_usuaria(self, usuaria: dict, ids: list[str]) -> dict:
+        notion_id = usuaria.get("notion_id")
+        return notion.leer_ofertas_de_usuaria(ids, notion_id) if notion_id else {}
 
     def buscar_sin_id(self, empresa: str, puesto: str) -> dict | None:
         return self._buscar(empresa, puesto)

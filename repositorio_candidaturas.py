@@ -258,6 +258,16 @@ class RepositorioCandidaturas:
             {"u": self._u, "c": candidatura, "l": link_cv, "n": nombre})
         return True
 
+    def leer_varias(self, ids: list) -> list[dict]:
+        """Her rows among `ids`, with the catalogue text the match reads."""
+        validos = [i for i in map(_uuid, ids) if i]
+        filas = self._c.execute(text(
+            "SELECT ou.id, ou.correcciones, o.puesto, o.descripcion, o.idioma "
+            "FROM ofertas_usuaria ou JOIN ofertas o ON o.id = ou.oferta_id "
+            "WHERE ou.usuario_id = :u AND ou.id = ANY(CAST(:i AS uuid[]))"),
+            {"u": self._u, "i": validos}).mappings().all()
+        return [_fila(f) for f in filas]
+
     def por_puntuar(self, limite: int = 100) -> list[dict]:
         """Her `Pendiente` rows without a score, oldest first, with the catalogue text."""
         filas = self._c.execute(text(
