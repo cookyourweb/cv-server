@@ -164,6 +164,8 @@ class OfertasPostgres:
     etiqueta = "oferta"
 
     def crear_para_usuaria(self, usuaria: dict, oferta: dict, idioma: str) -> tuple[str | None, bool]:
+        if not usuaria.get("user_id"):
+            raise CVError(422, "falta una usuaria con cuenta")  # never a default owner (D19)
         with _transaccion() as c:
             oferta_id, _ = CatalogoOfertas(c).obtener_o_crear(
                 oferta.get("link"), oferta.get("empresa") or "", oferta.get("puesto") or "",
