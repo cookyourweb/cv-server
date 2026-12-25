@@ -124,6 +124,13 @@ class OfertasNotion:
     def aplicar_accion(self, id_opaco: str, accion: str, intento: str | None = None) -> dict:
         return notion_acciones.aplicar_accion(id_opaco, accion, intento)
 
+    def poner_documentos(self, id_opaco: str, carta: str | None, link_cv: str | None,
+                         cv_usado: str | None) -> None:
+        notion_acciones.poner_documentos(id_opaco, carta, link_cv, cv_usado)
+
+    def por_estado(self, estado: str, limite: int) -> list[dict]:  # temporary: F1-11b (D20)
+        return notion_acciones.por_estado(estado, limite)
+
     def buscar_sin_id(self, empresa: str, puesto: str) -> dict | None:
         return self._buscar(empresa, puesto)
 

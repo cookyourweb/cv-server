@@ -10,6 +10,7 @@ clears the date, so the same attempt cannot revert twice.
 import threading
 import uuid
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -20,6 +21,7 @@ from repositorio_candidaturas import motivo_de_no_envio
 
 NO_ENCONTRADA = "oferta no encontrada"
 _CERROJO = threading.Lock()
+_TROZO = 1900  # Notion caps one rich_text piece at 2000 characters; n8n cuts at 1900 today
 # row column (as `RepositorioCandidaturas.detalle`) -> Notion property
 _PROPIEDADES = {
     "empresa": "Empresa", "puesto": "Puesto", "estado": "Estado", "idioma": "Idioma",
@@ -106,3 +108,40 @@ def aplicar_accion(id_opaco: str, accion: str, intento: str | None = None) -> di
     if accion == "bloquear-envio":
         nuevo_intento = _intento(pagina_id, nueva["enviado_empresa"])
     return {"cambiado": True, "estado_actual": nueva["estado"], "intento": nuevo_intento, "fila": nueva}
+
+
+def _rico(valor: str) -> dict:
+    return {"rich_text": [{"text": {"content": valor[i:i + _TROZO]}} for i in range(0, len(valor), _TROZO)]}
+
+
+def poner_documentos(id_opaco: str, carta: str | None, link_cv: str | None, cv_usado: str | None) -> None:
+    """The properties n8n writes today on "Guardar Link CV", keeping an application date already set."""
+    with _CERROJO:
+        pagina_id, props = _leer(id_opaco)
+        cambios = {}
+        if carta:
+            cambios["Carta Enviada"] = _rico(carta)
+        if link_cv:
+            cambios["Link CV Drive"] = {"url": link_cv}
+            if cv_usado:
+                cambios["CV usado"] = _rico(cv_usado)
+        if not _fila(pagina_id, props)["fecha_envio"]:
+            hoy = datetime.now(ZoneInfo("Europe/Madrid")).date().isoformat()
+            cambios["Fecha envio"] = {"date": {"start": hoy}}
+        _escribir(pagina_id, cambios)
+
+
+def por_estado(estado: str, limite: int) -> list[dict]:
+    """TEMPORARY (D20, deleted in F1-11b): `{id, usuario_id}` of every user, for the Phase A cron."""
+    base = notion._exigir_configuracion()
+    try:
+        resp = requests.post(f"https://api.notion.com/v1/databases/{base}/query", headers=notion.notion_headers(),
+                             json={"filter": {"property": "Estado", "select": {"equals": estado}},
+                                   "page_size": limite}, timeout=15)
+        if resp.status_code != 200:
+            raise notion.ErrorDeNotion()
+        paginas = resp.json()["results"]
+    except (requests.RequestException, ValueError, KeyError):
+        raise notion.ErrorDeNotion() from None
+    return [{"id": notion.normalizar_id(p["id"]),
+             "usuario_id": next(iter(notion._duenas(p.get("properties") or {})), None)} for p in paginas]

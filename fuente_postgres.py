@@ -299,6 +299,21 @@ class OfertasPostgres:
                 hecho["fila"] = repo.detalle(fila_id)
         return hecho
 
+    def poner_documentos(self, id_opaco: str, carta: str | None, link_cv: str | None,
+                         cv_usado: str | None) -> None:
+        with base_de_datos.transaccion() as c:
+            usuario_id, fila_id = resolver_id_maquina(c, id_opaco)
+            if not RepositorioCandidaturas(c, usuario_id).poner_documentos(fila_id, carta, link_cv, cv_usado):
+                raise CVError(404, NO_ENCONTRADA)
+
+    def por_estado(self, estado: str, limite: int) -> list[dict]:
+        """TEMPORARY (D20, deleted in F1-11b): the only listing across users, ids only (R21)."""
+        with base_de_datos.transaccion() as c:
+            filas = c.execute(text(
+                "SELECT id, usuario_id FROM ofertas_usuaria WHERE estado = :e "
+                "ORDER BY actualizado_en, id LIMIT :n"), {"e": estado, "n": limite}).all()
+        return [{"id": str(f.id), "usuario_id": str(f.usuario_id)} for f in filas]
+
     def buscar_sin_id(self, empresa: str, puesto: str) -> dict | None:
         return None  # by company and position could be another user's offer (R42)
 

@@ -251,12 +251,34 @@ class RepositorioCandidaturas:
         candidatura = self.registrar_candidatura(fila_id)
         if candidatura is None:
             return False
-        self._c.execute(text(
-            "INSERT INTO documentos (usuario_id, candidatura_id, tipo, link_drive, nombre) "
-            "VALUES (:u, :c, 'cv', :l, :n) ON CONFLICT (candidatura_id, tipo) DO UPDATE SET "
-            "link_drive = EXCLUDED.link_drive, nombre = EXCLUDED.nombre WHERE documentos.usuario_id = :u"),
-            {"u": self._u, "c": candidatura, "l": link_cv, "n": nombre})
+        self._documento(candidatura, "cv", link=link_cv, nombre=nombre)
         return True
+
+    def poner_documentos(self, fila_id, carta: str | None, link_cv: str | None, nombre: str | None) -> bool:
+        """Upsert the letter and/or the CV; the application keeps the first date it was given.
+        False if the row is not hers."""
+        candidatura = self.registrar_candidatura(fila_id)
+        if candidatura is None:
+            return False
+        self._c.execute(text(
+            "UPDATE candidaturas SET fecha_envio = COALESCE(fecha_envio, (now() AT TIME ZONE 'Europe/Madrid')::date) "
+            "WHERE usuario_id = :u AND id = :c"), {"u": self._u, "c": candidatura})
+        self._c.execute(text(  # the rollback export (F1-9) reads `actualizado_en`
+            "UPDATE ofertas_usuaria SET actualizado_en = now() WHERE usuario_id = :u AND id = :i"),
+            {"u": self._u, "i": _uuid(fila_id)})
+        if link_cv:
+            self._documento(candidatura, "cv", link=link_cv, nombre=nombre)
+        if carta:
+            self._documento(candidatura, "carta", texto=carta)
+        return True
+
+    def _documento(self, candidatura: str, tipo: str, link=None, nombre=None, texto=None) -> None:
+        self._c.execute(text(
+            "INSERT INTO documentos (usuario_id, candidatura_id, tipo, link_drive, nombre, texto) "
+            "VALUES (:u, :c, :t, :l, :n, :x) ON CONFLICT (candidatura_id, tipo) DO UPDATE SET "
+            "link_drive = EXCLUDED.link_drive, nombre = COALESCE(EXCLUDED.nombre, documentos.nombre), "
+            "texto = EXCLUDED.texto WHERE documentos.usuario_id = :u"),
+            {"u": self._u, "c": candidatura, "t": tipo, "l": link, "n": nombre, "x": texto})
 
     def leer_varias(self, ids: list) -> list[dict]:
         """Her rows among `ids`, with the catalogue text the match reads."""

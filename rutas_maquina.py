@@ -8,9 +8,10 @@ The offer routes see only the port: Postgres rows, or Notion pages while it is t
 (`notion_acciones`, D26).
 """
 import logging
+from typing import Literal
 
-from fastapi import Depends, FastAPI
-from pydantic import BaseModel, ConfigDict
+from fastapi import Depends, FastAPI, Query, Response
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import text
 
 import base_de_datos
@@ -27,6 +28,26 @@ logger = logging.getLogger(__name__)
 class CuerpoAccion(BaseModel):
     model_config = ConfigDict(extra="forbid")  # a `estado` sent by the caller is rejected
     intento: str | None = None
+
+
+class CuerpoDocumentos(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    carta: str | None = Field(default=None, max_length=50_000)
+    link_cv: str | None = Field(default=None, max_length=2000)
+    cv_usado: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("carta", "link_cv", "cv_usado")
+    @classmethod
+    def _vacio_es_nada(cls, valor):
+        return valor if valor and valor.strip() else None  # an empty part never erases what is stored
+
+    @model_validator(mode="after")
+    def _algo_que_guardar(self):
+        if self.link_cv and not self.link_cv.startswith("https://"):
+            raise ValueError("link_cv must be https")
+        if not self.carta and not self.link_cv:
+            raise ValueError("carta or link_cv is required")
+        return self
 
 
 def _seguro(trabajo):
@@ -93,3 +114,20 @@ def registrar(app: FastAPI, requiere_clave) -> None:
             return respuesta
 
         return _seguro(_actuar)
+
+    @app.put("/maquina/ofertas/{id_opaco}/documentos", dependencies=clave, status_code=204)
+    def documentos(id_opaco: str, cuerpo: CuerpoDocumentos):
+        """The letter and the CV link of one offer. Repeating it changes nothing."""
+        _seguro(lambda: _ofertas().poner_documentos(id_opaco, cuerpo.carta, cuerpo.link_cv, cuerpo.cv_usado))
+        return Response(status_code=204)
+
+    @app.get("/maquina/ofertas", dependencies=clave)
+    def por_estado(estado: Literal["Aprobado"], limite: int = Query(25, ge=1, le=100)):
+        """TEMPORARY (D20, deleted in F1-11b): ids of the approved offers of EVERY user, for the
+        15-minute cron. No other state can be listed."""
+        return _seguro(lambda: _ofertas().por_estado(estado, limite))
+
+    @app.get("/maquina/usuarias/activas", dependencies=clave)
+    def activas():
+        return _seguro(lambda: [{"usuario_id": u["id"], "email": u["email"]}
+                                for u in fuente_datos.fuente().usuarias.activas()])
