@@ -25,6 +25,10 @@ SOLO_EN_FASTAPI = {
     ("GET", "/redoc"),
     ("GET", "/buscar-para-usuaria/progress"),
     ("GET", "/resumen-pendientes"),
+    # Panel read API (F1-8a, D10): FastAPI only.
+    ("GET", "/candidaturas"),
+    ("GET", "/candidaturas/eliminadas"),
+    ("GET", "/opciones"),
 }
 
 _IGNORADOS = {"HEAD", "OPTIONS"}
