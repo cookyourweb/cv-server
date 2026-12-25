@@ -1,0 +1,184 @@
+{
+  "preguntas": 23,
+  "hit@1": 0.9565217391304348,
+  "recall@4": 1.0,
+  "mrr": 0.9782608695652174,
+  "fallos": [],
+  "con_respuesta_similitud_min": 0.7276000561272978,
+  "sin_respuesta_similitud_max": 0.7617422169017029,
+  "variante": "actual",
+  "chunks": 5,
+  "modelo": "gemini-embedding-001",
+  "tamano_chunk": 500,
+  "solape": 80,
+  "detalle": [
+    {
+      "id": "p01",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7758546279172732
+    },
+    {
+      "id": "p02",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.791141227927997
+    },
+    {
+      "id": "p03",
+      "tiene_respuesta": true,
+      "posicion": 2,
+      "similitud_top": 0.7981186279764194
+    },
+    {
+      "id": "p04",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7789010508913148
+    },
+    {
+      "id": "p05",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7777255957037652
+    },
+    {
+      "id": "p06",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7276000561272978
+    },
+    {
+      "id": "p07",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7721633571412293
+    },
+    {
+      "id": "p08",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.8218232404071795
+    },
+    {
+      "id": "p09",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.735432455553283
+    },
+    {
+      "id": "p10",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7927289775045271
+    },
+    {
+      "id": "p11",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7794921873834162
+    },
+    {
+      "id": "p12",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7867821019660232
+    },
+    {
+      "id": "p13",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7816686728091188
+    },
+    {
+      "id": "p14",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.8288018499145422
+    },
+    {
+      "id": "p15",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7967056260957238
+    },
+    {
+      "id": "p16",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7680998653530571
+    },
+    {
+      "id": "p17",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7562919452017531
+    },
+    {
+      "id": "p18",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7420123581095011
+    },
+    {
+      "id": "p19",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7646622563224625
+    },
+    {
+      "id": "p20",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7870164567372675
+    },
+    {
+      "id": "p21",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7418826529273028
+    },
+    {
+      "id": "p22",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7436419601857619
+    },
+    {
+      "id": "p23",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.8203416368885361
+    },
+    {
+      "id": "n01",
+      "tiene_respuesta": false,
+      "posicion": null,
+      "similitud_top": 0.7617422169017029
+    },
+    {
+      "id": "n02",
+      "tiene_respuesta": false,
+      "posicion": null,
+      "similitud_top": 0.7413920629520784
+    },
+    {
+      "id": "n03",
+      "tiene_respuesta": false,
+      "posicion": null,
+      "similitud_top": 0.7612237064630523
+    },
+    {
+      "id": "n04",
+      "tiene_respuesta": false,
+      "posicion": null,
+      "similitud_top": 0.7256493877492993
+    },
+    {
+      "id": "n05",
+      "tiene_respuesta": false,
+      "posicion": null,
+      "similitud_top": 0.7149977239352472
+    }
+  ]
+}
