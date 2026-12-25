@@ -14,7 +14,8 @@ import pytest
 RAIZ = Path(__file__).resolve().parent.parent
 MODULOS = ("repositorio.py", "cuota.py", "vectores.py", "usuarias.py", "extraccion.py",
            "mcp_remoto/trabajos_almacen.py", "mcp_remoto/almacen.py", "mcp_remoto/identidad.py",
-           "repositorio_candidaturas.py", "catalogo_ofertas.py", "rutas_maquina.py")
+           "repositorio_candidaturas.py", "catalogo_ofertas.py", "rutas_maquina.py",
+           "fuente_postgres.py")
 SQL = re.compile(r"^\s*(SELECT|INSERT|UPDATE|DELETE|WITH)\b", re.IGNORECASE)
 
 # (file, unique fragment of the statement) -> why it does not filter by owner.
