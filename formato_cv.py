@@ -45,6 +45,9 @@ TITULOS_DE_SECCION = frozenset({
     *FORMACION.values(), *IDIOMAS.values(),
     "PROYECTOS EN PRODUCCIÓN", "PROYECTOS PERSONALES",
     "PERSONAL PROJECTS", "PROJECTS IN PRODUCTION",
+    # Added to the PDF tool on 19 Dec (buscartrabajo 6aa27de) for the AI-product CVs.
+    # Spanish only there: the tool has no English equivalents yet.
+    "PRODUCTOS Y PROYECTOS DESTACADOS", "DESARROLLO DE PRODUCTOS CON IA",
 })
 
 _MAX_LINEA_PUESTO = 100
