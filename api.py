@@ -27,6 +27,7 @@ import puntuacion
 import notion
 import notion_resumen
 import rag
+import rutas_maquina
 import rutas_ofertas
 import real_jobs
 import base_de_datos
@@ -841,6 +842,8 @@ def fijar_extraccion(req: AjusteDeExtraccion):
 
 # Panel read API (F1-8a).
 rutas_ofertas.registrar(app, get_current_user)
+# Machine API for n8n (F1-6a).
+rutas_maquina.registrar(app, requiere_clave_maquina)
 
 
 # --- MCP remoto con OAuth propio (cambio mcp-remoto-oauth). Apagado salvo MCP_REMOTO_ACTIVO=1. Va AL FINAL:

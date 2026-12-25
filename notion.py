@@ -648,6 +648,18 @@ def _exigir_configuracion() -> str:
     return base
 
 
+def comprobar_ofertas() -> None:
+    """The smallest query on the offers database: ErrorDeNotion if Notion does not answer (R39)."""
+    base = _exigir_configuracion()
+    try:
+        resp = requests.post(f"https://api.notion.com/v1/databases/{base}/query",
+                             headers=notion_headers(), json={"page_size": 1}, timeout=10)
+    except requests.RequestException:
+        raise ErrorDeNotion() from None
+    if resp.status_code != 200:
+        raise ErrorDeNotion()
+
+
 def _pedir_pagina(pagina_id: str):
     """GET one page. One retry on 429 (the only error that is worth waiting for)."""
     for intento in range(2):
