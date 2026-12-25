@@ -234,17 +234,19 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 
 **Objetivo**: n8n solo habla con cv-server; sigue con `FUENTE_DATOS=notion`. **Cubre**: R24, R40. Parte de `main` con #14-#16 ya fusionados. Repo `buscartrabajo/`.
 
-- [ ] 7.1 **Test estructural primero** (`npm test`): 0 nodos de tipo Notion, 0 URLs `api.notion.com`, 0 credenciales `notionApi`, todo HTTP con la credencial «cv-server clave de maquina»; cada HTTP de un botón tiene rama de error → página genérica → Stop and Error; 409 → página normal y sin alerta. ROJO: hay 16 nodos de Notion.
-- [ ] 7.2 Tests de los nodos `code-decidir-*.js`: pasan a solo redactar la página desde 200/409 (la decisión vive en cv-server).
-- [ ] 7.3 Repuntar según el mapa del diseño: búsqueda 9:00 (`salud` → `usuarias/activas` → `buscar-para-usuaria`), Aprobar POST, Descartar POST, Mandar GET/POST (`bloquear-envio` → Brevo → `revertir-envio {intento}` → Stop), borrar «Crear Oferta».
-- [ ] 7.4 **El cron de 15 min «Revisar Aprobadas» se mantiene**: `salud` → `GET /maquina/ofertas?estado=Aprobado` → misma rama que Aprobar POST. Marcado como temporal (D20). Test: el cron empieza por `salud`.
-- [ ] 7.5 Actualizar `credenciales/n8n.json` y el inventario (`SECRETOS.md`) en este PR (R38).
-- [ ] 7.6 **Mutaciones**: dejar un nodo de Notion; quitar un Stop → test rojo.
+- [x] 7.1 **Test estructural primero** (`npm test`): 0 nodos de tipo Notion, 0 URLs `api.notion.com`, 0 credenciales `notionApi`, todo HTTP con la credencial «cv-server clave de maquina»; cada HTTP de un botón tiene rama de error → página genérica → Stop and Error; 409 → página normal y sin alerta. ROJO: hay 16 nodos de Notion.
+- [x] 7.2 Tests de los nodos `code-decidir-*.js`: pasan a solo redactar la página desde 200/409 (la decisión vive en cv-server).
+- [x] 7.3 Repuntar según el mapa del diseño: búsqueda 9:00 (`salud` → `usuarias/activas` → `buscar-para-usuaria`), Aprobar POST, Descartar POST, Mandar GET/POST (`bloquear-envio` → Brevo → `revertir-envio {intento}` → Stop), borrar «Crear Oferta».
+- [x] 7.4 **El cron de 15 min «Revisar Aprobadas» se mantiene**: `salud` → `GET /maquina/ofertas?estado=Aprobado` → misma rama que Aprobar POST. Marcado como temporal (D20). Test: el cron empieza por `salud`.
+- [x] 7.5 Actualizar `credenciales/n8n.json` y el inventario (`SECRETOS.md`) en este PR (R38).
+- [x] 7.6 **Mutaciones**: dejar un nodo de Notion; quitar un Stop → test rojo.
 - [ ] 7.7 [VERO] Guardar copia del workflow actual en `workflows/PROD/backups`, publicar el nuevo en n8n.
 - [ ] 7.8 [VERO] Humo con fichas reales: Aprobar, Descartar, Mandar (GET y POST), búsqueda de las 9:00 y el cron.
 - [ ] 7.9 [VERO] Tras ≥3 días sin incidencias: borrar la credencial «Notion account 5» de n8n y actualizar el inventario.
 
 **Ficheros**: `workflows/PROD/workflow.json`, `nodes/*.js`, `credenciales/n8n.json`, test estructural. **~350 líneas de código** (el JSON generado es mayor; se revisa por nodos). **Verificar**: `npm test`; humo manual. **Vuelta atrás**: reimportar el backup del workflow (el cv-server sigue sirviendo ambas rutas).
+
+**Hecho (25-dic)**: 7.1-7.6 en buscartrabajo (tres PR encadenados sobre `develop`: búsqueda; Aprobar, Descartar y cron; Mandar) y un PR de cv-server (D28, D29) que se fusiona y despliega ANTES de importar. El workflow no se ha importado ni publicado. Notas: D28-D32.
 
 ---
 

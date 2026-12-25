@@ -76,7 +76,8 @@ class OfertasNotion:
             raise CVError(502, "servicio no disponible") from None
         if not email:
             raise CVError(422, "la oferta no tiene dueña")  # never a default mailbox (D19)
-        return email, {**ficha, "contacto": ficha["nombre_contacto"]}
+        return email, {**ficha, "contacto": ficha["nombre_contacto"],
+                       "descripcion": ficha.get("descripcion") or ficha.get("notas", "")}  # as n8n did (D29)
 
     def guardar_documentos(self, id_opaco: str, link_cv: str, cv_usado: str) -> bool:
         return notion.anotar_cv_en_pagina(id_opaco, link_cv, cv_usado)

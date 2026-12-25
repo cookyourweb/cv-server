@@ -79,7 +79,11 @@ def _intento(pagina_id: str, enviada: str) -> str:
 
 
 def detalle(id_opaco: str) -> dict:
-    return _fila(*_leer(id_opaco))
+    """The row plus the account e-mail of its owner (D28), None for a page without one."""
+    pagina_id, props = _leer(id_opaco)
+    duenas = notion._duenas(props)  # never more than one: `_leer`
+    email = notion.email_de_usuaria(duenas[0]) if duenas else None
+    return {**_fila(pagina_id, props), "email_usuaria": email}
 
 
 def aplicar_accion(id_opaco: str, accion: str, intento: str | None = None) -> dict:

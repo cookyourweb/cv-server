@@ -123,7 +123,7 @@ def test_the_page_reader_takes_only_pages_of_the_offers_base(monkeypatch):
     monkeypatch.setattr(notion.requests, "get", lambda *_a, **_k: _Respuesta(pagina))
     assert notion.leer_oferta_por_id(PAGINA) == {
         "empresa": "Acme", "puesto": "Dev", "descripcion": "React", "idioma": "en",
-        "nombre_contacto": "Lucia", "duenas": ["b" * 32]}
+        "nombre_contacto": "Lucia", "notas": "", "duenas": ["b" * 32]}
     pagina["parent"] = {"database_id": "f" * 32}
     assert notion.leer_oferta_por_id(PAGINA) is None
     assert notion.leer_oferta_por_id("../databases") is None

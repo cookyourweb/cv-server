@@ -12,7 +12,7 @@ on the owner's computer. **n8n never holds a database URL** (D4): it talks to cv
 
 | Secret | Consumers (ALL of them) | How to check after rotating |
 |---|---|---|
-| `NOTION_TOKEN` | Render; n8n «Notion account 5» (until F1-7 is published); Local | `GET /maquina/salud` from n8n and `/health` |
+| `NOTION_TOKEN` | Render; n8n «Notion account 5» (unused once the F1-7 workflow is imported; delete it after 3 quiet days, task 7.9); Local | `GET /maquina/salud` from n8n and `/health` |
 | `NOTION_TOKEN_LECTURA` | Local only, for `scripts/migrar_notion.py` (read only) | dry run of the copy |
 | `DATABASE_URL` | Render; Local (migrations and copy scripts) | `GET /maquina/salud` with postgres, or `/me` |
 | `DATABASE_URL_PRODUCCION` | Local only, guard of the copy dry run | dry run refuses the production URL |

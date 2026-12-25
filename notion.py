@@ -724,6 +724,7 @@ def leer_oferta_por_id(oferta_id) -> dict | None:
         "descripcion":     _texto_rico(props.get("Descripción")),
         "idioma":          ((props.get("Idioma") or {}).get("select") or {}).get("name", ""),
         "nombre_contacto": _texto_rico(props.get("Nombre Contacto")),
+        "notas":           _texto_rico(props.get("Notas")),
         "duenas":          _duenas(props),
     }
 
