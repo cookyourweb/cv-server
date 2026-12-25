@@ -5,8 +5,8 @@ ninguna funcion acepta otra: toda sentencia lleva `usuario_id = :u` (R7). Un id 
 o mal formado da la MISMA respuesta (`None`/`False`) y los `UPDATE`/`DELETE` ajenos tocan 0
 filas (R8). No hay RLS (D2): este filtro, las FK compuestas y los tests de guardia son el aislamiento.
 
-La conexion (y su transaccion) es del llamador: aqui no se hace commit. Todavia no lo usa
-ninguna ruta (el interruptor `FUENTE_DATOS` llega en F1-5a).
+La conexion (y su transaccion) es del llamador: aqui no se hace commit. El puerto `fuente_datos`
+con sus adaptadores llega en F1-5a.
 """
 import json
 import uuid
@@ -14,6 +14,7 @@ import uuid
 from sqlalchemy import text
 
 import encaje_semantico
+import transiciones
 
 EDITABLES = ("notas", "fase", "seguimiento", "fecha_entrevista", "formato_tecnico",
              "palabras_clave", "verificada", "link_prep")
@@ -49,6 +50,12 @@ def _fila(registro) -> dict | None:
     if registro is None:
         return None
     return {k: (str(v) if isinstance(v, uuid.UUID) else v) for k, v in registro.items()}
+
+
+def motivo_de_no_envio(fila: dict) -> str | None:
+    """`transiciones.motivo_para_no_enviar` on a row of `detalle`, her corrections on top (D6)."""
+    datos = {**fila, **(fila["correcciones"] or {})}
+    return transiciones.motivo_para_no_enviar(datos.get("contacto_email"), datos.get("carta"), datos.get("cv"))
 
 
 class RepositorioCandidaturas:
@@ -114,19 +121,73 @@ class RepositorioCandidaturas:
                 valores[campo].append(valor)
         return valores
 
-    def transicion(self, fila_id, desde: list[str], a: str, **extra) -> dict | None:
-        """Cambia de estado SOLO si ahora esta en `desde` (D14): una sola sentencia, sin leer antes.
-        `None` si no cambio. `Enviado a empresa` guarda un `intento_envio` nuevo; salir de ahi lo borra (D15)."""
+    def detalle(self, fila_id, bloquear: bool = False) -> dict | None:
+        """One row with everything `listar` shows. `bloquear` locks it until the transaction ends."""
         fid = _uuid(fila_id)
         if fid is None:
+            return None
+        cerrojo = " FOR UPDATE OF ou" if bloquear else ""
+        return _fila(self._c.execute(text(_LISTA + "AND ou.id = :i" + cerrojo),
+                                     {"u": self._u, "i": fid}).mappings().first())
+
+    def transicion(self, fila_id, desde: list[str], a: str, si_intento: str | None = None, **extra) -> dict | None:
+        """Cambia de estado SOLO si ahora esta en `desde` (D14): una sola sentencia, sin leer antes.
+        `None` si no cambio. `Enviado a empresa` guarda un `intento_envio` nuevo; salir de ahi lo borra (D15).
+        Con `si_intento`, ademas solo cambia si es el intento guardado (un valor no uuid no cambia nada)."""
+        fid, intento = _uuid(fila_id), _uuid(si_intento)
+        if fid is None or (si_intento is not None and intento is None):
             return None
         sets = self._sets(extra)
         registro = self._c.execute(text(
             "UPDATE ofertas_usuaria SET estado = :a, actualizado_en = now(), "
             "intento_envio = CASE WHEN :a = 'Enviado a empresa' THEN gen_random_uuid() END{sets} "
-            "WHERE usuario_id = :u AND id = :i AND estado = ANY(:desde) RETURNING id".format(sets=sets)),
-            {"u": self._u, "i": fid, "a": a, "desde": list(desde), **extra}).first()
+            "WHERE usuario_id = :u AND id = :i AND estado = ANY(:desde) "
+            "AND (CAST(:intento AS uuid) IS NULL OR intento_envio = CAST(:intento AS uuid)) "
+            "RETURNING id".format(sets=sets)),
+            {"u": self._u, "i": fid, "a": a, "desde": list(desde), "intento": intento, **extra}).first()
         return None if registro is None else self.leer(fid)
+
+    def aplicar_accion(self, fila_id, accion: str, intento: str | None = None) -> dict | None:
+        """Run a named action of `transiciones` on her row (D14/D15). `None` if the row is not hers;
+        `cambiado: False` with the current state and a reason if it may not run."""
+        regla = transiciones.ACCIONES[accion]
+        if accion == "revertir-envio" and intento is None:
+            raise ValueError("revertir-envio needs the intento")
+        if accion == "bloquear-envio":
+            fila = self.detalle(fila_id, bloquear=True)
+            if fila is None:
+                return None
+            motivo = motivo_de_no_envio(fila)
+            if motivo and fila["estado"] in regla.desde:
+                return {"cambiado": False, "estado_actual": fila["estado"], "motivo": motivo}
+        nueva = self.transicion(fila_id, regla.desde, regla.a,
+                                si_intento=intento if accion == "revertir-envio" else None)
+        if nueva is None:
+            actual = self.leer(fila_id)
+            if actual is None:
+                return None
+            return {"cambiado": False, "estado_actual": actual["estado"],
+                    "motivo": "intento" if actual["estado"] in regla.desde else "estado"}
+        if accion == "bloquear-envio":
+            self._anotar_envio(nueva["id"], nueva["intento_envio"])
+        elif accion == "revertir-envio":
+            self._borrar_envio(nueva["id"], _uuid(intento))
+        return {"cambiado": True, "estado_actual": nueva["estado"], "intento": nueva["intento_envio"]}
+
+    def _anotar_envio(self, fid: str, intento: str) -> None:
+        """The day it reached the company, tagged with the attempt. A send already recorded
+        that day is kept as it is, so reverting never removes it."""
+        self._c.execute(text(
+            "INSERT INTO eventos (usuario_id, candidatura_id, tipo, fecha, detalle) "
+            "SELECT usuario_id, id, 'enviado_empresa', (now() AT TIME ZONE 'Europe/Madrid')::date, :d "
+            "FROM candidaturas WHERE usuario_id = :u AND oferta_usuaria_id = :i "
+            "ON CONFLICT (candidatura_id, tipo, fecha) DO NOTHING"), {"u": self._u, "i": fid, "d": intento})
+
+    def _borrar_envio(self, fid: str, intento: str) -> None:
+        self._c.execute(text(
+            "DELETE FROM eventos e USING candidaturas ca WHERE e.usuario_id = :u AND ca.usuario_id = :u "
+            "AND ca.id = e.candidatura_id AND ca.oferta_usuaria_id = :i "
+            "AND e.tipo = 'enviado_empresa' AND e.detalle = :d"), {"u": self._u, "i": fid, "d": intento})
 
     def editar(self, fila_id, **campos) -> dict | None:
         fid = _uuid(fila_id)
