@@ -22,6 +22,9 @@ class FuenteUsuarias(Protocol):
     def activas(self) -> list[dict]:
         """`{id, nombre, email, activo}` of every active user."""
 
+    def configurada(self) -> bool:
+        """False when the store has no users to read: then "no such user" means "unknown"."""
+
     def para_puntuar(self) -> list[dict]:
         """The active users with what scoring needs: `emails`, `rol`, `stack`, `ciudad`,
         `salario_min`, and the adapter's own id (`user_id` or `notion_id`)."""
@@ -59,6 +62,10 @@ class FuenteOfertas(Protocol):
 
     def escribir_encaje(self, usuaria: dict, id_opaco: str, encaje: int, avisos: list[str]) -> None:
         """Save the score and the warnings on HER offer, or raise."""
+
+    def leer_de_usuaria(self, usuaria: dict, ids: list[str]) -> dict:
+        """`{plain id: {puesto, descripcion, idioma, tags}}` for the ids that are HERS; the rest
+        are silently absent."""
 
     def buscar_sin_id(self, empresa: str, puesto: str) -> dict | None:
         """Notion only, for callers without an `oferta_id` (until F1-7)."""

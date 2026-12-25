@@ -44,6 +44,9 @@ def _transaccion():
 class UsuariasPostgres:
     perfil_basta_sin_master = False  # Neon has no profile text to generate from (D24)
 
+    def configurada(self) -> bool:
+        return True
+
     def perfil_por_email(self, email: str) -> dict | None:
         with _transaccion() as c:
             usuario_id = id_por_emails([email or ""], c)
@@ -239,6 +242,20 @@ class OfertasPostgres:
         with _transaccion() as c:
             if not RepositorioCandidaturas(c, usuaria["user_id"]).escribir_encaje(id_opaco, encaje, avisos):
                 raise LookupError(NO_ENCONTRADA)
+
+    def leer_de_usuaria(self, usuaria: dict, ids: list[str]) -> dict:
+        if not usuaria.get("user_id"):
+            raise BaseDeDatosNoDisponible()  # her account could not be resolved: not "no offers"
+        planos = [p for p in map(notion.normalizar_id, ids) if p]  # a row id has the same shape
+        with _transaccion() as c:
+            filas = RepositorioCandidaturas(c, usuaria["user_id"]).leer_varias(planos)
+        ofertas = {}
+        for fila in filas:
+            datos = {**fila, **(fila["correcciones"] or {})}
+            ofertas[fila["id"].replace("-", "")] = {
+                "puesto": datos["puesto"], "descripcion": datos["descripcion"],
+                "idioma": datos["idioma"] or "", "tags": []}
+        return ofertas
 
     def buscar_sin_id(self, empresa: str, puesto: str) -> dict | None:
         return None  # by company and position could be another user's offer (R42)

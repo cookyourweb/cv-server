@@ -8,12 +8,14 @@ import logging
 from typing import Any
 
 import base_de_datos
+import fuente_datos
 import fuente_master
 import match
 import notion
 import privacidad
 from errores import CVError
 from repositorio import RepositorioDeUsuaria
+from usuarias import BaseDeDatosNoDisponible
 from sqlalchemy.exc import SQLAlchemyError
 
 logger = logging.getLogger(__name__)
@@ -26,26 +28,25 @@ _NO_DISPONIBLE = ({"ok": False, "error": "servicio no disponible"}, 503)
 _SIN_NADA = ({"ok": False, "error": "falta el perfil y el master", "motivo": "sin_perfil_ni_master"}, 409)
 
 
-def _usuario_notion(email: str):
-    """Her Notion record, or None. Raises CVError(503) on any failure."""
+def _usuaria(email: str):
+    """(live store, her record or None). Raises CVError(503) on any failure."""
+    fuente = fuente_datos.fuente()
     try:
-        usuario = notion.buscar_usuario_por_email(email)
+        usuario = fuente.usuarias.perfil_por_email(email)
     except Exception as error:
-        privacidad.registrar_fallo(logger, "notion user lookup failed in the match", error)
+        privacidad.registrar_fallo(logger, "user lookup failed in the match", error)
         raise CVError(503, "servicio no disponible")
-    if usuario is None and not notion.NOTION_DB_USUARIOS:
+    if usuario is None and not fuente.usuarias.configurada():
         raise CVError(503, "servicio no disponible")
-    return usuario
+    return fuente, usuario
 
 
-def _ofertas_propias(usuario_notion_id: str, ids: list[str]) -> dict:
+def _ofertas_propias(fuente, usuario, usuario_id, ids: list[str]) -> dict:
     """{plain id: offer} for the ids that belong to the caller. Empty if none."""
-    if not usuario_notion_id:
-        return {}
     try:
-        return notion.leer_ofertas_de_usuaria(ids, usuario_notion_id)
-    except notion.ErrorDeNotion as error:
-        privacidad.registrar_fallo(logger, "notion offers lookup failed in the match", error)
+        return fuente.ofertas.leer_de_usuaria({**(usuario or {}), "user_id": usuario_id}, ids)
+    except (notion.ErrorDeNotion, BaseDeDatosNoDisponible) as error:
+        privacidad.registrar_fallo(logger, "offers lookup failed in the match", error)
         raise CVError(503, "servicio no disponible")
 
 
@@ -67,9 +68,8 @@ def encaje_de_oferta_core(usuario_id, email: str, oferta_id: str) -> dict:
     if len(oferta_id) > MAX_LARGO_ID:
         raise CVError(404, "no encontrado")
 
-    usuario = _usuario_notion(email)
-    notion_id = (usuario or {}).get("notion_id") or ""
-    propias = _ofertas_propias(notion_id, [oferta_id])
+    fuente, usuario = _usuaria(email)
+    propias = _ofertas_propias(fuente, usuario, usuario_id, [oferta_id])
     if not propias:
         raise CVError(404, "no encontrado")
 
@@ -109,9 +109,8 @@ def encajes_batch_core(usuario_id, email: str, ids: list) -> dict:
             or not all(isinstance(i, str) and len(i) <= MAX_LARGO_ID for i in ids)):
         raise CVError(422, "datos no validos", extra={"campos": ["ids"]})
 
-    usuario = _usuario_notion(email)
-    notion_id = (usuario or {}).get("notion_id") or ""
-    propias = _ofertas_propias(notion_id, ids)
+    fuente, usuario = _usuaria(email)
+    propias = _ofertas_propias(fuente, usuario, usuario_id, ids)
     if not propias:
         return {}
 
