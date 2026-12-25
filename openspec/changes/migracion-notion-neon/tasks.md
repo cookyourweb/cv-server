@@ -165,7 +165,7 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 **Hecho (25-dic)**, en tres PR encadenados (búsqueda; oferta por id en los adaptadores; rutas). Notas (detalle en D24):
 - 5b.1 «no se descarga» se cumple por construcción: las fuentes devuelven la oferta entera, no hay descarga por oferta. El ranking no excluye las ya conocidas: un día puede traer 0 nuevas.
 - 5b.3 el 422 solo rige con `postgres`; con `notion` nada cambia para el n8n publicado.
-- El adaptador de Notion de las acciones `/maquina` (6a.6) sigue sin hacer: falta decidir dónde guarda Notion `intento_envio`.
+- El adaptador de Notion de las acciones `/maquina` (6a.6) se hizo en F1-6b (D26).
 - Fuera de alcance: `/crear-oferta` y las rutas Flask de `server.py` no pasan por el puerto de ofertas.
 
 ---
@@ -193,7 +193,7 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 **Objetivo**: núcleo atómico de la API de máquina. **Cubre**: R20, R22, R36, R37, R39 (salud), parte de R21/R23.
 
 **Desviación (25-dic)**: se hace antes que F1-5a/b/c, en dos PR encadenados (tabla + acciones Postgres; rutas + salud). Queda pendiente, atado a F1-5a (`TODO(F1-5a)`):
-- **Adaptador de Notion de 6a.6 NO hecho**: con `FUENTE_DATOS=notion` (o vacía), `GET /maquina/ofertas/{id}` y las acciones responden **501** sin tocar Postgres. **F1-7 no puede repuntar los botones hasta tenerlo.** Falta decidir en el diseño dónde guarda Notion el `intento_envio` (D15; hoy no hay propiedad para eso).
+- **Adaptador de Notion de 6a.6 hecho en F1-6b** (D26): las rutas `/maquina` de ofertas funcionan con `notion` y `postgres` a través del puerto, sin 501.
 - `fuente_datos.py` es solo `actual()` (vacía = `notion`); puertos, adaptadores y `/health` siguen en F1-5a.
 - `/maquina/salud` sí cubre los dos almacenes (Notion: consulta de 1 página).
 - Rutas añadidas con `registrar(app, ...)` y la clave en cada ruta, no con `APIRouter` + `include_router` (FastAPI de CI no las lista en `app.routes`; mismo patrón que F1-8a).
@@ -203,7 +203,7 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 - [x] 6a.3 Tests `resolver_id_maquina`: uuid o id de Notion (32 hex con o sin guiones) → dueña; ajeno = inexistente = el mismo 404 (R22); ficha ambigua → 409 `ambigua` sin escribir (R20); estado libre enviado por la API → rechazado.
 - [x] 6a.4 Tests `GET /maquina/salud`: 200 con `fuente_datos`; almacén caído → 503; con Postgres indica `postgres` (R39).
 - [x] 6a.5 Test: GET de confirmación (`GET /maquina/ofertas/{id}`) no cambia nada en BD (R20); mismo enlace usado dos veces no duplica efectos.
-- [ ] 6a.6 Implementar `transiciones.py`, `rutas_maquina.py` (router con `dependencies=[requiere_clave_maquina]`: sin clave → 401, JWT o token MCP → 401), `include_router` en `api.py`; adaptador de Notion con «leer y luego PATCH» solo en Fase A (R36) → VERDE.
+- [x] 6a.6 Implementar `transiciones.py`, `rutas_maquina.py` (router con `dependencies=[requiere_clave_maquina]`: sin clave → 401, JWT o token MCP → 401), `include_router` en `api.py`; adaptador de Notion con «leer y luego PATCH» solo en Fase A (R36) → VERDE.
 - [x] 6a.7 Test: 5xx devuelve `detail` genérico sin texto crudo (D17/R40).
 - [x] 6a.8 **Mutaciones**: saltarse `resolver_id_maquina`; revertir sin comprobar `intento`; quitar `estado = ANY(:desde)` → test rojo cada una.
 
@@ -215,14 +215,18 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 
 **Cubre**: R21 (rutas), R23, R38, R39.
 
-- [ ] 6b.1 **Tests primero**: `GET /maquina/usuarias/activas` → `[{usuario_id, email}]`; `PUT /maquina/ofertas/{id}/documentos` → 204 idempotente (upsert por `(candidatura_id, tipo)`, crea la candidatura con `fecha_envio`); `GET /maquina/ofertas?estado=Aprobado&limite=25` → solo `{id, usuario_id}`.
-- [ ] 6b.2 Marcar en el código y en `test_sql_con_dueno.EXCEPCIONES` el listado y `por_estado` como **temporales de Fase A (D20)** con un comentario «se borra en F1-11b».
-- [ ] 6b.3 Test: con `FUENTE_DATOS=postgres`, la API no importa ni llama a `notion.py` para escribir (R23; doble que explota).
-- [ ] 6b.4 **Test de inventario** (`tests/test_inventario_secretos.py`): cada secreto de `.env.example` aparece en `docs/SECRETOS.md`; `DATABASE_URL` no aparece en la configuración de n8n (R38).
-- [ ] 6b.5 Escribir `docs/SECRETOS.md` (sin valores: secreto, consumidores, checklist de rotación de 5 pasos) → VERDE.
-- [ ] 6b.6 **Mutación**: quitar un secreto de `SECRETOS.md` → test rojo.
+- [x] 6b.1 **Tests primero**: `GET /maquina/usuarias/activas` → `[{usuario_id, email}]`; `PUT /maquina/ofertas/{id}/documentos` → 204 idempotente (upsert por `(candidatura_id, tipo)`, crea la candidatura con `fecha_envio`); `GET /maquina/ofertas?estado=Aprobado&limite=25` → solo `{id, usuario_id}`.
+- [x] 6b.2 Marcar en el código y en `test_sql_con_dueno.EXCEPCIONES` el listado y `por_estado` como **temporales de Fase A (D20)** con un comentario «se borra en F1-11b».
+- [x] 6b.3 Test: con `FUENTE_DATOS=postgres`, la API no importa ni llama a `notion.py` para escribir (R23; doble que explota).
+- [x] 6b.4 **Test de inventario** (`tests/test_inventario_secretos.py`): cada secreto de `.env.example` aparece en `docs/SECRETOS.md`; `DATABASE_URL` no aparece en la configuración de n8n (R38).
+- [x] 6b.5 Escribir `docs/SECRETOS.md` (sin valores: secreto, consumidores, checklist de rotación de 5 pasos) → VERDE.
+- [x] 6b.6 **Mutación**: quitar un secreto de `SECRETOS.md` → test rojo.
 
 **Ficheros**: `rutas_maquina.py`, `docs/SECRETOS.md`, `tests/test_inventario_secretos.py`, `tests/test_sql_con_dueno.py`. **~300 líneas.** **Verificar**: `pytest -q`; humo en producción de las rutas con la clave de máquina. **Vuelta atrás**: revertir.
+
+**Hecho (25-dic)**, en cuatro PR encadenados (acciones en Notion; rutas; `/crear-oferta`; inventario). Notas (detalle en D26 y D27):
+- **Falta para F1-7**: la respuesta de `/maquina/ofertas/{id}` no trae el email de la usuaria (solo `emailEnviado`), que n8n usa hoy como `replyTo` y destinataria.
+- El humo en producción de las rutas con la clave de máquina queda para después del despliegue.
 
 ---
 
