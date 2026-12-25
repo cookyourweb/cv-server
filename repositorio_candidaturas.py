@@ -258,8 +258,29 @@ class RepositorioCandidaturas:
             {"u": self._u, "c": candidatura, "l": link_cv, "n": nombre})
         return True
 
-    def mas_parecida(self, oferta_id, modelo: str) -> tuple[str, float] | None:
-        """La oferta de ESTA usuaria mas parecida a `oferta_id` (JOIN con su capa personal, R10)."""
+    def por_puntuar(self, limite: int = 100) -> list[dict]:
+        """Her `Pendiente` rows without a score, oldest first, with the catalogue text."""
+        filas = self._c.execute(text(
+            "SELECT ou.id, ou.oferta_id, ou.correcciones, o.empresa, o.puesto, o.descripcion, o.ubicacion, "
+            "o.modalidad, o.salario_publicado FROM ofertas_usuaria ou JOIN ofertas o ON o.id = ou.oferta_id "
+            "WHERE ou.usuario_id = :u AND ou.estado = 'Pendiente' AND ou.encaje IS NULL "
+            "ORDER BY ou.creado_en, ou.id LIMIT :n"), {"u": self._u, "n": limite}).mappings().all()
+        return [_fila(f) for f in filas]
+
+    def escribir_encaje(self, fila_id, encaje: int, avisos: list[str]) -> bool:
+        """Save her score and ADD the warnings (the search may have flagged the row already)."""
+        fid = _uuid(fila_id)
+        if fid is None:
+            return False
+        return self._c.execute(text(
+            "UPDATE ofertas_usuaria SET encaje = :e, actualizado_en = now(), avisos = avisos || "
+            "ARRAY(SELECT a FROM unnest(CAST(:a AS text[])) AS a WHERE a <> ALL(avisos)) "
+            "WHERE usuario_id = :u AND id = :i RETURNING 1"),
+            {"u": self._u, "i": fid, "e": encaje, "a": list(avisos)}).first() is not None
+
+    def mas_parecida(self, oferta_id, modelo: str, solo_vistas: bool = False) -> tuple[str, float] | None:
+        """La oferta de ESTA usuaria mas parecida a `oferta_id` (JOIN con su capa personal, R10).
+        `solo_vistas`: solo las ya puntuadas o sobre las que ya actuo."""
         oid = _uuid(oferta_id)
         if oid is None:
             return None
@@ -268,8 +289,10 @@ class RepositorioCandidaturas:
             "FROM ofertas_embeddings mia "
             "JOIN ofertas_embeddings e ON e.modelo = mia.modelo AND e.oferta_id <> mia.oferta_id "
             "JOIN ofertas_usuaria ou ON ou.oferta_id = e.oferta_id AND ou.usuario_id = :u "
-            "WHERE mia.oferta_id = :o AND mia.modelo = :m ORDER BY e.vector <=> mia.vector LIMIT 1"),
-            {"u": self._u, "o": oid, "m": modelo}).first()
+            "WHERE mia.oferta_id = :o AND mia.modelo = :m "
+            "AND (NOT :v OR ou.encaje IS NOT NULL OR ou.estado <> 'Pendiente') "
+            "ORDER BY e.vector <=> mia.vector LIMIT 1"),
+            {"u": self._u, "o": oid, "m": modelo, "v": solo_vistas}).first()
         return None if fila is None else (str(fila.oferta_id), float(fila.similitud))
 
     def marcar_si_duplicada(self, fila_id, oferta_id, modelo: str) -> bool:

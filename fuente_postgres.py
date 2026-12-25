@@ -76,6 +76,17 @@ class UsuariasPostgres:
         return [{"id": str(f.usuario_id), "nombre": f.nombre or "", "email": f.email, "activo": True}
                 for f in filas]
 
+    def para_puntuar(self) -> list[dict]:
+        """No `perfil` text and no `evitar`: Neon does not have them."""
+        usuarias = []
+        for cuenta in self.activas():
+            perfil = self.perfil_por_email(cuenta["email"])
+            with _transaccion() as c:
+                buzones = c.execute(text("SELECT email FROM usuario_emails WHERE usuario_id = :u ORDER BY email"),
+                                    {"u": cuenta["id"]}).scalars().all()
+            usuarias.append({**perfil, "emails": list(buzones)})
+        return usuarias
+
     def crear(self, datos: dict) -> dict:
         raise AltaSinInvitacion()
 
@@ -182,6 +193,52 @@ class OfertasPostgres:
         except Exception as error:  # the CV is already on Drive: never lose it over this
             logger.warning("noting the CV on the offer failed: %s", type(error).__name__)
             return False
+
+    def por_puntuar(self, usuaria: dict, limite: int = 100) -> list[dict]:
+        with _transaccion() as c:
+            filas = RepositorioCandidaturas(c, usuaria["user_id"]).por_puntuar(limite)
+        ofertas = []
+        for fila in filas:
+            datos = {**fila, **(fila["correcciones"] or {})}  # her rules see her corrections (D6)
+            ofertas.append({
+                "id": fila["id"], "oferta_id": fila["oferta_id"],
+                **{k: datos.get(k) or "" for k in ("empresa", "puesto", "descripcion", "modalidad", "ubicacion")},
+                "salario": datos.get("salario_publicado") or "",
+                # The vector is shared by everybody: catalogue text only, never her corrections.
+                "texto": encaje_semantico.texto_de_oferta(fila),
+            })
+        return ofertas
+
+    def vectores(self, textos_perfil: list[str], ofertas: list[dict]) -> tuple[list, list]:
+        """The profile on its own; offers reuse the stored vector unless their text changed (R19)."""
+        with _transaccion() as c:
+            catalogo = CatalogoOfertas(c)
+            guardados = {o["oferta_id"]: catalogo.vector(o["oferta_id"], embeddings.MODELO) for o in ofertas}
+        faltan = [o for o in ofertas if (guardados[o["oferta_id"]] or ("",))[0] != vectores.huella(o["texto"])]
+        vs_perfil = embeddings.embeddings(textos_perfil)
+        if faltan:
+            nuevos = embeddings.embeddings([o["texto"] for o in faltan])
+            with _transaccion() as c:
+                for o, vector in zip(faltan, nuevos):
+                    huella = vectores.huella(o["texto"])
+                    CatalogoOfertas(c).guardar_vector(o["oferta_id"], embeddings.MODELO, huella, vector)
+                    guardados[o["oferta_id"]] = (huella, vector)
+        return vs_perfil, [guardados[o["oferta_id"]][1] for o in ofertas]
+
+    def es_duplicada(self, usuaria: dict, oferta: dict, vector: list[float]) -> bool | None:
+        """Against the offers she had already seen scored or acted on: the later one is flagged."""
+        try:
+            with _transaccion() as c:
+                parecida = RepositorioCandidaturas(c, usuaria["user_id"]).mas_parecida(
+                    oferta["oferta_id"], embeddings.MODELO, solo_vistas=True)
+        except BaseDeDatosNoDisponible:
+            return None
+        return parecida is not None and encaje_semantico.es_duplicada(parecida[1])
+
+    def escribir_encaje(self, usuaria: dict, id_opaco: str, encaje: int, avisos: list[str]) -> None:
+        with _transaccion() as c:
+            if not RepositorioCandidaturas(c, usuaria["user_id"]).escribir_encaje(id_opaco, encaje, avisos):
+                raise LookupError(NO_ENCONTRADA)
 
     def buscar_sin_id(self, empresa: str, puesto: str) -> dict | None:
         return None  # by company and position could be another user's offer (R42)
