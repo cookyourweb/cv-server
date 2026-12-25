@@ -29,6 +29,10 @@ SOLO_EN_FASTAPI = {
     ("GET", "/candidaturas"),
     ("GET", "/candidaturas/eliminadas"),
     ("GET", "/opciones"),
+    # Machine API (F1-6a, D10): FastAPI only.
+    ("GET", "/maquina/salud"),
+    ("GET", "/maquina/ofertas/{id_opaco}"),
+    ("POST", "/maquina/ofertas/{id_opaco}/acciones/{accion}"),
 }
 
 _IGNORADOS = {"HEAD", "OPTIONS"}
