@@ -1,7 +1,6 @@
 """Which store is live: `FUENTE_DATOS`, read on EVERY call (D1). The only place that chooses an adapter.
 
-`fuente()` returns the adapters of the live store. The offers port does not have the `/maquina`
-actions yet: see the TODO in `rutas_maquina`.
+`fuente()` returns the adapters of the live store.
 """
 import os
 from typing import NamedTuple, Protocol
@@ -70,6 +69,14 @@ class FuenteOfertas(Protocol):
     def pendientes(self, email: str | None) -> list[dict]:
         """The `Pendiente` offers for the summary. Postgres: of one user only (`email`, or the
         only account there is). Notion keeps listing them all."""
+
+    def detalle_maquina(self, id_opaco: str) -> dict:
+        """One offer for the machine key, as `RepositorioCandidaturas.detalle`. CVError 404 for an
+        unknown id, 409 for an ambiguous one."""
+
+    def aplicar_accion(self, id_opaco: str, accion: str, intento: str | None = None) -> dict:
+        """Run a named action (D14/D15) on it: `{cambiado, estado_actual, intento, fila}`, or
+        `{cambiado: False, estado_actual, motivo}` when it may not run."""
 
     def buscar_sin_id(self, empresa: str, puesto: str) -> dict | None:
         """Notion only, for callers without an `oferta_id` (until F1-7)."""

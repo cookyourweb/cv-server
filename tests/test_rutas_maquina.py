@@ -225,12 +225,3 @@ def test_the_source_is_read_on_every_call_and_an_unknown_one_fails(cliente, monk
     monkeypatch.setenv("FUENTE_DATOS", "sqlite")
     r = cliente.get("/maquina/salud", headers=CLAVE)
     assert (r.status_code, r.json()) == (503, CAIDO)
-
-
-@pytest.mark.parametrize("valor", ["notion", ""])
-@pytest.mark.parametrize("metodo, ruta", RUTAS[1:])
-def test_with_notion_live_it_refuses_instead_of_acting_on_the_copy(cliente, monkeypatch, metodo, ruta, valor):
-    monkeypatch.setenv("FUENTE_DATOS", valor)
-    monkeypatch.setattr(base_de_datos, "transaccion", _rota(AssertionError("touched the database")))
-    r = cliente.request(metodo, ruta, headers=CLAVE)
-    assert r.status_code == 501 and r.json()["ok"] is False

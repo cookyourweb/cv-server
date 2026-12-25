@@ -280,6 +280,25 @@ class OfertasPostgres:
             ofertas.append({nombre: str(datos.get(columna) or "") for nombre, columna in _DEL_RESUMEN.items()})
         return ofertas
 
+    def detalle_maquina(self, id_opaco: str) -> dict:
+        with base_de_datos.transaccion() as c:
+            usuario_id, fila_id = resolver_id_maquina(c, id_opaco)
+            fila = RepositorioCandidaturas(c, usuario_id).detalle(fila_id)
+        if fila is None:
+            raise CVError(404, NO_ENCONTRADA)
+        return fila
+
+    def aplicar_accion(self, id_opaco: str, accion: str, intento: str | None = None) -> dict:
+        with base_de_datos.transaccion() as c:
+            usuario_id, fila_id = resolver_id_maquina(c, id_opaco)
+            repo = RepositorioCandidaturas(c, usuario_id)
+            hecho = repo.aplicar_accion(fila_id, accion, intento=intento)
+            if hecho is None:
+                raise CVError(404, NO_ENCONTRADA)
+            if hecho["cambiado"]:
+                hecho["fila"] = repo.detalle(fila_id)
+        return hecho
+
     def buscar_sin_id(self, empresa: str, puesto: str) -> dict | None:
         return None  # by company and position could be another user's offer (R42)
 

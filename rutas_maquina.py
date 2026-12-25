@@ -4,9 +4,8 @@ Every route needs the machine key. `{id_opaco}` is a row uuid or the Notion page
 e-mail link: its owner is resolved first and everything else runs bound to her. n8n names an
 action, never a state (`transiciones`).
 
-TODO(F1-6): the offer routes only work with `FUENTE_DATOS=postgres`. The port exists (F1-5a/5b)
-but not its Notion actions ("read, then PATCH", Phase A; where Notion keeps `intento_envio` is
-still undecided, D15); until then they answer 501 rather than act on the Postgres copy.
+The offer routes see only the port: Postgres rows, or Notion pages while it is the source
+(`notion_acciones`, D26).
 """
 import logging
 
@@ -18,8 +17,7 @@ import base_de_datos
 import fuente_datos
 import notion
 import transiciones
-from fuente_postgres import NO_ENCONTRADA, resolver_id_maquina
-from repositorio_candidaturas import RepositorioCandidaturas, motivo_de_no_envio
+from repositorio_candidaturas import motivo_de_no_envio
 from rutas_ofertas import _registro as registro_del_panel
 from server import CVError
 
@@ -42,16 +40,8 @@ def _seguro(trabajo):
         raise CVError(503, "servicio no disponible")
 
 
-def _con_oferta(id_opaco: str, trabajo):
-    """`trabajo(repository_of_the_owner, row_id)` in one transaction."""
-    def _en_postgres():
-        if fuente_datos.actual() != "postgres":
-            raise CVError(501, "no disponible con FUENTE_DATOS=notion")
-        with base_de_datos.transaccion() as conexion:
-            duena, fila_id = resolver_id_maquina(conexion, id_opaco)
-            return trabajo(RepositorioCandidaturas(conexion, duena), fila_id)
-
-    return _seguro(_en_postgres)
+def _ofertas():
+    return fuente_datos.fuente().ofertas
 
 
 def registrar(app: FastAPI, requiere_clave) -> None:
@@ -77,15 +67,13 @@ def registrar(app: FastAPI, requiere_clave) -> None:
     @app.get("/maquina/ofertas/{id_opaco}", dependencies=clave)
     def leer(id_opaco: str):
         """What the confirmation page shows. Never changes anything (R20)."""
-        def _leer(repo, fila_id):
-            fila = repo.detalle(fila_id)
-            if fila is None:
-                raise CVError(404, NO_ENCONTRADA)
+        def _leer():
+            fila = _ofertas().detalle_maquina(id_opaco)
             motivo = ("estado" if transiciones.destino("bloquear-envio", fila["estado"]) is None
                       else motivo_de_no_envio(fila))
             return {"oferta": registro_del_panel(fila), "puede_enviar": motivo is None, "motivo": motivo}
 
-        return _con_oferta(id_opaco, _leer)
+        return _seguro(_leer)
 
     @app.post("/maquina/ofertas/{id_opaco}/acciones/{accion}", dependencies=clave)
     def actuar(id_opaco: str, accion: str, cuerpo: CuerpoAccion | None = None):
@@ -95,15 +83,13 @@ def registrar(app: FastAPI, requiere_clave) -> None:
         if accion == "revertir-envio" and intento is None:
             raise CVError(422, "falta el intento")
 
-        def _actuar(repo, fila_id):
-            hecho = repo.aplicar_accion(fila_id, accion, intento=intento)
-            if hecho is None:
-                raise CVError(404, NO_ENCONTRADA)
+        def _actuar():
+            hecho = _ofertas().aplicar_accion(id_opaco, accion, intento)
             if not hecho["cambiado"]:
                 raise CVError(409, "accion no permitida", hecho)
-            respuesta = {"cambiado": True, "oferta": registro_del_panel(repo.detalle(fila_id))}
+            respuesta = {"cambiado": True, "oferta": registro_del_panel(hecho["fila"])}
             if hecho["intento"]:
                 respuesta["intento"] = hecho["intento"]
             return respuesta
 
-        return _con_oferta(id_opaco, _actuar)
+        return _seguro(_actuar)

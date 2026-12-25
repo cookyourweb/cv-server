@@ -7,6 +7,7 @@ import base_de_datos
 import embeddings
 import encaje_semantico
 import notion
+import notion_acciones
 import notion_resumen
 import usuarias
 import vectores
@@ -116,6 +117,12 @@ class OfertasNotion:
 
     def pendientes(self, email: str | None) -> list[dict]:
         return notion_resumen.listar_ofertas_pendientes()
+
+    def detalle_maquina(self, id_opaco: str) -> dict:
+        return notion_acciones.detalle(id_opaco)
+
+    def aplicar_accion(self, id_opaco: str, accion: str, intento: str | None = None) -> dict:
+        return notion_acciones.aplicar_accion(id_opaco, accion, intento)
 
     def buscar_sin_id(self, empresa: str, puesto: str) -> dict | None:
         return self._buscar(empresa, puesto)
