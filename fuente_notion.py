@@ -7,6 +7,7 @@ import base_de_datos
 import embeddings
 import encaje_semantico
 import notion
+import notion_resumen
 import usuarias
 import vectores
 from errores import CVError
@@ -112,6 +113,9 @@ class OfertasNotion:
     def leer_de_usuaria(self, usuaria: dict, ids: list[str]) -> dict:
         notion_id = usuaria.get("notion_id")
         return notion.leer_ofertas_de_usuaria(ids, notion_id) if notion_id else {}
+
+    def pendientes(self, email: str | None) -> list[dict]:
+        return notion_resumen.listar_ofertas_pendientes()
 
     def buscar_sin_id(self, empresa: str, puesto: str) -> dict | None:
         return self._buscar(empresa, puesto)

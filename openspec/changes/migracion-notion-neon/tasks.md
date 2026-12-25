@@ -174,11 +174,17 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 
 **Cubre**: R19 (puntuación/encaje/resumen).
 
-- [ ] 5c.1 **Tests primero**: perfil y ofertas embebidos por separado; coseno con vectores guardados; encaje distinto por usuaria sobre la misma oferta; `mas_parecida` hace JOIN a la capa personal.
-- [ ] 5c.2 Implementar en `puntuacion.py`, `vectores.py`, `encaje_core.py`, `rutas_encaje.py`, `notion_resumen.py` (detrás del puerto) → VERDE.
-- [ ] 5c.3 **Mutación**: quitar el JOIN de `mas_parecida` → test rojo.
+- [x] 5c.1 **Tests primero**: perfil y ofertas embebidos por separado; coseno con vectores guardados; encaje distinto por usuaria sobre la misma oferta; `mas_parecida` hace JOIN a la capa personal.
+- [x] 5c.2 Implementar en `puntuacion.py`, `vectores.py`, `encaje_core.py`, `rutas_encaje.py`, `notion_resumen.py` (detrás del puerto) → VERDE.
+- [x] 5c.3 **Mutación**: quitar el JOIN de `mas_parecida` → test rojo.
 
 **Ficheros**: los del diseño (F1-5c). **~250 líneas.** **Verificar**: `pytest -q`. **Vuelta atrás**: revertir.
+
+**Hecho (25-dic)**, en cuatro PR encadenados (puerto y Notion; puntuación en Postgres; encaje; resumen). Notas (detalle en D25):
+- `vectores.py` no cambia: sigue siendo el almacén de la vía Notion (`embeddings_oferta`). Postgres usa `ofertas_embeddings`, y el JOIN de 5c.3 está en `RepositorioCandidaturas.mas_parecida`.
+- Con `notion` el lote de embeddings (perfil + ofertas en una llamada) no cambia; la separación rige en `postgres`.
+- `/resumen-pendientes` gana `email` opcional, obligatorio en `postgres` con 2+ cuentas.
+- **Pendiente antes del corte (F1-10)**: Neon no guarda el texto de perfil ni `Evitar`; en `postgres` se puntúa con rol + stack y sin anti-perfil.
 
 ---
 

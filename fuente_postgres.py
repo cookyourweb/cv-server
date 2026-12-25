@@ -28,6 +28,10 @@ from usuarias import BaseDeDatosNoDisponible, id_por_emails
 logger = logging.getLogger(__name__)
 
 NO_ENCONTRADA = "oferta no encontrada"
+# summary field -> column
+_DEL_RESUMEN = {"id": "id", "empresa": "empresa", "puesto": "puesto", "ubicacion": "ubicacion",
+                "modalidad": "modalidad", "salario": "salario_publicado", "enlace": "url",
+                "fecha_publicacion": "fecha_publicacion", "via_envio": "via_envio", "notas": "notas"}
 
 
 @contextmanager
@@ -255,6 +259,25 @@ class OfertasPostgres:
             ofertas[fila["id"].replace("-", "")] = {
                 "puesto": datos["puesto"], "descripcion": datos["descripcion"],
                 "idioma": datos["idioma"] or "", "tags": []}
+        return ofertas
+
+    def pendientes(self, email: str | None) -> list[dict]:
+        """Never across users (R21): the machine key names one, unless there is only one."""
+        with _transaccion() as c:
+            if email:
+                usuario_id = id_por_emails([email], c)
+                if usuario_id is None:
+                    raise CVError(404, "usuaria no encontrada")
+            else:
+                cuentas = UsuariasPostgres().activas()
+                if len(cuentas) != 1:
+                    raise CVError(422, "falta el email")
+                usuario_id = cuentas[0]["id"]
+            filas = RepositorioCandidaturas(c, usuario_id).listar("Pendiente")
+        ofertas = []
+        for fila in filas:
+            datos = {**fila, **(fila["correcciones"] or {})}
+            ofertas.append({nombre: str(datos.get(columna) or "") for nombre, columna in _DEL_RESUMEN.items()})
         return ofertas
 
     def buscar_sin_id(self, empresa: str, puesto: str) -> dict | None:

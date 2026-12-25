@@ -2,6 +2,8 @@
 
 Solo lectura: consulta la base de ofertas, filtra las que están en estado
 "Pendiente" y las devuelve como lista de dicts y como Markdown legible.
+`listar_ofertas_pendientes` es la lectura de Notion (la usa su adaptador en `fuente_datos`);
+el Markdown sirve para cualquier almacen.
 No modifica Notion ni envía correo. Fail-closed ante errores.
 """
 import logging

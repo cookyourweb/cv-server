@@ -781,15 +781,20 @@ def generar_carta(req: GenerarCartaRequest):
 
 
 @app.get("/resumen-pendientes", dependencies=[Depends(requiere_clave_maquina)])
-def resumen_pendientes():
-    """Resumen operativo (solo lectura) de las ofertas en estado 'Pendiente' del CRM de Notion.
+def resumen_pendientes(email: str | None = None):
+    """Resumen operativo (solo lectura) de las ofertas en estado 'Pendiente' del almacen activo.
 
-    Devuelve Markdown legible + total + número de incompletas. No modifica Notion.
+    Devuelve Markdown legible + total + número de incompletas. No modifica nada. Con Postgres es
+    de UNA usuaria: `email`, obligatorio en cuanto hay mas de una cuenta.
     """
     import logging
     log = logging.getLogger(__name__)
     try:
-        ofertas = notion_resumen.listar_ofertas_pendientes()
+        ofertas = fuente_datos.fuente().ofertas.pendientes(email)
+    except CVError as e:
+        raise HTTPException(status_code=e.status, detail=e.message)
+    except usuarias.BaseDeDatosNoDisponible:
+        raise HTTPException(status_code=503, detail="servicio no disponible")
     except Exception as e:
         log.warning("resumen_pendientes: Notion falló: %s", type(e).__name__)
         raise HTTPException(status_code=502, detail="No se pudo leer Notion")
