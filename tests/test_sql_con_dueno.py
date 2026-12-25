@@ -20,8 +20,8 @@ SQL = re.compile(r"^\s*(SELECT|INSERT|UPDATE|DELETE|WITH)\b", re.IGNORECASE)
 
 # (file, unique fragment of the statement) -> why it does not filter by owner.
 EXCEPCIONES = {
-    ("rutas_maquina.py", "FROM ofertas_notion"): "machine key: an old link's page id is resolved to its owner",
-    ("rutas_maquina.py", "FROM ofertas_usuaria WHERE id"): "same, by row id: this IS the lookup of the owner",
+    ("fuente_postgres.py", "FROM ofertas_notion"): "machine key: an old link's page id is resolved to its owner",
+    ("fuente_postgres.py", "FROM ofertas_usuaria WHERE id"): "same, by row id: this IS the lookup of the owner",
     ("cuota.py", "FROM gastos_generacion WHERE creado_en"): "global monthly spend: the cap is about everybody",
     ("cuota.py", "UPDATE gastos_generacion SET estado = 'completada'"): "closes a reservation by its random id (capability held by the caller)",
     ("cuota.py", "UPDATE gastos_generacion SET estado = 'fallida' WHERE id = :i AND estado = 'reservada'"): "same: by reservation id",

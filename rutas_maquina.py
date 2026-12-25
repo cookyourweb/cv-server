@@ -4,12 +4,11 @@ Every route needs the machine key. `{id_opaco}` is a row uuid or the Notion page
 e-mail link: its owner is resolved first and everything else runs bound to her. n8n names an
 action, never a state (`transiciones`).
 
-TODO(F1-5a): the offer routes only work with `FUENTE_DATOS=postgres`. The Notion adapter
-("read, then PATCH", Phase A) needs the port; until then they answer 501 rather than act on
-the Postgres copy while Notion is the source of truth.
+TODO(F1-6): the offer routes only work with `FUENTE_DATOS=postgres`. The port exists (F1-5a/5b)
+but not its Notion actions ("read, then PATCH", Phase A; where Notion keeps `intento_envio` is
+still undecided, D15); until then they answer 501 rather than act on the Postgres copy.
 """
 import logging
-import uuid
 
 from fastapi import Depends, FastAPI
 from pydantic import BaseModel, ConfigDict
@@ -19,37 +18,17 @@ import base_de_datos
 import fuente_datos
 import notion
 import transiciones
+from fuente_postgres import NO_ENCONTRADA, resolver_id_maquina
 from repositorio_candidaturas import RepositorioCandidaturas, motivo_de_no_envio
 from rutas_ofertas import _registro as registro_del_panel
 from server import CVError
 
 logger = logging.getLogger(__name__)
 
-NO_ENCONTRADA = "oferta no encontrada"
-
 
 class CuerpoAccion(BaseModel):
     model_config = ConfigDict(extra="forbid")  # a `estado` sent by the caller is rejected
     intento: str | None = None
-
-
-def resolver_id_maquina(conexion, id_opaco: str) -> tuple[str, str]:
-    """(owner, row) of an opaque id. Unknown, deleted and malformed ids give the same 404."""
-    plano = notion.normalizar_id(id_opaco)  # a uuid without hyphens has the same shape
-    fila = None
-    if plano is not None:
-        fila = conexion.execute(text(
-            "SELECT usuario_id, oferta_usuaria_id AS fila_id, ambigua FROM ofertas_notion "
-            "WHERE notion_page_id = :p"), {"p": plano}).first()
-        if fila is None:
-            fila = conexion.execute(text(
-                "SELECT usuario_id, id AS fila_id, false AS ambigua FROM ofertas_usuaria "
-                "WHERE id = CAST(:p AS uuid)"), {"p": str(uuid.UUID(plano))}).first()
-    if fila is not None and fila.ambigua:
-        raise CVError(409, "oferta ambigua", {"motivo": "ambigua"})
-    if fila is None or fila.fila_id is None:  # NULL without `ambigua`: a tombstone (D21)
-        raise CVError(404, NO_ENCONTRADA)
-    return str(fila.usuario_id), str(fila.fila_id)
 
 
 def _seguro(trabajo):
