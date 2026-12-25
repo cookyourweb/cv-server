@@ -33,6 +33,9 @@ SOLO_EN_FASTAPI = {
     ("GET", "/maquina/salud"),
     ("GET", "/maquina/ofertas/{id_opaco}"),
     ("POST", "/maquina/ofertas/{id_opaco}/acciones/{accion}"),
+    ("PUT", "/maquina/ofertas/{id_opaco}/documentos"),
+    ("GET", "/maquina/ofertas"),  # temporary, F1-11b (D20)
+    ("GET", "/maquina/usuarias/activas"),
 }
 
 _IGNORADOS = {"HEAD", "OPTIONS"}

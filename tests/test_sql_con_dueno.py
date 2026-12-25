@@ -22,6 +22,8 @@ SQL = re.compile(r"^\s*(SELECT|INSERT|UPDATE|DELETE|WITH)\b", re.IGNORECASE)
 EXCEPCIONES = {
     ("fuente_postgres.py", "FROM ofertas_notion"): "machine key: an old link's page id is resolved to its owner",
     ("fuente_postgres.py", "FROM ofertas_usuaria WHERE id"): "same, by row id: this IS the lookup of the owner",
+    # Temporary, Phase A only: removed in F1-11b with the 15-minute cron (D20).
+    ("fuente_postgres.py", "FROM ofertas_usuaria WHERE estado"): "F1-11b removes it: the cron lists approved offers of every user, ids only (R21)",
     ("cuota.py", "FROM gastos_generacion WHERE creado_en"): "global monthly spend: the cap is about everybody",
     ("cuota.py", "UPDATE gastos_generacion SET estado = 'completada'"): "closes a reservation by its random id (capability held by the caller)",
     ("cuota.py", "UPDATE gastos_generacion SET estado = 'fallida' WHERE id = :i AND estado = 'reservada'"): "same: by reservation id",
@@ -108,3 +110,8 @@ def test_the_catalogue_is_the_only_module_allowed_to_touch_ofertas_without_an_ow
     """`ofertas` has no owner column: the catalogue must not mention any personal table."""
     personales = _tablas_con_dueno()
     assert not [t for _, t in _sentencias("catalogo_ofertas.py") if _tabla_mencionada(t, personales)]
+
+
+def test_the_cross_user_listing_is_declared_temporary():
+    """6b.2: the one listing across users must say when it goes away (D20)."""
+    assert "F1-11b" in EXCEPCIONES[("fuente_postgres.py", "FROM ofertas_usuaria WHERE estado")]

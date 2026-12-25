@@ -78,6 +78,14 @@ class FuenteOfertas(Protocol):
         """Run a named action (D14/D15) on it: `{cambiado, estado_actual, intento, fila}`, or
         `{cambiado: False, estado_actual, motivo}` when it may not run."""
 
+    def poner_documentos(self, id_opaco: str, carta: str | None, link_cv: str | None,
+                         cv_usado: str | None) -> None:
+        """Save the letter and/or the CV link on that offer and date the application if it had no
+        date. A part not given is left alone. Raises: never a silent loss."""
+
+    def por_estado(self, estado: str, limite: int) -> list[dict]:
+        """`{id, usuario_id}` across users. TEMPORARY, Phase A cron only: removed in F1-11b (D20)."""
+
     def buscar_sin_id(self, empresa: str, puesto: str) -> dict | None:
         """Notion only, for callers without an `oferta_id` (until F1-7)."""
 
