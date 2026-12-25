@@ -1,0 +1,143 @@
+[
+ {
+  "object": "page",
+  "id": "00000001-0000-4000-8000-000000000001",
+  "created_time": "2026-11-01T09:00:00.000Z",
+  "last_edited_time": "2026-11-02T10:00:00.000Z",
+  "archived": false,
+  "properties": {
+   "Empresa": {
+    "type": "title",
+    "title": [
+     {
+      "plain_text": "Acme"
+     }
+    ]
+   },
+   "Puesto": {
+    "type": "rich_text",
+    "rich_text": [
+     {
+      "plain_text": "Backend Dev"
+     }
+    ]
+   },
+   "Estado": {
+    "type": "select",
+    "select": {
+     "name": "Pendiente"
+    }
+   },
+   "Link oferta": {
+    "type": "url",
+    "url": "https://acme.test/jobs/1"
+   },
+   "Usuario": {
+    "type": "relation",
+    "relation": [
+     {
+      "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     }
+    ]
+   },
+   "Descripción": {
+    "type": "rich_text",
+    "rich_text": [
+     {
+      "plain_text": "Build APIs in Python."
+     }
+    ]
+   },
+   "Idioma": {
+    "type": "select",
+    "select": {
+     "name": "en"
+    }
+   },
+   "Modalidad": {
+    "type": "select",
+    "select": {
+     "name": "Remoto"
+    }
+   },
+   "Salario": {
+    "type": "rich_text",
+    "rich_text": [
+     {
+      "plain_text": "50-60k"
+     }
+    ]
+   },
+   "Ubicación": {
+    "type": "rich_text",
+    "rich_text": [
+     {
+      "plain_text": "Madrid"
+     }
+    ]
+   },
+   "Tipo Contrato": {
+    "type": "rich_text",
+    "rich_text": [
+     {
+      "plain_text": "Indefinido"
+     }
+    ]
+   },
+   "Fecha Publicacion": {
+    "type": "date",
+    "date": {
+     "start": "2026-10-30"
+    }
+   },
+   "Nombre Contacto": {
+    "type": "rich_text",
+    "rich_text": [
+     {
+      "plain_text": "Sam Recruiter"
+     }
+    ]
+   },
+   "Email empresa": {
+    "type": "email",
+    "email": "jobs@acme.test"
+   },
+   "Notas": {
+    "type": "rich_text",
+    "rich_text": [
+     {
+      "plain_text": "Call on Monday"
+     }
+    ]
+   },
+   "Encaje": {
+    "type": "number",
+    "number": 82
+   },
+   "Avisos": {
+    "type": "multi_select",
+    "multi_select": [
+     {
+      "name": "salario_bajo"
+     }
+    ]
+   },
+   "Verificada": {
+    "type": "checkbox",
+    "checkbox": true
+   },
+   "Fase": {
+    "type": "select",
+    "select": {
+     "name": "Screening"
+    }
+   },
+   "Fecha entrevista": {
+    "type": "date",
+    "date": {
+     "start": "2026-11-20"
+    }
+   }
+  }
+ }
+]

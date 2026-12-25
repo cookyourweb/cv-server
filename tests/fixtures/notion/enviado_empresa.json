@@ -1,0 +1,91 @@
+[
+ {
+  "object": "page",
+  "id": "00000007-0000-4000-8000-000000000007",
+  "created_time": "2026-11-01T09:00:00.000Z",
+  "last_edited_time": "2026-11-02T10:00:00.000Z",
+  "archived": false,
+  "properties": {
+   "Empresa": {
+    "type": "title",
+    "title": [
+     {
+      "plain_text": "Acme"
+     }
+    ]
+   },
+   "Puesto": {
+    "type": "rich_text",
+    "rich_text": [
+     {
+      "plain_text": "Backend Dev"
+     }
+    ]
+   },
+   "Estado": {
+    "type": "select",
+    "select": {
+     "name": "Enviado a empresa"
+    }
+   },
+   "Link oferta": {
+    "type": "url",
+    "url": "https://acme.test/jobs/7"
+   },
+   "Usuario": {
+    "type": "relation",
+    "relation": [
+     {
+      "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     }
+    ]
+   },
+   "Fecha envio": {
+    "type": "date",
+    "date": {
+     "start": "2026-11-04"
+    }
+   },
+   "Fecha Envio Empresa": {
+    "type": "date",
+    "date": {
+     "start": "2026-11-06T12:30:00.000+01:00"
+    }
+   },
+   "Via envio": {
+    "type": "select",
+    "select": {
+     "name": "Email"
+    }
+   },
+   "Email Enviado": {
+    "type": "email",
+    "email": "vero@example.com"
+   },
+   "Link CV Drive": {
+    "type": "url",
+    "url": "https://drive.test/cv"
+   },
+   "CV usado": {
+    "type": "rich_text",
+    "rich_text": [
+     {
+      "plain_text": "cv-acme.docx"
+     }
+    ]
+   },
+   "Carta Enviada": {
+    "type": "rich_text",
+    "rich_text": [
+     {
+      "plain_text": "Dear Acme"
+     }
+    ]
+   },
+   "Aviso autónoma en carta": {
+    "type": "checkbox",
+    "checkbox": true
+   }
+  }
+ }
+]
