@@ -152,6 +152,7 @@ CREATE TABLE ofertas_notion (
 ```
 
 - **`0012_ofertas_notion_lapida`** (D21) sustituye el `CHECK` de `ofertas_notion` por `CHECK (NOT ambigua OR oferta_usuaria_id IS NULL)`. El DDL de arriba es el de `0011`, ya aplicado en producción.
+| **D23** | **Puerto de usuarias** (25-dic, F1-5a) | `FUENTE_DATOS` vacía o sin definir = `notion` (Render no cambia); un valor desconocido detiene el arranque de `api.py`. `fuente()` devuelve `Fuente(usuarias)`, con `ofertas` por añadir en F1-5b. En Postgres una usuaria es una cuenta (cualquiera de sus buzones), «activa» = toda cuenta con buzón principal (no hay columna), `/registro` de un buzón desconocido responde 409 sin escribir nada (el alta es con invitación y sesión de Google) y `/usuarios?formato=notion` responde 501 | Valor por defecto `postgres`. Crear invitaciones desde `/registro` (abriría el acceso; R31). Inventar páginas con forma de Notion |
 - **`ON DELETE RESTRICT` en `oferta_id`**: borrar del catálogo nunca se lleva la fila personal de nadie.
 - **Eliminar desde el panel** borra la fila personal y escribe `huellas_eliminadas`; restaurar la recrea.
 - **`downgrade`**: `DROP` en orden inverso; se niega si `ofertas_usuaria` tiene filas de más de una usuaria (como `0010`).
@@ -340,6 +341,8 @@ TDD estricto. Los tests de base de datos usan `docker-compose.pruebas.yml` (pgve
 | F1-9 | Exportador con un Notion falso: solo lo posterior al corte, idempotente | — | Exportar filas de otra usuaria |
 
 ## Preguntas abiertas
+
+- [ ] **Antes de F1-10**: el perfil de Neon no tiene `cv_master_url` (Drive), teléfono, LinkedIn, `email_cv` ni texto de perfil. Con `postgres`, la CV sale sin esos datos y, sin master en Neon (con consentimiento), se genera solo con el perfil. Decidir: subir el master a Neon y añadir los campos, o bloquear la generación sin master.
 
 - [ ] **D18 en Fase A**: ¿se aceptan las fichas repetidas en Notion hasta el corte (recomendado: no invertir en Notion) o se añade dedup al adaptador de Notion ya? Antes de decidir, comprobar en Notion si hay fichas repetidas desde noviembre.
 - [ ] ¿Cuántas fichas con varias usuarias o ambiguas hay, y aparece `Oferta recibida`? Lo dirá el primer simulacro.

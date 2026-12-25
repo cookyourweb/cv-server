@@ -152,6 +152,7 @@ import formato_cv
 import privacidad
 from seguridad_prompt import (MAX_DESCRIPCION, MAX_EMPRESA, MAX_PUESTO, encuadrar_oferta,
                               exceso_de_longitud)
+import fuente_datos
 import fuente_master
 import guardrails
 from guardrails import (  # noqa: F401
@@ -369,6 +370,7 @@ def health():
             "gemini":  bool(GEMINI_API_KEY),
             "claude":  bool(CLAUDE_API_KEY),
         },
+        "fuente_datos": fuente_datos.actual(),
         "deploy":       {
             "branch": os.environ.get("RENDER_GIT_BRANCH", "local"),
             "commit": (os.environ.get("RENDER_GIT_COMMIT", "") or "")[:7],
@@ -543,6 +545,18 @@ def disparar_busqueda(usuario: dict) -> "Resultado":
     return Resultado(True, hay_novedades=True)
 
 
+def perfil_de(email: str) -> dict | None:
+    """The user behind `email` in the live store (`FUENTE_DATOS`). A Neon outage is a CVError 503."""
+    try:
+        return fuente_datos.fuente(buscar=buscar_usuario_por_email).usuarias.perfil_por_email(email)
+    except usuarias.BaseDeDatosNoDisponible:
+        raise CVError(503, "servicio no disponible") from None
+
+
+def _no_encontrada(email: str) -> str:
+    return f"Usuario {email} no encontrado" + (" en Notion" if fuente_datos.actual() == "notion" else "")
+
+
 def registrar_invitada(email: str, datos: dict) -> tuple[dict, bool, bool]:
     """Registra una invitada o reutiliza su perfil y dispara su búsqueda.
 
@@ -553,7 +567,9 @@ def registrar_invitada(email: str, datos: dict) -> tuple[dict, bool, bool]:
         return {}, False, False
 
     try:
-        existente = buscar_usuario_por_email(email)
+        existente = perfil_de(email)
+    except CVError:
+        raise  # an outage must not look like "she is new"
     except Exception:
         existente = None
 
@@ -561,7 +577,10 @@ def registrar_invitada(email: str, datos: dict) -> tuple[dict, bool, bool]:
         disparada = disparar_busqueda(existente)
         return existente, False, disparada
 
-    notion_page = crear_usuario_en_notion(datos)
+    try:
+        notion_page = fuente_datos.fuente(crear=crear_usuario_en_notion).usuarias.crear(datos)
+    except fuente_datos.AltaSinInvitacion:
+        raise CVError(409, "el alta es con invitación: entra con tu cuenta de Google") from None
     disparada = disparar_busqueda({**datos, "notion_id": notion_page.get("id", "")})
     return notion_page, True, disparada
 
@@ -578,6 +597,8 @@ def registro():
     # Delegar el alta en helper reutilizable (idempotente).
     try:
         perfil, creado, disparada = registrar_invitada(email, datos)
+    except CVError as e:
+        return jsonify({"ok": False, "error": e.message}), e.status
     except Exception:
         logger.exception("Error creando usuario en Notion")
         return jsonify({"ok": False, "error": "no se pudo completar el registro"}), 500
@@ -942,9 +963,9 @@ def generar_cv_core(email: str, empresa: str, puesto: str,
             idioma_in = idioma_in or (oferta.get("idioma") or "").strip().lower()
 
     # 1. Leer perfil completo del usuario desde Notion
-    usuario = buscar_usuario_por_email(email)
+    usuario = perfil_de(email)
     if not usuario:
-        raise CVError(404, f"Usuario {email} no encontrado en Notion")
+        raise CVError(404, _no_encontrada(email))
 
     # Puerta BYOK (T4): diagnóstico previo, sin cambiar todavía la key real de LLM.
     byok_api_key = None
@@ -1332,9 +1353,9 @@ def generar_carta_core(email: str, empresa: str, puesto: str,
             contacto = contacto or oferta.get("nombre_contacto", "").strip()
             idioma_in = idioma_in or (oferta.get("idioma") or "").strip().lower()
 
-    usuario = buscar_usuario_por_email(email)
+    usuario = perfil_de(email)
     if not usuario:
-        raise CVError(404, f"Usuario {email} no encontrado en Notion")
+        raise CVError(404, _no_encontrada(email))
 
     # Puerta BYOK (igual que /generar-cv)
     byok_api_key = None
@@ -1485,27 +1506,29 @@ def generar_carta():
         return jsonify({"ok": False, "error": e.message, **e.extra}), e.status
     return jsonify(result)
 
+def listar_usuarias(formato: str | None, paginas: Callable) -> dict:
+    """Body of GET /usuarios (Flask and FastAPI). `formato=notion` returns Notion's own pages
+    (n8n cannot call data sources itself), so it only exists while Notion is the store."""
+    en_notion = fuente_datos.actual() == "notion"
+    if en_notion and not NOTION_DB_USUARIOS:
+        raise CVError(500, "NOTION_DB_USUARIOS no configurada")
+    if formato == "notion" and not en_notion:
+        raise CVError(501, "formato=notion no existe con FUENTE_DATOS=postgres")
+    almacen = fuente_datos.fuente(paginas=paginas).usuarias
+    if formato == "notion":
+        return {"ok": True, "results": almacen.paginas()}
+    lista = almacen.activas()
+    return {"ok": True, "usuarios": lista, "total": len(lista)}
+
+
 @app.route("/usuarios", methods=["GET"])
 @requiere_clave_maquina
 def usuarios():
-    """Consulta usuarios activos en Notion."""
-    if not NOTION_DB_USUARIOS:
-        return jsonify({"ok": False, "error": "NOTION_DB_USUARIOS no configurada"}), 500
+    """Active users of the live store."""
     try:
-        results = paginas_usuarios_activos()
-        if request.args.get("formato") == "notion":
-            # Same `results` shape Notion returns: n8n cannot call data sources itself.
-            return jsonify({"ok": True, "results": results})
-        usuarios_list = []
-        for p in results:
-            props = p.get("properties", {})
-            usuarios_list.append({
-                "id":     p["id"],
-                "nombre": props.get("Name", {}).get("title", [{}])[0].get("plain_text", ""),
-                "email":  props.get("Email", {}).get("email", ""),
-                "activo": props.get("Activo", {}).get("checkbox", False),
-            })
-        return jsonify({"ok": True, "usuarios": usuarios_list, "total": len(usuarios_list)})
+        return jsonify(listar_usuarias(request.args.get("formato"), paginas_usuarios_activos))
+    except CVError as e:
+        return jsonify({"ok": False, "error": e.message}), e.status
     except Exception as e:
         privacidad.registrar_fallo(logger, "Notion users listing failed", e)
         return jsonify({"ok": False, "error": "error interno"}), 500
@@ -1835,7 +1858,7 @@ def _estado_del_perfil(usuario_id, email: str) -> dict:
     legado = None
     if not perfil:
         try:
-            legado = _tiene_algun_master(buscar_usuario_por_email(email) or {})
+            legado = _tiene_algun_master(perfil_de(email) or {})
         except Exception as error:
             logger.warning("legacy lookup failed in /yo: %s", type(error).__name__)
     if master:
@@ -1893,7 +1916,7 @@ import rutas_rag  # noqa: E402
 # Lambdas: the names are looked up on each call, so tests can replace them.
 app.register_blueprint(rutas_rag.crear_blueprint(
     con_usuaria,
-    lambda email: buscar_usuario_por_email(email),
+    lambda email: perfil_de(email),
     lambda usuario, idioma, email: _resolver_master(usuario, idioma, email)))
 
 

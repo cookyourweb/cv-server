@@ -287,7 +287,7 @@ class _Fallo(Exception):
 
 @pytest.mark.parametrize("status,codigo", [(429, "cuota"), (500, "drive"), (502, "master_ilegible"),
                                            (503, "modelo_no_disponible"), (403, "byok_denegado"),
-                                           (404, "sin_perfil_notion"), (418, "interno"), (None, "interno")])
+                                           (404, "sin_perfil"), (418, "interno"), (None, "interno")])
 def test_los_errores_del_catalogo_se_traducen_a_su_codigo(status, codigo):
     assert _codigo_de_error(_Fallo(status)) == codigo
 

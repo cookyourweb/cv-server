@@ -132,14 +132,20 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 
 **Objetivo**: un solo punto que decide Notion o Postgres. **Cubre**: R17 (usuarias), D1. Paralelo con F1-4.
 
-- [ ] 5a.1 **Test primero** `fuente()`: lee `FUENTE_DATOS` en **cada llamada** (cambiar la variable entre dos llamadas cambia el adaptador); valor desconocido → excepción con mensaje claro, sin valor por defecto (R17).
-- [ ] 5a.2 Test: con `FUENTE_DATOS=postgres` un doble de `notion` que explota nunca se dispara en `perfil_por_email` y `activas`; alta de usuaria sin Notion.
-- [ ] 5a.3 Test: error `sin_perfil_notion` pasa a `sin_perfil` (MCP, `server.py`).
-- [ ] 5a.4 Implementar `fuente_datos.py` (Protocols), `fuente_notion.py` (envoltorio de `notion.py`), `fuente_postgres.py` (usuarias); repuntar `server.py:553-563,942,1332,1810`, `api.py:290`, `mcp_remoto/*` → VERDE.
-- [ ] 5a.5 **Mutación**: leer `FUENTE_DATOS` al importar → un test cae.
-- [ ] 5a.6 Test: `/health` devuelve `fuente_datos` (D12).
+- [x] 5a.1 **Test primero** `fuente()`: lee `FUENTE_DATOS` en **cada llamada** (cambiar la variable entre dos llamadas cambia el adaptador); valor desconocido → excepción con mensaje claro, sin valor por defecto (R17).
+- [x] 5a.2 Test: con `FUENTE_DATOS=postgres` un doble de `notion` que explota nunca se dispara en `perfil_por_email` y `activas`; alta de usuaria sin Notion.
+- [x] 5a.3 Test: error `sin_perfil_notion` pasa a `sin_perfil` (MCP, `server.py`).
+- [x] 5a.4 Implementar `fuente_datos.py` (Protocols), `fuente_notion.py` (envoltorio de `notion.py`), `fuente_postgres.py` (usuarias); repuntar `server.py:553-563,942,1332,1810`, `api.py:290`, `mcp_remoto/*` → VERDE.
+- [x] 5a.5 **Mutación**: leer `FUENTE_DATOS` al importar → un test cae.
+- [x] 5a.6 Test: `/health` devuelve `fuente_datos` (D12).
 
 **Ficheros**: ver Ficheros F1-5a del diseño. **~300 líneas.** **Verificar**: `pytest -q`; con `FUENTE_DATOS=notion` el comportamiento actual no cambia (tests existentes verdes). **Vuelta atrás**: revertir; el valor por defecto de Render sigue siendo `notion`.
+
+**Hecho (25-dic)**. Notas (detalle en D23):
+- «Sin valor por defecto» vale para un valor **desconocido** (el arranque falla); vacía o sin definir sigue siendo `notion`.
+- `fuente()` devuelve `Fuente(usuarias=...)`; `ofertas` se añade en F1-5b.
+- `rutas_encaje.py`, `encaje_core.py` y `puntuacion.py` siguen en Notion hasta F1-5c.
+- **Pendiente antes del corte (F1-10)**: Neon no guarda `cv_master_url` (Drive), teléfono, LinkedIn, `email_cv` ni el texto de perfil.
 
 ---
 

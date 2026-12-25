@@ -168,7 +168,7 @@ def test_una_usuaria_sin_email_no_tiene_perfil_y_no_se_reserva_nada():
     m = Montaje(email=None)
     with pytest.raises(ToolError) as exc:
         _generar(m)
-    assert str(exc.value) == errores.mensaje("sin_perfil_notion") and m.trabajos.pedidos == []
+    assert str(exc.value) == errores.mensaje("sin_perfil") and m.trabajos.pedidos == []
 
 
 # --- generar_cv: validacion antes de tocar nada (R18) ----------------------------------------------
@@ -224,7 +224,7 @@ def test_sin_perfil_en_notion_no_se_reserva_cuota():
     m = Montaje(perfil=False)
     with pytest.raises(ToolError) as exc:
         _generar(m)
-    assert str(exc.value) == errores.mensaje("sin_perfil_notion")
+    assert str(exc.value) == errores.mensaje("sin_perfil")
     assert m.trabajos.pedidos == []
 
 

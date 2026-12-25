@@ -52,7 +52,7 @@ def _codigo_de_error(error) -> str:
     status = getattr(error, "status", None)
     if status == 429:
         return _motivo_de_rechazo(error)
-    return {403: "byok_denegado", 404: "sin_perfil_notion", 500: "drive", 502: "master_ilegible",
+    return {403: "byok_denegado", 404: "sin_perfil", 500: "drive", 502: "master_ilegible",
             503: "modelo_no_disponible"}.get(status, "interno")
 
 
