@@ -38,6 +38,8 @@ def _respuesta(codigo, cuerpo):
 class NotionFalso:
     def __init__(self, monkeypatch):
         self.paginas, self.parches, self.consultas = {}, [], []
+        # user pages, outside the offers database: page id -> primary mailbox
+        self.usuarias = {"d" * 32: "duena@acme.test", "e" * 32: "otra@acme.test"}
         monkeypatch.setattr(notion, "NOTION_TOKEN", "t")
         monkeypatch.setattr(notion, "NOTION_DB_OFERTAS", BASE)
         for metodo in ("get", "patch", "post"):
@@ -55,7 +57,10 @@ class NotionFalso:
         return (self.props(pagina_id)["Estado"]["select"] or {}).get("name")
 
     def _get(self, url, **kw):
-        encontrada = self.paginas.get(url.rsplit("/", 1)[-1])
+        pedida = url.rsplit("/", 1)[-1]
+        if pedida in self.usuarias:
+            return _respuesta(200, {"properties": {"Email": {"type": "email", "email": self.usuarias[pedida]}}})
+        encontrada = self.paginas.get(pedida)
         return _respuesta(200, encontrada) if encontrada else _respuesta(404, {})
 
     def _patch(self, url, json, **kw):

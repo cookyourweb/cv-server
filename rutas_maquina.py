@@ -92,7 +92,8 @@ def registrar(app: FastAPI, requiere_clave) -> None:
             fila = _ofertas().detalle_maquina(id_opaco)
             motivo = ("estado" if transiciones.destino("bloquear-envio", fila["estado"]) is None
                       else motivo_de_no_envio(fila))
-            return {"oferta": registro_del_panel(fila), "puede_enviar": motivo is None, "motivo": motivo}
+            return {"oferta": registro_del_panel(fila), "puede_enviar": motivo is None, "motivo": motivo,
+                    "email_usuaria": fila.get("email_usuaria")}  # the owner's, for replyTo (D28)
 
         return _seguro(_leer)
 
