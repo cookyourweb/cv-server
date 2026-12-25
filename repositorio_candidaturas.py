@@ -246,6 +246,18 @@ class RepositorioCandidaturas:
             {"u": self._u, "i": fid, **datos}).scalar_one_or_none()
         return None if nueva is None else str(nueva)
 
+    def guardar_cv(self, fila_id, link_cv: str, nombre: str) -> bool:
+        """Note the generated CV on her row, replacing an older one. False if the row is not hers."""
+        candidatura = self.registrar_candidatura(fila_id)
+        if candidatura is None:
+            return False
+        self._c.execute(text(
+            "INSERT INTO documentos (usuario_id, candidatura_id, tipo, link_drive, nombre) "
+            "VALUES (:u, :c, 'cv', :l, :n) ON CONFLICT (candidatura_id, tipo) DO UPDATE SET "
+            "link_drive = EXCLUDED.link_drive, nombre = EXCLUDED.nombre WHERE documentos.usuario_id = :u"),
+            {"u": self._u, "c": candidatura, "l": link_cv, "n": nombre})
+        return True
+
     def mas_parecida(self, oferta_id, modelo: str) -> tuple[str, float] | None:
         """La oferta de ESTA usuaria mas parecida a `oferta_id` (JOIN con su capa personal, R10)."""
         oid = _uuid(oferta_id)

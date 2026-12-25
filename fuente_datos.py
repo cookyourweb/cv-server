@@ -14,6 +14,8 @@ class AltaSinInvitacion(Exception):
 
 
 class FuenteUsuarias(Protocol):
+    perfil_basta_sin_master: bool  # False: generating without a CV master is refused (D24)
+
     def perfil_por_email(self, email: str) -> dict | None:
         """The profile behind any of her mailboxes, or None when there is no such user."""
 
@@ -31,6 +33,21 @@ class FuenteOfertas(Protocol):
     def crear_para_usuaria(self, usuaria: dict, oferta: dict, idioma: str) -> tuple[str | None, bool]:
         """`(id, new)` of her offer. `usuaria` has `user_id` (Neon) and `notion_id`, and each
         adapter uses its own. `(None, False)`: she deleted it, so it is not imported again."""
+
+    def exige_id(self) -> bool:
+        """True when generating needs an `oferta_id` (R42)."""
+
+    def leer_por_id(self, id_opaco: str) -> tuple[str, dict] | None:
+        """`(owner's e-mail, {empresa, puesto, descripcion, idioma, contacto})`, or None."""
+
+    def guardar_documentos(self, id_opaco: str, link_cv: str, cv_usado: str) -> bool:
+        """Note the generated CV on that offer. Best effort: False if it could not."""
+
+    def buscar_sin_id(self, empresa: str, puesto: str) -> dict | None:
+        """Notion only, for callers without an `oferta_id` (until F1-7)."""
+
+    def guardar_cv_sin_id(self, empresa: str, puesto: str, link_cv: str, cv_usado: str) -> bool:
+        """Same, by company and position."""
 
 
 class Fuente(NamedTuple):
@@ -53,5 +70,5 @@ def fuente(**notion_) -> Fuente:
         from fuente_postgres import OfertasPostgres, UsuariasPostgres
         return Fuente(UsuariasPostgres(), OfertasPostgres())
     from fuente_notion import OfertasNotion, UsuariasNotion
-    crear_oferta = notion_.pop("crear_oferta", None)
-    return Fuente(UsuariasNotion(**notion_), OfertasNotion(crear_oferta))
+    ofertas = {k: notion_.pop(k) for k in ("crear_oferta", "buscar_oferta", "anotar_cv") if k in notion_}
+    return Fuente(UsuariasNotion(**notion_), OfertasNotion(**ofertas))

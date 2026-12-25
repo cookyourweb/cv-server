@@ -402,7 +402,15 @@ def guardar_link_cv_en_notion(empresa: str, puesto: str, link_drive: str,
             logger.warning("Notion: no se encontro la oferta para anotar el CV")
             return False
 
-        page_id = results[0]["id"]
+        return anotar_cv_en_pagina(results[0]["id"], link_drive, nombre_archivo)
+    except requests.RequestException as e:
+        logger.warning("Notion: no se pudo anotar el enlace del CV: %s", e)
+        return False
+
+
+def anotar_cv_en_pagina(page_id: str, link_drive: str, nombre_archivo: str) -> bool:
+    """Write the CV link on that offer page. Best effort: False if Notion does not take it."""
+    try:
         patch = requests.patch(
             f"https://api.notion.com/v1/pages/{page_id}",
             headers=notion_headers(),
@@ -412,15 +420,14 @@ def guardar_link_cv_en_notion(empresa: str, puesto: str, link_drive: str,
             }},
             timeout=15,
         )
-        if patch.status_code != 200:
-            logger.warning("Notion: patch link CV error %s: %s",
-                           patch.status_code, patch.text[:200])
-            return False
-        logger.info("Notion: enlace del CV anotado")
-        return True
     except requests.RequestException as e:
-        logger.warning("Notion: no se pudo anotar el enlace del CV: %s", e)
+        logger.warning("Notion: no se pudo anotar el enlace del CV: %s", type(e).__name__)
         return False
+    if patch.status_code != 200:
+        logger.warning("Notion: patch link CV error %s", patch.status_code)
+        return False
+    logger.info("Notion: enlace del CV anotado")
+    return True
 
 
 # ══════════════════════════════════════════════
@@ -677,15 +684,8 @@ def _pedir_pagina(pagina_id: str):
         time.sleep(min(max(espera, 0.0), _ESPERA_MAXIMA_429))
 
 
-def leer_oferta_de_usuaria(oferta_id, usuario_notion_id) -> dict | None:
-    """The offer `oferta_id` if it belongs to `usuario_notion_id`, else None.
-
-    Raises ErrorDeNotion when Notion is not configured or fails.
-    """
-    base = _exigir_configuracion()
-    pagina_id, dueno = normalizar_id(oferta_id), normalizar_id(usuario_notion_id)
-    if pagina_id is None or dueno is None:
-        return None
+def _propiedades_de_oferta(pagina_id: str, base: str) -> dict | None:
+    """The properties of a live page of the offers database, or None."""
     resp = _pedir_pagina(pagina_id)
     if resp.status_code in (400, 403, 404):
         return None
@@ -703,10 +703,53 @@ def leer_oferta_de_usuaria(oferta_id, usuario_notion_id) -> dict | None:
     # property too, and the id in the URL is chosen by the caller.
     if normalizar_id((pagina.get("parent") or {}).get("database_id")) != base:
         return None
-    props = pagina.get("properties") or {}
-    duenos = {normalizar_id(r.get("id")) for r in (props.get("Usuario") or {}).get("relation") or []
-              if isinstance(r, dict)}
-    if dueno not in duenos:
+    return pagina.get("properties") or {}
+
+
+def _duenas(props: dict) -> list[str]:
+    return [normalizar_id(r.get("id")) for r in (props.get("Usuario") or {}).get("relation") or []
+            if isinstance(r, dict)]
+
+
+def leer_oferta_por_id(oferta_id) -> dict | None:
+    """One offer page with its owners, for the machine key (F1-5b). ErrorDeNotion on failure."""
+    base = _exigir_configuracion()
+    pagina_id = normalizar_id(oferta_id)
+    props = None if pagina_id is None else _propiedades_de_oferta(pagina_id, base)
+    if props is None:
+        return None
+    return {
+        "empresa":         "".join(t.get("plain_text", "") for t in (props.get("Empresa") or {}).get("title") or []),
+        "puesto":          _texto_rico(props.get("Puesto")),
+        "descripcion":     _texto_rico(props.get("Descripción")),
+        "idioma":          ((props.get("Idioma") or {}).get("select") or {}).get("name", ""),
+        "nombre_contacto": _texto_rico(props.get("Nombre Contacto")),
+        "duenas":          _duenas(props),
+    }
+
+
+def email_de_usuaria(usuario_notion_id: str) -> str | None:
+    """The primary mailbox of that user page, or None."""
+    resp = _pedir_pagina(usuario_notion_id)
+    if resp.status_code != 200:
+        raise ErrorDeNotion()
+    try:
+        return ((resp.json().get("properties") or {}).get("Email") or {}).get("email") or None
+    except ValueError:
+        raise ErrorDeNotion() from None
+
+
+def leer_oferta_de_usuaria(oferta_id, usuario_notion_id) -> dict | None:
+    """The offer `oferta_id` if it belongs to `usuario_notion_id`, else None.
+
+    Raises ErrorDeNotion when Notion is not configured or fails.
+    """
+    base = _exigir_configuracion()
+    pagina_id, dueno = normalizar_id(oferta_id), normalizar_id(usuario_notion_id)
+    if pagina_id is None or dueno is None:
+        return None
+    props = _propiedades_de_oferta(pagina_id, base)
+    if props is None or dueno not in _duenas(props):
         return None
     return {
         "puesto":      _texto_rico(props.get("Puesto")),

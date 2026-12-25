@@ -6,6 +6,7 @@ Neon holds less than the Notion record (no phone, LinkedIn, CV e-mail or Drive m
 those keys are absent. There is no "active" flag either: every account is active.
 """
 import logging
+import uuid
 from contextlib import contextmanager
 from datetime import date
 
@@ -15,14 +16,18 @@ from sqlalchemy.exc import SQLAlchemyError
 import base_de_datos
 import embeddings
 import encaje_semantico
+import notion
 import vectores
 from catalogo_ofertas import CatalogoOfertas
+from errores import CVError
 from fuente_datos import AltaSinInvitacion
 from repositorio import RepositorioDeUsuaria
 from repositorio_candidaturas import RepositorioCandidaturas
 from usuarias import BaseDeDatosNoDisponible, id_por_emails
 
 logger = logging.getLogger(__name__)
+
+NO_ENCONTRADA = "oferta no encontrada"
 
 
 @contextmanager
@@ -37,6 +42,8 @@ def _transaccion():
 
 
 class UsuariasPostgres:
+    perfil_basta_sin_master = False  # Neon has no profile text to generate from (D24)
+
     def perfil_por_email(self, email: str) -> dict | None:
         with _transaccion() as c:
             usuario_id = id_por_emails([email or ""], c)
@@ -71,6 +78,25 @@ class UsuariasPostgres:
 
     def crear(self, datos: dict) -> dict:
         raise AltaSinInvitacion()
+
+
+def resolver_id_maquina(conexion, id_opaco: str) -> tuple[str, str]:
+    """(owner, row) of an opaque id. Unknown, deleted and malformed ids give the same 404."""
+    plano = notion.normalizar_id(id_opaco)  # a uuid without hyphens has the same shape
+    fila = None
+    if plano is not None:
+        fila = conexion.execute(text(
+            "SELECT usuario_id, oferta_usuaria_id AS fila_id, ambigua FROM ofertas_notion "
+            "WHERE notion_page_id = :p"), {"p": plano}).first()
+        if fila is None:
+            fila = conexion.execute(text(
+                "SELECT usuario_id, id AS fila_id, false AS ambigua FROM ofertas_usuaria "
+                "WHERE id = CAST(:p AS uuid)"), {"p": str(uuid.UUID(plano))}).first()
+    if fila is not None and fila.ambigua:
+        raise CVError(409, "oferta ambigua", {"motivo": "ambigua"})
+    if fila is None or fila.fila_id is None:  # NULL without `ambigua`: a tombstone (D21)
+        raise CVError(404, NO_ENCONTRADA)
+    return str(fila.usuario_id), str(fila.fila_id)
 
 
 def _fecha(valor) -> date | None:
@@ -130,3 +156,35 @@ class OfertasPostgres:
         fila_id, nueva = creada
         _vectorizar(usuaria["user_id"], fila_id, oferta_id, nueva)
         return fila_id, nueva
+
+    def exige_id(self) -> bool:
+        return len(UsuariasPostgres().activas()) >= 2
+
+    def leer_por_id(self, id_opaco: str) -> tuple[str, dict] | None:
+        with _transaccion() as c:
+            usuario_id, fila_id = resolver_id_maquina(c, id_opaco)
+            fila = RepositorioCandidaturas(c, usuario_id).detalle(fila_id)
+            email = c.execute(text("SELECT email FROM usuario_emails WHERE usuario_id = :u AND principal"),
+                              {"u": usuario_id}).scalar_one_or_none()
+        if fila is None:
+            return None
+        if not email:
+            raise CVError(422, "la oferta no tiene dueña")
+        datos = {**fila, **(fila["correcciones"] or {})}  # her corrections win (D6)
+        return email, {**{k: datos.get(k) or "" for k in ("empresa", "puesto", "descripcion", "idioma")},
+                       "contacto": datos.get("contacto_nombre") or ""}
+
+    def guardar_documentos(self, id_opaco: str, link_cv: str, cv_usado: str) -> bool:
+        try:
+            with _transaccion() as c:
+                usuario_id, fila_id = resolver_id_maquina(c, id_opaco)
+                return RepositorioCandidaturas(c, usuario_id).guardar_cv(fila_id, link_cv, cv_usado)
+        except Exception as error:  # the CV is already on Drive: never lose it over this
+            logger.warning("noting the CV on the offer failed: %s", type(error).__name__)
+            return False
+
+    def buscar_sin_id(self, empresa: str, puesto: str) -> dict | None:
+        return None  # by company and position could be another user's offer (R42)
+
+    def guardar_cv_sin_id(self, empresa: str, puesto: str, link_cv: str, cv_usado: str) -> bool:
+        return False
