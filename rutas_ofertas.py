@@ -7,7 +7,7 @@ bridge): camelCase, empty fields left out, state as stored. Every row comes from
 import logging
 from datetime import date
 
-from fastapi import APIRouter, Depends
+from fastapi import Depends, FastAPI
 from sqlalchemy.exc import SQLAlchemyError
 
 import base_de_datos
@@ -53,9 +53,9 @@ def _eliminada(huella: dict) -> dict:
     return {"cuando": huella["eliminada_en"].isoformat(), "registro": registro}
 
 
-def crear_router(autenticar) -> APIRouter:
-    """`autenticar` is api.get_current_user: (identity, user id)."""
-    router = APIRouter()
+def registrar(app: FastAPI, autenticar) -> None:
+    """Add the routes to `app` itself, like the rest of api.py: newer FastAPI versions do not
+    list the routes of an included router in `app.routes`. `autenticar` is api.get_current_user."""
 
     def _leer(usuario_id, consulta):
         """Run `consulta(repository)` for this user, or a generic 503: never a guess."""
@@ -68,16 +68,14 @@ def crear_router(autenticar) -> APIRouter:
             logger.error("database error in the panel read API: %s", type(error).__name__)
             raise CVError(503, "servicio no disponible")
 
-    @router.get("/candidaturas")
+    @app.get("/candidaturas")
     def listar(user=Depends(autenticar)):
         return _leer(user[1], lambda repo: [_registro(f) for f in repo.listar()])
 
-    @router.get("/candidaturas/eliminadas")
+    @app.get("/candidaturas/eliminadas")
     def eliminadas(user=Depends(autenticar)):
         return _leer(user[1], lambda repo: [_eliminada(h) for h in repo.eliminadas()])
 
-    @router.get("/opciones")
+    @app.get("/opciones")
     def opciones(user=Depends(autenticar)):
         return _leer(user[1], lambda repo: {"modalidad": list(MODALIDADES), **repo.valores_usados()})
-
-    return router

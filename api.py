@@ -840,7 +840,7 @@ def fijar_extraccion(req: AjusteDeExtraccion):
 
 
 # Panel read API (F1-8a).
-app.include_router(rutas_ofertas.crear_router(get_current_user))
+rutas_ofertas.registrar(app, get_current_user)
 
 
 # --- MCP remoto con OAuth propio (cambio mcp-remoto-oauth). Apagado salvo MCP_REMOTO_ACTIVO=1. Va AL FINAL:
