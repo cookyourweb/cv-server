@@ -22,6 +22,10 @@ class FuenteUsuarias(Protocol):
     def activas(self) -> list[dict]:
         """`{id, nombre, email, activo}` of every active user."""
 
+    def para_puntuar(self) -> list[dict]:
+        """The active users with what scoring needs: `emails`, `rol`, `stack`, `ciudad`,
+        `salario_min`, and the adapter's own id (`user_id` or `notion_id`)."""
+
     def crear(self, datos: dict) -> dict:
         """Create a user from the registration form, or raise `AltaSinInvitacion`."""
 
@@ -42,6 +46,19 @@ class FuenteOfertas(Protocol):
 
     def guardar_documentos(self, id_opaco: str, link_cv: str, cv_usado: str) -> bool:
         """Note the generated CV on that offer. Best effort: False if it could not."""
+
+    def por_puntuar(self, usuaria: dict, limite: int = 100) -> list[dict]:
+        """Her pending offers without a score: `{id, empresa, puesto, descripcion, salario,
+        modalidad, ubicacion}` plus whatever the adapter needs back."""
+
+    def vectores(self, textos_perfil: list[str], ofertas: list[dict]) -> tuple[list, list]:
+        """(vectors of the profile texts, one vector per offer)."""
+
+    def es_duplicada(self, usuaria: dict, oferta: dict, vector: list[float]) -> bool | None:
+        """Near-identical to another of HER offers? None when it cannot be checked."""
+
+    def escribir_encaje(self, usuaria: dict, id_opaco: str, encaje: int, avisos: list[str]) -> None:
+        """Save the score and the warnings on HER offer, or raise."""
 
     def buscar_sin_id(self, empresa: str, puesto: str) -> dict | None:
         """Notion only, for callers without an `oferta_id` (until F1-7)."""

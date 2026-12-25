@@ -9,7 +9,12 @@ from contextlib import contextmanager
 import pytest
 import requests
 
+import base_de_datos
+import embeddings
+import notion
 import puntuacion
+import usuarias
+import vectores
 from embeddings import DIMENSIONES
 
 EXENTA = "vero@example.com"
@@ -58,8 +63,8 @@ def mundo(monkeypatch):
     m = Mundo()
     monkeypatch.setenv("CUOTA_EXENTAS", EXENTA)
 
-    monkeypatch.setattr(puntuacion.notion, "usuarios_activos", lambda: m.usuarias)
-    monkeypatch.setattr(puntuacion.notion, "ofertas_por_puntuar",
+    monkeypatch.setattr(notion, "usuarios_activos", lambda: m.usuarias)
+    monkeypatch.setattr(notion, "ofertas_por_puntuar",
                         lambda nid, limite=100: list(m.ofertas.get(nid, [])))
 
     def escribir(page_id, encaje, avisos):
@@ -68,24 +73,24 @@ def mundo(monkeypatch):
         m.escrituras.append((page_id, encaje, list(avisos)))
         for lista in m.ofertas.values():
             lista[:] = [o for o in lista if o["page_id"] != page_id]
-    monkeypatch.setattr(puntuacion.notion, "escribir_encaje", escribir)
+    monkeypatch.setattr(notion, "escribir_encaje", escribir)
 
     def gemini(textos):
         m.llamadas_gemini.append(list(textos))
         if m.fallo_gemini:
             raise requests.RequestException("gemini caido")
         return [m.vectores_de.get(t, PERFIL) for t in textos]
-    monkeypatch.setattr(puntuacion.embeddings, "embeddings", gemini)
+    monkeypatch.setattr(embeddings, "embeddings", gemini)
 
     @contextmanager
     def transaccion():
         yield object()
-    monkeypatch.setattr(puntuacion.base_de_datos, "configurada", lambda: m.bd)
-    monkeypatch.setattr(puntuacion.base_de_datos, "transaccion", transaccion)
-    monkeypatch.setattr(puntuacion.usuarias, "id_por_emails", lambda emails, conexion: m.usuario_neon)
-    monkeypatch.setattr(puntuacion.vectores, "guardar",
+    monkeypatch.setattr(base_de_datos, "configurada", lambda: m.bd)
+    monkeypatch.setattr(base_de_datos, "transaccion", transaccion)
+    monkeypatch.setattr(usuarias, "id_por_emails", lambda emails, conexion: m.usuario_neon)
+    monkeypatch.setattr(vectores, "guardar",
                         lambda c, pid, uid, modelo, h, v: m.guardados.append((pid, uid, h)))
-    monkeypatch.setattr(puntuacion.vectores, "mas_parecida", lambda c, uid, v, excluir: m.parecida)
+    monkeypatch.setattr(vectores, "mas_parecida", lambda c, uid, v, excluir: m.parecida)
     return m
 
 
@@ -189,7 +194,7 @@ def test_the_vector_is_stored_under_the_neon_user_with_its_fingerprint(mundo):
     oferta = _oferta("o1")
     mundo.ofertas = {u["notion_id"]: [oferta]}
     puntuacion.puntuar_ofertas_core()
-    huella = puntuacion.vectores.huella(puntuacion.encaje_semantico.texto_de_oferta(oferta))
+    huella = vectores.huella(puntuacion.encaje_semantico.texto_de_oferta(oferta))
     assert mundo.guardados == [("o1", UID, huella)]
 
 
@@ -216,7 +221,7 @@ def test_a_database_failure_while_storing_degrades_to_sin_vectores(mundo, monkey
 
     def roto(*a, **k):
         raise OperationalError("x", {}, Exception("caida"))
-    monkeypatch.setattr(puntuacion.vectores, "guardar", roto)
+    monkeypatch.setattr(vectores, "guardar", roto)
     u = _usuaria()
     mundo.usuarias = [u]
     mundo.ofertas = {u["notion_id"]: [_oferta("o1")]}
@@ -225,9 +230,9 @@ def test_a_database_failure_while_storing_degrades_to_sin_vectores(mundo, monkey
 
 
 def test_the_route_never_creates_neon_accounts(mundo, monkeypatch):
-    assert not hasattr(puntuacion.usuarias, "resolver_o_crear") or True
+    assert not hasattr(usuarias, "resolver_o_crear") or True
     llamadas = []
-    monkeypatch.setattr(puntuacion.usuarias, "resolver_o_crear", lambda *a, **k: llamadas.append(1))
+    monkeypatch.setattr(usuarias, "resolver_o_crear", lambda *a, **k: llamadas.append(1))
     mundo.usuario_neon = None
     u = _usuaria()
     mundo.usuarias = [u]
@@ -253,7 +258,7 @@ def test_a_gemini_failure_counts_every_offer_of_that_user_and_the_next_user_goes
     primera = _usuaria(EXENTA, "n-1")
     mundo.usuarias = [primera, otra]
     mundo.ofertas = {"n-1": [_oferta("a"), _oferta("b")], "n-2": [_oferta("c")]}
-    original = puntuacion.embeddings.embeddings
+    original = embeddings.embeddings
     estado = {"n": 0}
 
     def una_vez_roto(textos):
@@ -261,18 +266,18 @@ def test_a_gemini_failure_counts_every_offer_of_that_user_and_the_next_user_goes
         if estado["n"] == 1:
             raise requests.RequestException("gemini caido")
         return original(textos)
-    puntuacion.embeddings.embeddings = una_vez_roto
+    embeddings.embeddings = una_vez_roto
     try:
         r = puntuacion.puntuar_ofertas_core()
     finally:
-        puntuacion.embeddings.embeddings = original
+        embeddings.embeddings = original
     assert (r["puntuadas"], r["errores"]) == (1, 2)
 
 
 def test_a_notion_failure_listing_one_user_is_one_error_and_not_a_crash(mundo, monkeypatch):
     def lista(nid, limite=100):
         raise requests.RequestException("notion")
-    monkeypatch.setattr(puntuacion.notion, "ofertas_por_puntuar", lista)
+    monkeypatch.setattr(notion, "ofertas_por_puntuar", lista)
     mundo.usuarias = [_usuaria()]
     assert puntuacion.puntuar_ofertas_core()["errores"] == 1
 
