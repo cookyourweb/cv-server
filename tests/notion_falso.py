@@ -30,7 +30,8 @@ def pagina(estado="En proceso", email="rrhh@acme.test", carta="Hola", cv="https:
 def _respuesta(codigo, cuerpo):
     r = requests.Response()
     r.status_code = codigo
-    r.json = lambda: copy.deepcopy(cuerpo)
+    foto = copy.deepcopy(cuerpo)  # what Notion answered at that moment, not later
+    r.json = lambda: foto
     return r
 
 

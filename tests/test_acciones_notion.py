@@ -1,4 +1,6 @@
 """F1-6b (6a.6): the machine actions while Notion is the source, "read, then PATCH" (D14/D15/D26)."""
+import contextlib
+import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
@@ -73,14 +75,15 @@ def test_the_attempt_of_one_offer_never_reverts_another(cliente, falso):
 
 def test_two_clicks_at_once_lock_only_once(cliente, falso, monkeypatch):
     pagina = falso.nueva()
-    leer = falso._get
+    juntas = threading.Barrier(2, timeout=0.5)
 
-    def _lento(url, **kw):
-        respuesta = leer(url, **kw)
-        __import__("time").sleep(0.05)  # both would read `En proceso` without serialising
+    def _a_la_vez(url, **kw):
+        respuesta = falso._get(url, **kw)
+        with contextlib.suppress(threading.BrokenBarrierError):
+            juntas.wait()  # unserialised, both hold `En proceso` here before either writes
         return respuesta
 
-    monkeypatch.setattr("notion.requests.get", _lento)
+    monkeypatch.setattr("notion.requests.get", _a_la_vez)
     with ThreadPoolExecutor(2) as pool:
         codigos = list(pool.map(lambda _: _accion(cliente, pagina, "bloquear-envio").status_code, range(2)))
     assert sorted(codigos) == [200, 409] and len(falso.parches) == 1
