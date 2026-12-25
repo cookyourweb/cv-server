@@ -174,14 +174,20 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 
 **Objetivo**: núcleo atómico de la API de máquina. **Cubre**: R20, R22, R36, R37, R39 (salud), parte de R21/R23.
 
-- [ ] 6a.1 **Test primero** de la tabla de transiciones con `parametrize` (cada acción × cada estado → 200/409): `aprobar` (Pendiente, Aprobado → En proceso), `descartar` (Pendiente), `bloquear-envio`, `revertir-envio` (D14).
-- [ ] 6a.2 Tests `bloquear-envio`: precondiciones (email de empresa válido con `correcciones`, carta con texto, CV `https://`) → si faltan, 409 con motivo y sin marcar; dos veces → 1 éxito + 409 (R37); `revertir-envio` con `intento` distinto → 409 y sin cambios; con el correcto → `En proceso` e `intento_envio` NULL.
-- [ ] 6a.3 Tests `resolver_id_maquina`: uuid o id de Notion (32 hex con o sin guiones) → dueña; ajeno = inexistente = el mismo 404 (R22); ficha ambigua → 409 `ambigua` sin escribir (R20); estado libre enviado por la API → rechazado.
-- [ ] 6a.4 Tests `GET /maquina/salud`: 200 con `fuente_datos`; almacén caído → 503; con Postgres indica `postgres` (R39).
-- [ ] 6a.5 Test: GET de confirmación (`GET /maquina/ofertas/{id}`) no cambia nada en BD (R20); mismo enlace usado dos veces no duplica efectos.
+**Desviación (25-dic)**: se hace antes que F1-5a/b/c, en dos PR encadenados (tabla + acciones Postgres; rutas + salud). Queda pendiente, atado a F1-5a (`TODO(F1-5a)`):
+- **Adaptador de Notion de 6a.6 NO hecho**: con `FUENTE_DATOS=notion` (o vacía), `GET /maquina/ofertas/{id}` y las acciones responden **501** sin tocar Postgres. **F1-7 no puede repuntar los botones hasta tenerlo.** Falta decidir en el diseño dónde guarda Notion el `intento_envio` (D15; hoy no hay propiedad para eso).
+- `fuente_datos.py` es solo `actual()` (vacía = `notion`); puertos, adaptadores y `/health` siguen en F1-5a.
+- `/maquina/salud` sí cubre los dos almacenes (Notion: consulta de 1 página).
+- Rutas añadidas con `registrar(app, ...)` y la clave en cada ruta, no con `APIRouter` + `include_router` (FastAPI de CI no las lista en `app.routes`; mismo patrón que F1-8a).
+
+- [x] 6a.1 **Test primero** de la tabla de transiciones con `parametrize` (cada acción × cada estado → 200/409): `aprobar` (Pendiente, Aprobado → En proceso), `descartar` (Pendiente), `bloquear-envio`, `revertir-envio` (D14).
+- [x] 6a.2 Tests `bloquear-envio`: precondiciones (email de empresa válido con `correcciones`, carta con texto, CV `https://`) → si faltan, 409 con motivo y sin marcar; dos veces → 1 éxito + 409 (R37); `revertir-envio` con `intento` distinto → 409 y sin cambios; con el correcto → `En proceso` e `intento_envio` NULL.
+- [x] 6a.3 Tests `resolver_id_maquina`: uuid o id de Notion (32 hex con o sin guiones) → dueña; ajeno = inexistente = el mismo 404 (R22); ficha ambigua → 409 `ambigua` sin escribir (R20); estado libre enviado por la API → rechazado.
+- [x] 6a.4 Tests `GET /maquina/salud`: 200 con `fuente_datos`; almacén caído → 503; con Postgres indica `postgres` (R39).
+- [x] 6a.5 Test: GET de confirmación (`GET /maquina/ofertas/{id}`) no cambia nada en BD (R20); mismo enlace usado dos veces no duplica efectos.
 - [ ] 6a.6 Implementar `transiciones.py`, `rutas_maquina.py` (router con `dependencies=[requiere_clave_maquina]`: sin clave → 401, JWT o token MCP → 401), `include_router` en `api.py`; adaptador de Notion con «leer y luego PATCH» solo en Fase A (R36) → VERDE.
-- [ ] 6a.7 Test: 5xx devuelve `detail` genérico sin texto crudo (D17/R40).
-- [ ] 6a.8 **Mutaciones**: saltarse `resolver_id_maquina`; revertir sin comprobar `intento`; quitar `estado = ANY(:desde)` → test rojo cada una.
+- [x] 6a.7 Test: 5xx devuelve `detail` genérico sin texto crudo (D17/R40).
+- [x] 6a.8 **Mutaciones**: saltarse `resolver_id_maquina`; revertir sin comprobar `intento`; quitar `estado = ANY(:desde)` → test rojo cada una.
 
 **Ficheros**: `transiciones.py`, `rutas_maquina.py`, `api.py`. **~380 líneas.** **Verificar**: `pytest -q`; humo en Render con `FUENTE_DATOS=notion`: `/maquina/salud` responde `notion`. **Vuelta atrás**: revertir; n8n aún no usa las rutas.
 
