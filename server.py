@@ -553,6 +553,12 @@ def perfil_de(email: str) -> dict | None:
         raise CVError(503, "servicio no disponible") from None
 
 
+def ofertas_de_la_fuente():
+    """The offers port of the live store, over this module's Notion functions (looked up on
+    each call, so tests can replace them)."""
+    return fuente_datos.fuente(crear_oferta=crear_oferta_en_notion).ofertas
+
+
 def _no_encontrada(email: str) -> str:
     return f"Usuario {email} no encontrado" + (" en Notion" if fuente_datos.actual() == "notion" else "")
 
