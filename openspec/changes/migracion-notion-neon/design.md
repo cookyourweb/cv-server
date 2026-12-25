@@ -276,6 +276,8 @@ La petición solo trae `id`. Solución:
 - **Informe y código de salida**: recuentos por URL, por usuaria y por estado; sin relación, ambiguas, estados desconocidos y vectores. Código distinto de 0 si algo no cuadra o hay un caso D8. **Las fichas repetidas por D18 se fusionan** y se informan.
 - **`exportar_a_notion.py`** (F1-9): solo filas de Verónica con `actualizado_en > --corte`; `PATCH` si hay mapeo, crea la página si no, idempotente, con `--simulacro`.
 
+**Repetir la copia tras borrar (D21).** La fila `(usuaria, url)` se omite si tiene huella en `huellas_eliminadas` o si una de sus páginas ya es lápida en `ofertas_notion`, **salvo que la fila exista** (una restaurada conserva la lápida y omitirla descuadraría el recuento). La oferta del catálogo sí se escribe. Una página nueva de una fila borrada entra en `ofertas_notion` como lápida. Las omitidas salen del recuento y el informe las cuenta aparte.
+
 ## Despliegue y runbook
 
 **Fase A (sin corte)**, con `FUENTE_DATOS=notion`:

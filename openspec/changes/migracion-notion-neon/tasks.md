@@ -114,12 +114,15 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 - [x] 4.1 Fixtures herméticas `tests/fixtures/notion/*.json`: ficha normal, sin relación, con dos usuarias, misma URL repetida, `Enviado a empresa` con `Fecha Envio Empresa`, estado desconocido (`Oferta recibida`), usuaria sin cuenta.
 - [x] 4.2 **Test primero** `traducir_ficha(pagina, mapa_usuarias, veronica_id) -> FilasFicha` (puro, parametrize): 1 `ofertas` por URL; 1 fila personal por usuaria; sin usuaria → Vero; dos usuarias → dos filas con su Estado/notas; cada ficha deja `notion_page_id` (R13); `Enviado a empresa` → `intento_envio = NULL`.
 - [x] 4.3 Tests de reglas de parada: usuaria sin cuenta → código ≠ 0 y 0 filas (R14); estado desconocido → parada con la lista (D8); `--simulacro` contra URL de producción → se niega (R12).
-- [ ] 4.4 Tests de integración: dos ejecuciones = mismas filas (R11); el simulacro no deja filas (ROLLBACK); doble de Notion que explota ante cualquier escritura → termina bien (R11); doble de embeddings que explota → termina bien y los vectores coinciden (R16).
-- [ ] 4.5 Test del recuento (R15): desfase de una fila → falla indicando estado y usuaria; fichas repetidas se fusionan y se informan (D18).
-- [ ] 4.6 Implementar `scripts/migrar_notion.py` con los 7 upserts en orden del diseño → VERDE.
-- [ ] 4.7 Test: fallo en la copia no incluye cadena de conexión ni token (R34).
-- [ ] 4.8 **Mutación**: recuento sin desglose por usuaria → un test cae.
+- [x] 4.4 Tests de integración: dos ejecuciones = mismas filas (R11); el simulacro no deja filas (ROLLBACK); doble de Notion que explota ante cualquier escritura → termina bien (R11); doble de embeddings que explota → termina bien y los vectores coinciden (R16).
+- [x] 4.5 Test del recuento (R15): desfase de una fila → falla indicando estado y usuaria; fichas repetidas se fusionan y se informan (D18).
+- [x] 4.6 Implementar `scripts/migrar_notion.py` con los 7 upserts en orden del diseño → VERDE.
+- [x] 4.7 Test: fallo en la copia no incluye cadena de conexión ni token (R34).
+- [x] 4.8 **Mutación**: recuento sin desglose por usuaria → un test cae.
+- [x] 4.10 **Corrección**: una segunda ejecución recreaba la fila eliminada en el panel. Con huella `(usuaria, url)` o lápida de la página (D21) se omiten fila, candidatura, documentos y eventos, no entran en el recuento y el informe los cuenta en `omitidas` («skipped: deleted by the user»). Tests puro y de BD; mutaciones en rojo.
 - [ ] 4.9 [VERO] Dar el token de **solo lectura** de Notion (local, nunca en el repo) y la ruta de `eliminadas.json`; la agente ejecuta el simulacro sobre una rama nueva de Neon y revisan el informe juntos (cuántas fichas con varias usuarias/ambiguas, si aparece `Oferta recibida`: preguntas abiertas del diseño).
+
+**Bloqueo antes de `--aplicar` (hallado en F1-4)**: en `0011`, el `ON DELETE SET NULL` de `ofertas_notion` viola su propio `CHECK ((oferta_usuaria_id IS NULL) = ambigua)`; borrar una fila personal copiada (o la cuenta) falla. Hay que corregirlo con una migración nueva antes del corte. **Resuelto** con `0012` (F1-2b).
 
 **Ficheros**: `scripts/migrar_notion.py`, `tests/fixtures/notion/*.json`, `tests/test_migrar_notion.py`. **~390 líneas** (fixtures aparte no cuentan como lógica). **Verificar**: `pytest -q`; simulacro con código 0 e informe revisado. **Vuelta atrás**: revertir; solo escribe en ramas de simulacro.
 
