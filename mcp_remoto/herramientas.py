@@ -89,7 +89,7 @@ class Herramientas:
         self._comprobar_limite("generar_cv", quien.usuario_id)
         email = self._email_de(quien.usuario_id)
         if not email or not self._perfil_existe(email):
-            raise errores.tool_error("sin_perfil_notion")
+            raise errores.tool_error("sin_perfil")
         try:
             pedido = self._trabajos.pedir(usuario_id=quien.usuario_id, client_id=quien.client_id,
                                           email=email, empresa=empresa, puesto=puesto,
@@ -138,7 +138,7 @@ class Herramientas:
         try:
             return self._buscar_en_notion(email) is not None
         except Exception as error:
-            logger.warning("fallo al buscar el perfil en Notion: %s", type(error).__name__)
+            logger.warning("fallo al buscar el perfil: %s", type(error).__name__)
             raise errores.desde_excepcion(error) from None
 
 

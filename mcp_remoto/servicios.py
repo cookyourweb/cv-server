@@ -6,6 +6,7 @@ punta a punta corre con un generador de mentira y sin red.
 """
 import os
 
+import fuente_datos
 from mcp_remoto import identidad
 from mcp_remoto.ejecutor import Ejecutor
 from mcp_remoto.limites import Limites
@@ -22,9 +23,9 @@ def construir_servicios(motor_fabrica, entorno=None, *, generar=None, buscar_en_
         with motor.begin() as c:
             return identidad.email_principal(c, usuario_id)
 
-    if buscar_en_notion is None:
-        import notion
-        buscar_en_notion = notion.buscar_usuario_por_email
+    if buscar_en_notion is None:  # the name is historical: it looks in the live store
+        def buscar_en_notion(email):
+            return fuente_datos.fuente().usuarias.perfil_por_email(email)
 
     ejecutor = Ejecutor(lambda trabajo_id: trabajos.ejecutar(trabajo_id))
     trabajos = Trabajos(motor.begin, ejecutor, generar=generar, cerrar=cerrar, entorno=entorno)

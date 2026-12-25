@@ -69,7 +69,7 @@ def test_el_limite_dice_cuantos_segundos_esperar():
     assert "1 segundo." in errores.mensaje("limite", espera=1)
 
 
-CODIGOS = ["cuota_agotada", "tope_mensual", "no_invitada", "sin_perfil_notion", "master_ilegible", "drive",
+CODIGOS = ["cuota_agotada", "tope_mensual", "no_invitada", "sin_perfil", "master_ilegible", "drive",
            "modelo_no_disponible", "byok_denegado", "ocupado", "limite", "interrumpido", "no_encontrado",
            "interno"]
 
@@ -97,7 +97,7 @@ class _CVErrorConSecretos(Exception):
         self.status, self.message, self.extra = status, message, extra or {}
 
 
-@pytest.mark.parametrize("status,codigo", [(404, "sin_perfil_notion"), (403, "byok_denegado"),
+@pytest.mark.parametrize("status,codigo", [(404, "sin_perfil"), (403, "byok_denegado"),
                                            (502, "master_ilegible"), (500, "drive"),
                                            (503, "modelo_no_disponible"), (418, "interno")])
 def test_un_cverror_nunca_pasa_su_texto_original(status, codigo):
@@ -122,7 +122,7 @@ def test_una_excepcion_cualquiera_es_interno_y_no_filtra_su_texto():
 
 
 @pytest.mark.parametrize("codigo", ["drive", "master_ilegible", "modelo_no_disponible", "byok_denegado",
-                                    "sin_perfil_notion"])
+                                    "sin_perfil"])
 def test_un_fallido_con_causa_conocida_dice_la_causa_del_catalogo(codigo):
     assert errores.mensaje_de_estado("fallido", codigo=codigo) == errores.mensaje(codigo)
 

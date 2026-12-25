@@ -19,7 +19,7 @@ _TEXTOS = {
     "tope_mensual": "El servicio ha llegado a su límite de gasto de este mes. Se renueva el {se_renueva}. "
                     + _CLAVE_PROPIA,
     "no_invitada": "Tu cuenta todavía no está en la lista de invitadas. Pide acceso a quien te invitó.",
-    "sin_perfil_notion": "No encuentro tu perfil en el sistema. Primero hay que darte de alta; "
+    "sin_perfil": "No encuentro tu perfil en el sistema. Primero hay que darte de alta; "
                          "no se te ha descontado nada.",
     "master_ilegible": "No pude leer tu CV maestro en Drive (archivo ilegible o sin permisos). "
                        "Revísalo y vuelve a intentarlo. No se te descontó nada.",
@@ -50,8 +50,8 @@ _TEXTOS = {
 _DE_TRABAJO = {"cuota": "cuota_agotada", "tope": "tope_mensual"}
 # `error_codigo` de un trabajo fallido que tiene texto propio en el catalogo (el resto: texto generico).
 _CAUSAS_DE_FALLO = {"ocupado", "drive", "master_ilegible", "modelo_no_disponible", "byok_denegado",
-                    "sin_perfil_notion"}
-_POR_STATUS = {403: "byok_denegado", 404: "sin_perfil_notion", 500: "drive", 502: "master_ilegible",
+                    "sin_perfil"}
+_POR_STATUS = {403: "byok_denegado", 404: "sin_perfil", 500: "drive", 502: "master_ilegible",
                503: "modelo_no_disponible"}
 
 
@@ -76,6 +76,8 @@ def mensaje(codigo: str, **datos) -> str:
 def mensaje_de_estado(estado: str, *, codigo: str | None = None, trabajo_id=None, link: str | None = None,
                       avisos=(), se_renueva=None, repetido: bool = False) -> str:
     """Mensaje de un trabajo segun su estado de `trabajos_cv` (R32)."""
+    if codigo == "sin_perfil_notion":  # rows written before the rename (F1-5a)
+        codigo = "sin_perfil"
     if estado == "listo":
         texto = mensaje("listo_repetido" if repetido else "listo", link=link or "")
         return "\n".join([texto, *[f"Aviso: {a}" for a in avisos]])

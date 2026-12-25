@@ -19,6 +19,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingRes
 from pydantic import BaseModel, Field
 
 import limite_peticiones
+import fuente_datos
 import server
 import usuarias
 import cuota
@@ -38,6 +39,8 @@ from repositorio import RepositorioDeUsuaria, PerfilEntrada, ConsentimientoEntra
 import base_de_datos
 from server import CVError, generar_cv_core, generar_carta_core
 from seguridad_prompt import MAX_CONTACTO, MAX_DESCRIPCION, MAX_EMPRESA, MAX_PUESTO
+
+fuente_datos.actual()  # a typo in FUENTE_DATOS stops the start, not the first request (R17)
 
 # strict_content_type=False: read a JSON body even without `Content-Type: application/json`,
 # like Flask's request.get_json(force=True). FastAPI 0.132+ rejects it by default (422).
@@ -308,26 +311,14 @@ def puntuar_ofertas():
 
 @app.get("/usuarios", dependencies=[Depends(requiere_clave_maquina)])
 def usuarios(formato: str = None):
-    """Consulta usuarios activos en Notion."""
-    if not server.NOTION_DB_USUARIOS:
-        raise HTTPException(status_code=500, detail="NOTION_DB_USUARIOS no configurada")
+    """Active users of the live store."""
     try:
-        results = notion.paginas_usuarios_activos()
+        return server.listar_usuarias(formato, notion.paginas_usuarios_activos)
+    except CVError as e:
+        raise HTTPException(status_code=e.status, detail=e.message)
     except Exception as e:
         import logging; logging.getLogger(__name__).warning("usuarios: error %s", type(e).__name__)
         raise HTTPException(status_code=500, detail="servicio no disponible")
-    if formato == "notion":
-        return {"ok": True, "results": results}
-    usuarios_list = []
-    for p in results:
-        props = p.get("properties", {})
-        usuarios_list.append({
-            "id":     p["id"],
-            "nombre": props.get("Name", {}).get("title", [{}])[0].get("plain_text", ""),
-            "email":  props.get("Email", {}).get("email", ""),
-            "activo": props.get("Activo", {}).get("checkbox", False),
-        })
-    return {"ok": True, "usuarios": usuarios_list, "total": len(usuarios_list)}
 
 
 class BuscarOfertasRequest(BaseModel):
@@ -375,7 +366,7 @@ def crear_oferta(req: CrearOfertaRequest):
     idioma = server.idioma_de_oferta(oferta["puesto"], oferta.get("descripcion", ""), oferta["empresa"])
     usuario_notion_id = ""
     if req.email:
-        u = server.buscar_usuario_por_email(req.email)
+        u = server.perfil_de(req.email)
         if u:
             usuario_notion_id = u.get("notion_id", "")
     try:
@@ -434,7 +425,7 @@ def buscar_para_usuaria(req: BuscarParaUsuariaRequest):
 
     usuario_notion_id = ""
     if email:
-        u = server.buscar_usuario_por_email(email)
+        u = server.perfil_de(email)
         if u:
             usuario_notion_id = u.get("notion_id", "")
 
@@ -478,6 +469,8 @@ def registro(req: RegistroRequest):
         raise HTTPException(status_code=400, detail="email requerido")
     try:
         perfil, creado, disparada = registrar_invitada(email, datos)
+    except CVError:
+        raise  # the CVError handler answers with its own status
     except Exception:
         raise HTTPException(status_code=500, detail="no se pudo completar el registro")
     if not creado:
@@ -673,6 +666,7 @@ def health():
             "gemini": bool(server.GEMINI_API_KEY),
             "claude": bool(server.CLAUDE_API_KEY),
         },
+        "fuente_datos": fuente_datos.actual(),
         "deploy": {
             "branch": os.environ.get("RENDER_GIT_BRANCH", "local"),
             "commit": (os.environ.get("RENDER_GIT_COMMIT", "") or "")[:7],
@@ -782,7 +776,7 @@ def rag_preguntar(req: RagPregunta, user=Depends(get_current_user)):
     identidad, _ = user
     try:
         return rag.preguntar_de_duena(identidad, req.pregunta, req.idioma, req.email,
-                                      server.buscar_usuario_por_email, server._resolver_master)
+                                      server.perfil_de, server._resolver_master)
     except CVError as e:
         raise HTTPException(status_code=e.status, detail=e.message)
 
