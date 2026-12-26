@@ -1,4 +1,5 @@
-"""Lo que se guarda de un CV generado: link, idioma y avisos (R22, R29b).
+"""Lo que se guarda de un CV generado: link, idioma, avisos y la trazabilidad
+(prompt_version, modelo_usado) (R22, R29b).
 
 El nucleo devuelve mucho mas (email, nombre de archivo, URL del master, consumo...). Nada de
 eso va a `trabajos_cv.resultado`: solo lo que la usuaria necesita, con los avisos de los
@@ -7,7 +8,9 @@ guardrails escritos en espanol y SIN el contenido de los hallazgos (solo cuantos
 
 
 def resumir(core: dict) -> dict:
-    return {"link": core.get("link"), "idioma": core.get("idioma"), "avisos": _avisos(core)}
+    # `prompt_version` and `modelo_usado` ride in the jsonb: which prompts and model produced this CV, no migration.
+    return {"link": core.get("link"), "idioma": core.get("idioma"), "avisos": _avisos(core),
+            "prompt_version": core.get("prompt_version", ""), "modelo_usado": core.get("modelo_usado", "")}
 
 
 def _avisos(core: dict) -> list[str]:
