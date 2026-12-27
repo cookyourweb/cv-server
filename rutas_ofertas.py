@@ -1,15 +1,16 @@
-"""API of the panel (migracion-notion-neon, F1-8a read, F1-8b write; R25, R8, R36). FastAPI only (D10).
+"""API of the panel (migracion-notion-neon, F1-8a read, F1-8b/c write; R25, R8, R36). FastAPI only (D10).
 
 The wire format is the one the panel already maps (`RegistroLocal`, the contract of the local
 bridge): camelCase, empty fields left out, state as stored. Every row comes from
 `RepositorioCandidaturas`, bound to the user of the verified Google token.
 
 Edits: her own fields go to their columns, catalogue fields to `correcciones` (D6, the shared
-offer is never touched) and the state only moves through `transiciones` (R36).
+offer is never touched). The state moves through `transiciones` (R36) or is set by hand, which
+only records it (F1-8c, D33). Every state change from here is kept in the row for the undo.
 """
 import logging
 import re
-from datetime import date
+from datetime import date, datetime, timezone
 
 from fastapi import Body, Depends, FastAPI
 from fastapi.responses import JSONResponse
@@ -51,6 +52,8 @@ _DOCUMENTOS = {"cv": ("cv", "link_drive"), "cvUsado": ("cv", "nombre"), "carta":
 _EDITABLES = {*_PROPIAS, *_CORRECCIONES, *_CANDIDATURA, *_DOCUMENTOS, "estado"}
 # The panel may only run these: the send lock belongs to n8n, which really sends (D15).
 _ACCIONES_DEL_PANEL = ("aprobar", "descartar")
+# Kept inside `correcciones` (no migration): [{"de", "a", "cuando", "puso", "deshecho"?}]
+_HISTORIAL = "_historial_estado"
 
 _CASILLAS = ("verificada", "avisoAutonoma")
 _FECHAS = ("seguimiento", "fechaEntrevista", "fechaPublicacion")
@@ -106,23 +109,52 @@ def _validar(cambios: dict) -> dict:
     return {campo: _valor(campo, valor) for campo, valor in cambios.items()}
 
 
-def _accion(actual: str, pedido: str | None) -> str | None:
-    """The action of `transiciones` that takes her row where the panel asks, or a 409."""
-    if pedido is None or pedido == actual:
-        return None
-    for accion in _ACCIONES_DEL_PANEL:
-        if transiciones.destino(accion, actual) == pedido:
-            return accion
-    raise CVError(409, "ese cambio de estado no se puede hacer desde el panel", {"estado_actual": actual})
+def _no_reabrir(fila: dict, pedido: str, enviada: bool) -> None:
+    """What already reached the company does not go back to a state it can be sent from."""
+    if enviada and pedido in transiciones.ESTADOS_SIN_ENVIAR:
+        raise CVError(409, "ya llegó a la empresa: no vuelve a un estado desde el que se pueda enviar",
+                      {"estado_actual": fila["estado"]})
+
+
+def _cambiar_estado(repo: RepositorioCandidaturas, fila: dict, pedido: str) -> None:
+    """A panel action when one leads there; otherwise a manual change, or a 409."""
+    de = fila["estado"]
+    accion = next((a for a in _ACCIONES_DEL_PANEL if transiciones.destino(a, de) == pedido), None)
+    puso = {}
+    if accion:
+        repo.aplicar_accion(fila["id"], accion)
+    elif pedido in transiciones.ESTADOS_MANUALES:
+        _no_reabrir(fila, pedido, de == "Enviado a empresa" or fila["enviado_empresa"] is not None)
+        puso = repo.marcar_estado(fila, pedido)
+    else:
+        raise CVError(409, "ese cambio de estado no se puede hacer desde el panel", {"estado_actual": de})
+    cambio = {"de": de, "a": pedido, "cuando": datetime.now(timezone.utc).isoformat(), "puso": puso}
+    repo.corregir(fila["id"], {_HISTORIAL: [*fila["correcciones"].get(_HISTORIAL, []), cambio]})
+
+
+def _deshacer(repo: RepositorioCandidaturas, fila_id: str) -> str:
+    """Back to the state before the last change not yet undone."""
+    fila = repo.detalle(fila_id, bloquear=True)
+    if fila is None:
+        raise CVError(404, "no existe")
+    historial = fila["correcciones"].get(_HISTORIAL, [])
+    cambio = next((c for c in reversed(historial) if not c.get("deshecho")), None)
+    if cambio is None or cambio["a"] != fila["estado"]:
+        raise CVError(409, "no hay ningún cambio de estado que deshacer", {"estado_actual": fila["estado"]})
+    # The send the change itself added does not count: the undo removes it.
+    _no_reabrir(fila, cambio["de"], repo.enviada_salvo(fila["id"], cambio["puso"].get("enviado_empresa")))
+    repo.devolver_estado(fila["id"], cambio["de"], cambio["puso"])
+    cambio["deshecho"] = True
+    repo.corregir(fila["id"], {_HISTORIAL: historial})
+    return cambio["de"]
 
 
 def _guardar(repo: RepositorioCandidaturas, fila_id: str, cambios: dict) -> None:
     fila = repo.detalle(fila_id, bloquear=True)  # hers, and locked until the transaction ends
     if fila is None:
         raise CVError(404, "no existe")
-    accion = _accion(fila["estado"], cambios.get("estado"))  # before writing anything
-    if accion:
-        repo.aplicar_accion(fila_id, accion)
+    if cambios.get("estado") not in (None, fila["estado"]):
+        _cambiar_estado(repo, fila, cambios["estado"])  # first: a 409 writes nothing
     propias = {_CAMPOS[c]: (v if c in _CASILLAS else v or None) for c, v in cambios.items() if c in _PROPIAS}
     if propias:
         repo.editar(fila_id, **propias)
@@ -215,6 +247,10 @@ def registrar(app: FastAPI, autenticar) -> None:
         limpios = _validar(cambios)
         _con_repo(user[1], lambda repo: _guardar(repo, fila_id, limpios))
         return {"ok": True, "campos": sorted(limpios)}
+
+    @app.post("/candidaturas/{fila_id}/deshacer-estado")
+    def deshacer_estado(fila_id: str, user=Depends(autenticar)):
+        return {"ok": True, "estado": _con_repo(user[1], lambda repo: _deshacer(repo, fila_id))}
 
     def _en_lote(usuario_id, ids: list[str], accion) -> JSONResponse:
         """`accion` on each id: 200 all done, 207 some, 404 none. Someone else's id and a missing

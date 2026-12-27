@@ -117,15 +117,13 @@ def test_a_state_change_allowed_by_the_transitions_table(cliente, dos, bd, desde
     assert _registro(cliente, dos["a"])["estado"] == pedido
 
 
-@pytest.mark.parametrize("desde, pedido", [
-    ("Descartado", "Pendiente"), ("En proceso", "Descartado"), ("En proceso", "Enviado a empresa"),
-    ("Enviado a empresa", "En proceso"), ("Pendiente", "Entrevista"), ("Pendiente", "Inventado")])
+@pytest.mark.parametrize("pedido", ["Aprobado", "Inventado"])
 @pytest.mark.bd
-def test_any_other_state_change_is_409_and_writes_nothing(cliente, dos, bd, desde, pedido):
-    _poner_estado(bd, dos["a"]["fila"], desde)
+def test_a_state_that_is_not_set_by_hand_is_409_and_writes_nothing(cliente, dos, bd, pedido):
+    _poner_estado(bd, dos["a"]["fila"], "Pendiente")
     antes = _foto(bd, dos["a"]["uid"])
     r = _patch(cliente, dos["a"], {"estado": pedido, "notas": "no debe guardarse"})
-    assert (r.status_code, r.json()["estado_actual"]) == (409, desde)
+    assert (r.status_code, r.json()["estado_actual"]) == (409, "Pendiente")
     assert _foto(bd, dos["a"]["uid"]) == antes
 
 

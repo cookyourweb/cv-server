@@ -277,8 +277,19 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 
 **Hecho (27-dic)**, en tres PR: cv-server `PATCH`, cv-server eliminar/restaurar (apilado) y panel-empleo #9 (borrador: se fusiona en el corte, F1-10).
 - **No se borra nada**: `desde-notion.ts` lo usa `RepositorioApi`; `puente.py` y `/local/acciones.json` siguen en desarrollo mientras manda Notion. Quitarlos queda para después del corte.
-- El panel solo cambia el estado con `aprobar` y `descartar`; cualquier otro cambio (y deshacerlo) → 409. **Pendiente de decidir antes del corte**: cómo marcar a mano Entrevista, Rechazado, Caducada, Enviado o Contactada directamente.
+- El panel solo cambia el estado con `aprobar` y `descartar`; cualquier otro cambio (y deshacerlo) → 409. Marcar estados a mano se decidió después: F1-8c.
 - Eliminar guarda en la huella la candidatura, documentos, eventos y páginas de Notion; restaurar los recupera. Las huellas importadas de Notion no se pueden restaurar (404).
+
+---
+
+## F1-8c Estado a mano y deshacer
+
+**Cubre**: R43. **Decisión de Vero (27-dic)**: «sí, tiene que poder hacerse a mano también».
+
+- [x] 8c.1 **Tests primero**: cada estado a mano, fechas, deshacer, no reabrir lo enviado, id ajeno → mismo 404.
+- [x] 8c.2 Implementar (`ESTADOS_MANUALES`, historial en `correcciones`, `POST /candidaturas/{id}/deshacer-estado`) → VERDE.
+- [x] 8c.3 Panel: «Deshacer» llama a `deshacer-estado` en lugar de mandar el estado anterior.
+- [x] 8c.4 **Mutaciones**: sin guarda de reenvío, cerrojo tomado a mano, sin filtro de dueña → tests rojos.
 
 ---
 
