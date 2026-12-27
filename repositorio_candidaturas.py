@@ -17,7 +17,7 @@ import encaje_semantico
 import transiciones
 
 EDITABLES = ("notas", "fase", "seguimiento", "fecha_entrevista", "formato_tecnico",
-             "palabras_clave", "verificada", "link_prep")
+             "palabras_clave", "verificada", "link_prep", "encaje", "avisos")
 _CANDIDATURA = ("via_envio", "modo_contratacion", "fecha_envio", "email_enviado")
 _DOCUMENTO = ("link_drive", "nombre", "texto", "aviso_autonoma")
 _FILA = ("SELECT ou.*, o.url_normalizada, o.url, o.empresa, o.puesto "
@@ -26,8 +26,8 @@ _FILA = ("SELECT ou.*, o.url_normalizada, o.url, o.empresa, o.puesto "
 # day it really reached the company. Every joined personal table repeats the owner filter.
 _LISTA = (
     "SELECT ou.*, o.url_normalizada, o.url, o.empresa, o.puesto, o.descripcion, o.ubicacion, o.modalidad, "
-    "o.salario_publicado, o.tipo_contrato, o.idioma, o.fecha_publicacion, o.contacto_nombre, "
-    "o.contacto_email, o.contacto_telefono, ca.via_envio, ca.modo_contratacion, ca.fecha_envio, "
+    "o.salario_publicado, o.tipo_contrato, o.idioma, o.fuente, o.fecha_publicacion, "
+    "o.contacto_nombre, o.contacto_email, o.contacto_telefono, ca.via_envio, ca.modo_contratacion, ca.fecha_envio, "
     "ca.email_enviado, cv.link_drive AS cv, cv.nombre AS cv_usado, carta.texto AS carta, "
     "carta.aviso_autonoma, (SELECT max(e.fecha) FROM eventos e WHERE e.usuario_id = :u "
     "AND e.candidatura_id = ca.id AND e.tipo = 'enviado_empresa') AS enviado_empresa "
@@ -101,7 +101,7 @@ class RepositorioCandidaturas:
         """Her deleted offers, newest first: the stored copy plus the catalogue fields."""
         filas = self._c.execute(text(
             "SELECT h.copia, h.eliminada_en, o.url, o.empresa, o.puesto, o.descripcion, o.ubicacion, "
-            "o.modalidad, o.salario_publicado, o.tipo_contrato, o.idioma, o.fecha_publicacion, "
+            "o.modalidad, o.salario_publicado, o.tipo_contrato, o.idioma, o.fuente, o.fecha_publicacion, "
             "o.contacto_nombre, o.contacto_email, o.contacto_telefono "
             "FROM huellas_eliminadas h LEFT JOIN ofertas o ON o.url_normalizada = h.url_normalizada "
             "WHERE h.usuario_id = :u ORDER BY h.eliminada_en DESC, h.url_normalizada"),

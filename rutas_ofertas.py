@@ -7,6 +7,7 @@ bridge): camelCase, empty fields left out, state as stored. Every row comes from
 Edits: her own fields go to their columns, catalogue fields to `correcciones` (D6, the shared
 offer is never touched). The state moves through `transiciones` (R36) or is set by hand, which
 only records it (F1-8c, D33). Every state change from here is kept in the row for the undo.
+What the system fills in by itself she can edit too; what she types is never undone (D34).
 """
 import logging
 import re
@@ -37,16 +38,17 @@ _CAMPOS = {
     "fechaEntrevista": "fecha_entrevista", "verificada": "verificada", "prep": "link_prep",
     "viaEnvio": "via_envio", "modoContratacion": "modo_contratacion", "fechaEnvio": "fecha_envio",
     "emailEnviado": "email_enviado", "cv": "cv", "cvUsado": "cv_usado", "carta": "carta",
-    "avisoAutonoma": "aviso_autonoma", "creada": "creado_en",
+    "avisoAutonoma": "aviso_autonoma", "creada": "creado_en", "encaje": "encaje", "avisos": "avisos",
+    "fuente": "fuente",
 }
 
 
 # Where each editable panel field is written; the column names are the ones of `_CAMPOS`.
 _PROPIAS = ("notas", "fase", "seguimiento", "fechaEntrevista", "formatoTecnico", "palabrasClave",
-            "verificada", "prep")  # her row in `ofertas_usuaria`
+            "verificada", "prep", "encaje", "avisos")  # her row in `ofertas_usuaria`
 _CORRECCIONES = ("empresa", "puesto", "enlace", "modalidad", "ubicacion", "salario", "fechaPublicacion",
-                 "tipoContrato", "descripcion", "nombreContacto", "emailEmpresa", "telefonoContacto")
-_CANDIDATURA = ("viaEnvio", "modoContratacion", "emailEnviado")
+                 "tipoContrato", "descripcion", "nombreContacto", "emailEmpresa", "telefonoContacto", "idioma", "fuente")
+_CANDIDATURA = ("viaEnvio", "modoContratacion", "emailEnviado", "fechaEnvio")
 _DOCUMENTOS = {"cv": ("cv", "link_drive"), "cvUsado": ("cv", "nombre"), "carta": ("carta", "texto"),
                "avisoAutonoma": ("carta", "aviso_autonoma")}
 _EDITABLES = {*_PROPIAS, *_CORRECCIONES, *_CANDIDATURA, *_DOCUMENTOS, "estado"}
@@ -54,15 +56,21 @@ _EDITABLES = {*_PROPIAS, *_CORRECCIONES, *_CANDIDATURA, *_DOCUMENTOS, "estado"}
 _ACCIONES_DEL_PANEL = ("aprobar", "descartar")
 # Kept inside `correcciones` (no migration): [{"de", "a", "cuando", "puso", "deshecho"?}]
 _HISTORIAL = "_historial_estado"
+# Also inside `correcciones`: the send date she typed. It is shown over the send event, which is
+# never rewritten; null means "back to the automatic one".
+_FECHA_ENVIO_SUYA = "_fecha_envio"
 
 _CASILLAS = ("verificada", "avisoAutonoma")
-_FECHAS = ("seguimiento", "fechaEntrevista", "fechaPublicacion")
+_FECHAS = ("seguimiento", "fechaEntrevista", "fechaPublicacion", "fechaEnvio")
 _EMAILS = ("emailEmpresa", "emailEnviado")
 _ENLACES = ("enlace", "cv", "prep")
 _FECHA = re.compile(r"\d{4}-\d{2}-\d{2}")
 _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 MAXIMO_TEXTO = 20_000
 MAXIMO_IDS = 500
+MAXIMO_ENCAJE = 2000  # a score is a difference of two cosines times 1000 (`puntuacion.ESCALA`)
+MAXIMO_AVISOS, MAXIMO_AVISO = 50, 200
+IDIOMAS = ("es", "en")  # the CHECK of `ofertas.idioma`
 
 
 class CuerpoIds(BaseModel):
@@ -72,6 +80,14 @@ class CuerpoIds(BaseModel):
 
 def _valor(campo: str, valor):
     """The value to store (text already trimmed), or a 400. Never echoes what was sent."""
+    if campo == "encaje":
+        if valor is None or (type(valor) is int and abs(valor) <= MAXIMO_ENCAJE):
+            return valor
+        raise CVError(400, f"{campo}: tiene que ser un número entero entre -{MAXIMO_ENCAJE} y {MAXIMO_ENCAJE}")
+    if campo == "avisos":
+        return _avisos(valor)
+    if valor is None and campo in _FECHAS:
+        return ""
     if campo in _CASILLAS:
         if isinstance(valor, bool):
             return valor
@@ -96,9 +112,20 @@ def _valor(campo: str, valor):
         raise CVError(400, f"{campo}: no parece un email")
     if campo in _ENLACES and not texto.startswith(("https://", "http://")):
         raise CVError(400, f"{campo}: tiene que empezar por https://")
+    if campo == "idioma" and texto not in IDIOMAS:
+        raise CVError(400, f"{campo}: tiene que ser es o en")
     if campo == "modalidad" and texto not in MODALIDADES:
         raise CVError(400, f"{campo}: no es una modalidad")
     return texto
+
+
+def _avisos(valor) -> list[str]:
+    """The whole list of warnings she keeps, trimmed and without repeats. null empties it."""
+    avisos = [] if valor is None else valor
+    if (isinstance(avisos, list) and len(avisos) <= MAXIMO_AVISOS
+            and all(isinstance(a, str) and a.strip() and len(a) <= MAXIMO_AVISO for a in avisos)):
+        return list(dict.fromkeys(a.strip() for a in avisos))
+    raise CVError(400, f"avisos: tiene que ser una lista de hasta {MAXIMO_AVISOS} textos")
 
 
 def _validar(cambios: dict) -> dict:
@@ -150,7 +177,8 @@ def _deshacer(repo: RepositorioCandidaturas, fila_id: str) -> str:
 
 
 def _hacer_suya(repo: RepositorioCandidaturas, fila_id: str, columna: str) -> None:
-    """A date she types is hers, also when it matches the one a change filled: no undo removes it."""
+    """A date she types is hers, also when it matches the one a change filled: no undo removes it.
+    Every column `marcar_estado` fills and she can edit goes through here."""
     historial = repo.detalle(fila_id)["correcciones"].get(_HISTORIAL, [])
     if any([c["puso"].pop(columna, None) for c in historial]):
         repo.corregir(fila_id, {_HISTORIAL: historial})
@@ -162,7 +190,8 @@ def _guardar(repo: RepositorioCandidaturas, fila_id: str, cambios: dict) -> None
         raise CVError(404, "no existe")
     if cambios.get("estado") not in (None, fila["estado"]):
         _cambiar_estado(repo, fila, cambios["estado"])  # first: a 409 writes nothing
-    propias = {_CAMPOS[c]: (v if c in _CASILLAS else v or None) for c, v in cambios.items() if c in _PROPIAS}
+    tal_cual = (*_CASILLAS, "encaje", "avisos")  # 0 and [] are values, not "empty"
+    propias = {_CAMPOS[c]: (v if c in tal_cual else v or None) for c, v in cambios.items() if c in _PROPIAS}
     if propias:
         repo.editar(fila_id, **propias)
     if "fecha_entrevista" in propias:  # after the state change, which may have just filled it
@@ -179,6 +208,9 @@ def _guardar(repo: RepositorioCandidaturas, fila_id: str, cambios: dict) -> None
         candidatura_id = repo.registrar_candidatura(fila_id, **candidatura)
         for tipo, columnas in documentos.items():
             repo.editar_documento(candidatura_id, tipo, **columnas)
+    if "fecha_envio" in candidatura:
+        repo.corregir(fila_id, {_FECHA_ENVIO_SUYA: candidatura["fecha_envio"]})
+        _hacer_suya(repo, fila_id, "fecha_envio")
 
 
 def _eliminar(repo: RepositorioCandidaturas, fila_id: str) -> bool:
@@ -191,14 +223,15 @@ def _restaurar(repo: RepositorioCandidaturas, fila_id: str) -> bool:
 
 
 def _registro(fila: dict) -> dict:
-    """One row as the panel record. Her corrections win over the shared catalogue (D6), and the
-    day it really reached the company wins over the application date."""
+    """One row as the panel record. Her corrections win over the shared catalogue (D6). The send
+    date is the one she typed, else the day it really reached the company, else the application's."""
     datos = {**fila, **(fila.get("correcciones") or {})}
-    datos["fecha_envio"] = datos.get("enviado_empresa") or datos.get("fecha_envio")
+    datos["fecha_envio"] = (datos.get(_FECHA_ENVIO_SUYA) or datos.get("enviado_empresa")
+                            or datos.get("fecha_envio"))
     registro = {}
     for campo, columna in _CAMPOS.items():
         valor = datos.get(columna)
-        if valor not in (None, "", False):
+        if valor is not None and valor is not False and valor != "" and valor != []:  # 0 is a score
             registro[campo] = valor.isoformat() if isinstance(valor, date) else valor
     return registro
 
