@@ -4,7 +4,17 @@ Exports ONE user's rows changed in Postgres after the cut: PATCH on the pages ma
 `ofertas_notion`; without a mapping, a page of hers with the same offer is adopted, else one is
 created; either way the mapping is kept, so a second run changes nothing and duplicates nothing.
 Deletions are only listed: nothing is archived in Notion. No n8n involved.
+
+Usage:
+    python scripts/exportar_a_notion.py --corte 2027-01-03T18:00:00+01:00 \
+        --veronica-email ADDRESS --simulacro|--aplicar
+
+Environment (never printed, never an argument): DATABASE_URL, NOTION_TOKEN (the integration needs
+read, update and insert content again), NOTION_DB_OFERTAS, NOTION_DB_USUARIOS.
 """
+import argparse
+import json
+import os
 import sys
 import time
 from datetime import datetime, timezone
@@ -15,7 +25,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import requests  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
+import base_de_datos  # noqa: E402
 import notion  # noqa: E402
+import usuarias  # noqa: E402
 from exportacion_notion import propiedades  # noqa: E402
 from llm import describir_error  # noqa: E402
 
@@ -38,6 +50,10 @@ LEFT JOIN documentos carta ON carta.usuario_id = :u AND carta.candidatura_id = c
 WHERE ou.usuario_id = :u AND (ou.actualizado_en > :corte OR ca.actualizado_en > :corte)
 ORDER BY ou.creado_en, ou.id
 """
+
+
+class ParadaDeExportacion(Exception):
+    """The export cannot start. The message is safe to print."""
 
 
 def _notion(metodo: str, ruta: str, cuerpo: dict | None = None) -> dict:
@@ -118,3 +134,54 @@ def exportar(c, usuario_id: str, usuaria_notion: str, corte: datetime, *, simula
         "ORDER BY url_normalizada"), de_quien).scalars())
     informe["propiedades_ausentes"] = sorted(ausentes)
     return informe
+
+
+def _instante(valor: str) -> datetime:
+    instante = datetime.fromisoformat(valor)
+    if instante.tzinfo is None:
+        raise argparse.ArgumentTypeError("add the offset, for example +01:00")
+    return instante
+
+
+def _argumentos(argv):
+    analizador = argparse.ArgumentParser(description="Export what changed since the cut back to Notion.",
+                                         allow_abbrev=False)
+    analizador.add_argument("--corte", type=_instante, required=True, help="time of the cut, with offset")
+    analizador.add_argument("--veronica-email", required=True, help="account whose rows are exported")
+    modo = analizador.add_mutually_exclusive_group(required=True)
+    modo.add_argument("--simulacro", action="store_true", help="read and report, write nothing")
+    modo.add_argument("--aplicar", action="store_true", help="write to Notion")
+    return analizador.parse_args(argv)
+
+
+def main(argv=None) -> int:
+    args = _argumentos(argv)
+    try:
+        for nombre in ("DATABASE_URL", "NOTION_TOKEN", "NOTION_DB_OFERTAS", "NOTION_DB_USUARIOS"):
+            if not os.getenv(nombre):
+                raise ParadaDeExportacion(f"set {nombre} in the environment")
+        motor = base_de_datos.crear_motor(os.environ["DATABASE_URL"])
+        try:
+            with motor.connect() as conexion:
+                usuario_id = usuarias.id_por_emails([args.veronica_email], conexion)
+                if usuario_id is None:
+                    raise ParadaDeExportacion("--veronica-email has no account")
+                perfil = notion.buscar_usuario_por_email(args.veronica_email)
+                if not perfil or not perfil.get("notion_id"):
+                    raise ParadaDeExportacion("--veronica-email is not an active page of the Users database")
+                informe = exportar(conexion, str(usuario_id), perfil["notion_id"], args.corte,
+                                   simulacro=args.simulacro, confirmar=conexion.commit)
+        finally:
+            motor.dispose()
+    except ParadaDeExportacion as parada:
+        print(f"error: {parada}", file=sys.stderr)
+        return 1
+    except Exception as error:  # third-party messages may carry URLs or tokens (R34)
+        print(f"error: the export failed: {describir_error(error)}", file=sys.stderr)
+        return 1
+    print(json.dumps({"simulacro": args.simulacro, **informe}, ensure_ascii=False, indent=1))
+    return 1 if informe["fallidas"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
