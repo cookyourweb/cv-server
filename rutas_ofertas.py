@@ -149,6 +149,13 @@ def _deshacer(repo: RepositorioCandidaturas, fila_id: str) -> str:
     return cambio["de"]
 
 
+def _hacer_suya(repo: RepositorioCandidaturas, fila_id: str, columna: str) -> None:
+    """A date she types is hers, also when it matches the one a change filled: no undo removes it."""
+    historial = repo.detalle(fila_id)["correcciones"].get(_HISTORIAL, [])
+    if any([c["puso"].pop(columna, None) for c in historial]):
+        repo.corregir(fila_id, {_HISTORIAL: historial})
+
+
 def _guardar(repo: RepositorioCandidaturas, fila_id: str, cambios: dict) -> None:
     fila = repo.detalle(fila_id, bloquear=True)  # hers, and locked until the transaction ends
     if fila is None:
@@ -158,6 +165,8 @@ def _guardar(repo: RepositorioCandidaturas, fila_id: str, cambios: dict) -> None
     propias = {_CAMPOS[c]: (v if c in _CASILLAS else v or None) for c, v in cambios.items() if c in _PROPIAS}
     if propias:
         repo.editar(fila_id, **propias)
+    if "fecha_entrevista" in propias:  # after the state change, which may have just filled it
+        _hacer_suya(repo, fila_id, "fecha_entrevista")
     # An empty correction stays as "": it hides the catalogue value instead of bringing it back.
     repo.corregir(fila_id, {_CAMPOS[c]: v for c, v in cambios.items() if c in _CORRECCIONES})
     candidatura = {_CAMPOS[c]: v or None for c, v in cambios.items() if c in _CANDIDATURA}
