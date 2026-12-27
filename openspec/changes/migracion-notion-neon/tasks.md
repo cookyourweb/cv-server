@@ -293,7 +293,8 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 - [x] 8c.5 **Tests primero** (D34): `fechaEnvio`, `encaje`, `avisos`, `idioma` y `fuente` editables; lo escrito a mano sobrevive al deshacer y el evento no se toca.
 - [x] 8c.6 Implementar → VERDE. **Mutaciones**: evento por delante de su fecha, sin `_hacer_suya`, fecha sin validar, encaje 0, sin filtro de dueña → tests rojos.
 - [ ] 8c.7 Panel (panel-empleo #9): editar esos campos.
-- [ ] 8c.8 F1-9: la exportación a Notion aplica `correcciones` (incluida `_fecha_envio`).
+- [x] 8c.8 F1-9: la exportación a Notion aplica `correcciones` (incluida `_fecha_envio`). Hecho en
+  #113, que se fusiona antes del corte; `fuente` no tiene propiedad en Notion y solo se informa.
 
 ---
 
