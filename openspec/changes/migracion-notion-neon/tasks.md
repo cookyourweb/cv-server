@@ -302,7 +302,7 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 
 **Cubre**: R26, R27, R28.
 
-- [ ] 9.1 **Test primero** del exportador con un Notion falso: solo filas de Vero con `actualizado_en > --corte`; `PATCH` si hay mapeo, crea si no; dos ejecuciones no duplican; `--simulacro` no escribe; nunca exporta filas de otra usuaria (R27).
+- [x] 9.1 **Test primero** del exportador con un Notion falso: solo filas de Vero con `actualizado_en > --corte`; `PATCH` si hay mapeo, crea si no; dos ejecuciones no duplican; `--simulacro` no escribe; nunca exporta filas de otra usuaria (R27).
 - [ ] 9.2 Implementar `scripts/exportar_a_notion.py` → VERDE. **Mutación**: exportar filas de otra usuaria → test rojo.
 - [ ] 9.3 Test de documentación: el runbook contiene los 8 pasos en orden, cada uno con su comprobación y acción si falla, y **ningún paso importa o edita un workflow de n8n** (R26).
 - [ ] 9.4 Escribir `docs/RUNBOOK-corte-notion.md` (tabla Fase B del diseño; vuelta atrás: variable + token + exportador, sin tocar n8n; paso 8 incluye «el cron de 15 min queda ocioso hasta F1-11b»).
