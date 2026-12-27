@@ -212,7 +212,7 @@ def test_one_user_deleting_a_shared_page_keeps_the_other_row(c, cuentas):  # noq
 def test_a_restored_row_is_counted_again(c, cuentas):  # noqa: F811
     vero = cuentas.ids["vero"]
     copiar(c, cuentas, "ficha_normal")
-    assert eliminar(c, vero, JOBS_1).restaurar(JOBS_1)  # the tombstone stays behind
+    assert eliminar(c, vero, JOBS_1).restaurar(JOBS_1)  # the footprint is lifted
 
     informe = copiar(c, cuentas, "ficha_normal")
 

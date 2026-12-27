@@ -269,11 +269,16 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 
 **Cubre**: R25 (escritura), R36 (panel usa la misma tabla de transiciones).
 
-- [ ] 8b.1 **Tests primero** (hecho para `PATCH`; `eliminar`/`restaurar` en el PR 2): `PATCH /candidaturas/{id}` (lista blanca de campos, `correcciones`); cambiar estado usa la tabla de transiciones; `POST /candidaturas/eliminar` inserta en `huellas_eliminadas`; `restaurar` recrea; id ajeno → mismo 404.
-- [ ] 8b.2 Implementar → VERDE; panel Angular edita/elimina/restaura por API y se borra `desde-notion.ts`, `puente.py`, `/local/acciones.json`.
+- [x] 8b.1 **Tests primero**: `PATCH /candidaturas/{id}` (lista blanca de campos, `correcciones`); cambiar estado usa la tabla de transiciones; `POST /candidaturas/eliminar` inserta en `huellas_eliminadas`; `restaurar` recrea; id ajeno → mismo 404.
+- [x] 8b.2 Implementar → VERDE; panel Angular edita/elimina/restaura por API y se borra `desde-notion.ts`, `puente.py`, `/local/acciones.json`.
 - [x] 8b.3 **Mutación**: PATCH sin comprobar dueña → test rojo.
 
 **Ficheros**: `rutas_ofertas.py`, `panel-empleo/.../ofertas/*`. **~300 líneas.** **Verificar**: tests; humo del panel. **Vuelta atrás**: revertir.
+
+**Hecho (27-dic)**, en tres PR: cv-server `PATCH`, cv-server eliminar/restaurar (apilado) y panel-empleo #9 (borrador: se fusiona en el corte, F1-10).
+- **No se borra nada**: `desde-notion.ts` lo usa `RepositorioApi`; `puente.py` y `/local/acciones.json` siguen en desarrollo mientras manda Notion. Quitarlos queda para después del corte.
+- El panel solo cambia el estado con `aprobar` y `descartar`; cualquier otro cambio (y deshacerlo) → 409. **Pendiente de decidir antes del corte**: cómo marcar a mano Entrevista, Rechazado, Caducada, Enviado o Contactada directamente.
+- Eliminar guarda en la huella la candidatura, documentos, eventos y páginas de Notion; restaurar los recupera. Las huellas importadas de Notion no se pueden restaurar (404).
 
 ---
 
