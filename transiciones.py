@@ -19,6 +19,13 @@ ACCIONES = {
     "revertir-envio": Transicion(("Enviado a empresa",), "En proceso"),
 }
 
+# States she may set BY HAND from the panel (F1-8c, D33). Not actions: they only record what
+# happened. "Aprobado" stays out: the 15-minute cron would generate a CV for it (D20).
+ESTADOS_MANUALES = ("Pendiente", "En proceso", "Enviado", "Enviado a empresa", "Entrevista",
+                    "Rechazado", "Descartado", "Caducada", "Contactada directamente")
+# From these an application can still be sent, so one that already reached the company may not go back.
+ESTADOS_SIN_ENVIAR = ("Pendiente", "Aprobado", "En proceso")
+
 _EMAIL = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
 
 

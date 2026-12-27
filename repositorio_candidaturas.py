@@ -17,7 +17,7 @@ import encaje_semantico
 import transiciones
 
 EDITABLES = ("notas", "fase", "seguimiento", "fecha_entrevista", "formato_tecnico",
-             "palabras_clave", "verificada", "link_prep")
+             "palabras_clave", "verificada", "link_prep", "encaje", "avisos")
 _CANDIDATURA = ("via_envio", "modo_contratacion", "fecha_envio", "email_enviado")
 _DOCUMENTO = ("link_drive", "nombre", "texto", "aviso_autonoma")
 _FILA = ("SELECT ou.*, o.url_normalizada, o.url, o.empresa, o.puesto "
@@ -26,8 +26,8 @@ _FILA = ("SELECT ou.*, o.url_normalizada, o.url, o.empresa, o.puesto "
 # day it really reached the company. Every joined personal table repeats the owner filter.
 _LISTA = (
     "SELECT ou.*, o.url_normalizada, o.url, o.empresa, o.puesto, o.descripcion, o.ubicacion, o.modalidad, "
-    "o.salario_publicado, o.tipo_contrato, o.idioma, o.fecha_publicacion, o.contacto_nombre, "
-    "o.contacto_email, o.contacto_telefono, ca.via_envio, ca.modo_contratacion, ca.fecha_envio, "
+    "o.salario_publicado, o.tipo_contrato, o.idioma, o.fuente, o.fecha_publicacion, "
+    "o.contacto_nombre, o.contacto_email, o.contacto_telefono, ca.via_envio, ca.modo_contratacion, ca.fecha_envio, "
     "ca.email_enviado, cv.link_drive AS cv, cv.nombre AS cv_usado, carta.texto AS carta, "
     "carta.aviso_autonoma, (SELECT max(e.fecha) FROM eventos e WHERE e.usuario_id = :u "
     "AND e.candidatura_id = ca.id AND e.tipo = 'enviado_empresa') AS enviado_empresa "
@@ -101,7 +101,7 @@ class RepositorioCandidaturas:
         """Her deleted offers, newest first: the stored copy plus the catalogue fields."""
         filas = self._c.execute(text(
             "SELECT h.copia, h.eliminada_en, o.url, o.empresa, o.puesto, o.descripcion, o.ubicacion, "
-            "o.modalidad, o.salario_publicado, o.tipo_contrato, o.idioma, o.fecha_publicacion, "
+            "o.modalidad, o.salario_publicado, o.tipo_contrato, o.idioma, o.fuente, o.fecha_publicacion, "
             "o.contacto_nombre, o.contacto_email, o.contacto_telefono "
             "FROM huellas_eliminadas h LEFT JOIN ofertas o ON o.url_normalizada = h.url_normalizada "
             "WHERE h.usuario_id = :u ORDER BY h.eliminada_en DESC, h.url_normalizada"),
@@ -189,6 +189,58 @@ class RepositorioCandidaturas:
             "DELETE FROM eventos e USING candidaturas ca WHERE e.usuario_id = :u AND ca.usuario_id = :u "
             "AND ca.id = e.candidatura_id AND ca.oferta_usuaria_id = :i "
             "AND e.tipo = 'enviado_empresa' AND e.detalle = :d"), {"u": self._u, "i": fid, "d": intento})
+
+    def marcar_estado(self, fila: dict, a: str) -> dict:
+        """Set a state BY HAND (F1-8c): it only records. Never a send attempt, so no machine
+        action can revert it. Returns the dates it filled, so the undo can take them back."""
+        fid, puso = fila["id"], {}
+        self._poner_estado(fid, a)
+        if a == "Entrevista" and fila["fecha_entrevista"] is None:
+            puso["fecha_entrevista"] = self._c.execute(text(
+                "UPDATE ofertas_usuaria SET fecha_entrevista = (now() AT TIME ZONE 'Europe/Madrid')::date "
+                "WHERE usuario_id = :u AND id = :i RETURNING fecha_entrevista"),
+                {"u": self._u, "i": fid}).scalar_one().isoformat()
+        if a == "Enviado":
+            candidatura = self.registrar_candidatura(fid)
+            fecha = self._c.execute(text(
+                "UPDATE candidaturas SET fecha_envio = (now() AT TIME ZONE 'Europe/Madrid')::date "
+                "WHERE usuario_id = :u AND id = :c AND fecha_envio IS NULL RETURNING fecha_envio"),
+                {"u": self._u, "c": candidatura}).scalar_one_or_none()
+            if fecha:
+                puso["fecha_envio"] = fecha.isoformat()
+        if a == "Enviado a empresa" and fila["enviado_empresa"] is None:
+            self.registrar_candidatura(fid)
+            puso["enviado_empresa"] = str(uuid.uuid4())  # the tag of the event it adds
+            self._anotar_envio(fid, puso["enviado_empresa"])
+        return puso
+
+    def devolver_estado(self, fila_id: str, a: str, puso: dict) -> None:
+        """Undo: back to `a`, removing only the dates that change filled and she has not edited."""
+        self._poner_estado(fila_id, a)
+        if "fecha_entrevista" in puso:
+            self._c.execute(text(
+                "UPDATE ofertas_usuaria SET fecha_entrevista = NULL "
+                "WHERE usuario_id = :u AND id = :i AND fecha_entrevista = CAST(:f AS date)"),
+                {"u": self._u, "i": fila_id, "f": puso["fecha_entrevista"]})
+        if "fecha_envio" in puso:
+            self._c.execute(text(
+                "UPDATE candidaturas SET fecha_envio = NULL WHERE usuario_id = :u AND oferta_usuaria_id = :i "
+                "AND fecha_envio = CAST(:f AS date)"), {"u": self._u, "i": fila_id, "f": puso["fecha_envio"]})
+        if "enviado_empresa" in puso:
+            self._borrar_envio(fila_id, puso["enviado_empresa"])
+
+    def enviada_salvo(self, fila_id: str, marca: str | None) -> bool:
+        """Whether it reached the company, not counting the send tagged `marca`."""
+        return self._c.execute(text(
+            "SELECT 1 FROM eventos e JOIN candidaturas ca ON ca.id = e.candidatura_id AND ca.usuario_id = :u "
+            "WHERE e.usuario_id = :u AND ca.oferta_usuaria_id = :i AND e.tipo = 'enviado_empresa' "
+            "AND (CAST(:d AS text) IS NULL OR e.detalle IS DISTINCT FROM :d) LIMIT 1"),
+            {"u": self._u, "i": fila_id, "d": marca}).first() is not None
+
+    def _poner_estado(self, fid: str, a: str) -> None:
+        self._c.execute(text(
+            "UPDATE ofertas_usuaria SET estado = :a, intento_envio = NULL, actualizado_en = now() "
+            "WHERE usuario_id = :u AND id = :i"), {"u": self._u, "i": fid, "a": a})
 
     def editar(self, fila_id, **campos) -> dict | None:
         fid = _uuid(fila_id)

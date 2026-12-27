@@ -35,6 +35,7 @@ Base: `proposal.md`, ADR-002 (Neon), ADR-005 (Notion en solo lectura el día de 
 | F1-6 (se parte en F1-6a transiciones/id/acciones/salud y F1-6b rutas restantes/inventario, ver `tasks.md`) | R20 (enlaces viejos), R21, R22, R23 (API de máquina, ids de Notion aceptados), R36, R37, R38, R39 |
 | F1-7 | R24 (n8n), R40 |
 | F1-8a / F1-8b | R25 (panel) |
+| F1-8c | R43 (estado a mano y deshacer) |
 | F1-9 | R26, R27, R28 (runbook, exportación, vuelta atrás) |
 | F1-10 [VERO] | R29, R30, R31 (corte) |
 | F1-11a | R32 (limpieza tras 7 días: Notion, `FUENTE_DATOS`, `embeddings_oferta`, tokens) |
@@ -264,6 +265,14 @@ n8n y el panel SOLO cambian el estado mediante acciones con nombre (`aprobar`, `
 - Dado un intento de enviar un estado libre por la API de máquina, entonces se rechaza.
 - Dado el panel cambiando estado, entonces usa la misma tabla de transiciones.
 - Con el adaptador de Notion (solo en Fase A) la acción es leer y luego escribir: la atomicidad se garantiza únicamente con Postgres.
+
+### R43. Estado a mano y deshacer (F1-8c; enmienda a R36, decisión de Vero 27-dic)
+El panel PUEDE además fijar a mano cualquier estado real salvo `Aprobado`, y deshacer el último cambio hecho desde el panel (D33). Es un registro, no una acción: NO DEBE enviar, generar ni tomar el cerrojo. La API de máquina sigue admitiendo solo acciones.
+- Dado un `Enviado a empresa` a mano, entonces `intento_envio` queda nulo y ningún `revertir-envio` lo toca.
+- Dada una candidatura que ya llegó a la empresa, cuando se pide `Pendiente` o `En proceso`, entonces 409 y 0 cambios.
+- Dado un cambio desde el panel, cuando se deshace, entonces vuelve el estado anterior sin las fechas que puso ese cambio.
+- Dado el id de otra usuaria, entonces la misma 404 que uno inexistente.
+- Lo que el sistema rellena solo (fecha de envío, puntuación, avisos, idioma, fuente) se DEBE poder editar a mano (D34). Dada una fecha escrita por ella, cuando se deshace el estado, entonces se conserva; el evento de envío nunca se reescribe.
 
 ### R37. Cerrojo de envío (F1-6)
 `bloquear-envio` DEBE marcar la oferta `Enviado a empresa` y guardar un `intento_envio` ANTES de que n8n envíe, comprobando precondiciones (email de empresa válido, carta con texto, CV con enlace `https://`). `revertir-envio` solo revierte a `En proceso` si el `intento` coincide.
