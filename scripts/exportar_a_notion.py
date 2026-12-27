@@ -97,6 +97,7 @@ def exportar(c, usuario_id: str, usuaria_notion: str, corte: datetime, *, simula
     tipos = {nombre: prop["type"] for nombre, prop in esquema.items()}
     informe = {"filas": 0, "actualizadas": 0, "creadas": 0, "fallidas": []}
     ausentes = set()
+    sin_fuente = []  # Notion has no property for the source she corrected: listed, not exported
     for fila in c.execute(text(_FILAS), de_quien).mappings().all():
         informe["filas"] += 1
         fila_id = str(fila["id"])
@@ -110,6 +111,12 @@ def exportar(c, usuario_id: str, usuaria_notion: str, corte: datetime, *, simula
                 paginas = [adoptada] if adoptada else []
             props, faltan = propiedades(fila, tipos, nueva=not paginas)
             ausentes |= faltan
+            correcciones = fila["correcciones"] or {}
+            if isinstance(correcciones, str):
+                correcciones = json.loads(correcciones)
+            if "fuente" in correcciones:
+                sin_fuente.append({"empresa": fila["empresa"], "puesto": fila["puesto"],
+                                   "fuente": correcciones["fuente"]})
             if not simulacro:
                 for pagina_id in paginas:
                     _notion("patch", f"pages/{pagina_id}", {"properties": props})
@@ -133,6 +140,7 @@ def exportar(c, usuario_id: str, usuaria_notion: str, corte: datetime, *, simula
         "SELECT url_normalizada FROM huellas_eliminadas WHERE usuario_id = :u AND eliminada_en > :corte "
         "ORDER BY url_normalizada"), de_quien).scalars())
     informe["propiedades_ausentes"] = sorted(ausentes)
+    informe["fuente_no_exportada"] = sin_fuente
     return informe
 
 

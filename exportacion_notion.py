@@ -4,6 +4,8 @@ Each value takes the type the offers database really has. Used by `scripts/expor
 """
 import json
 
+# Inside `correcciones` (written by the panel API, D34): the send date she typed; null = automatic.
+_FECHA_ENVIO_SUYA = "_fecha_envio"
 _TROZO = 1900  # Notion caps one rich_text piece at 2000 characters
 # column -> Notion property. A catalogue column is only sent when it holds a value (or she hid it):
 # an empty one may be a value the copy could not take, and must not wipe the Notion one.
@@ -22,13 +24,18 @@ _SUYAS = {"estado": "Estado", "notas": "Notas", "encaje": "Encaje", "avisos": "A
           "cv_usado": "CV usado", "carta": "Carta Enviada", "aviso_autonoma": "Aviso autónoma en carta"}
 
 
+def _opcion(nombre: str) -> str:
+    """Notion rejects the whole write when an option name has a comma, and she types these."""
+    return nombre.replace(",", ";")
+
+
 def _propiedad(tipo: str, valor) -> dict:
     """A value in the shape of a property of that type; an empty value clears it."""
     if tipo in ("title", "rich_text"):
         texto = str(valor or "")
         return {tipo: [{"text": {"content": texto[i:i + _TROZO]}} for i in range(0, len(texto), _TROZO)]}
     if tipo == "multi_select":
-        return {tipo: [{"name": v} for v in valor or []]}
+        return {tipo: [{"name": v} for v in dict.fromkeys(map(_opcion, valor or []))]}
     if tipo == "checkbox":
         return {tipo: bool(valor)}
     if tipo == "number":
@@ -36,7 +43,7 @@ def _propiedad(tipo: str, valor) -> dict:
     if not valor:
         return {tipo: None}
     if tipo == "select":
-        return {tipo: {"name": valor}}
+        return {tipo: {"name": _opcion(valor)}}
     if tipo == "date":
         return {tipo: {"start": str(valor)[:10]}}
     return {tipo: str(valor)}
@@ -51,7 +58,15 @@ def _datos(fila) -> tuple[dict, set]:
         correcciones = json.loads(correcciones)
     datos["avisos"] = json.loads(avisos) if isinstance(avisos, str) else avisos
     suyas = {k: v for k, v in correcciones.items() if k in _CATALOGO}
-    return {**datos, **suyas}, {k for k, v in suyas.items() if v == ""}
+    datos.update(suyas)
+    fecha = correcciones.get(_FECHA_ENVIO_SUYA)
+    if fecha:
+        # Whoever reads Notion shows "Fecha Envio Empresa" over "Fecha envio", so her date goes in
+        # both; the first only if it reached the company, which is what that property records.
+        datos["fecha_envio"] = fecha
+        if datos.get("enviado_empresa"):
+            datos["enviado_empresa"] = fecha
+    return datos, {k for k, v in suyas.items() if v == ""}
 
 
 def propiedades(fila, tipos: dict, *, nueva: bool) -> tuple[dict, set]:
@@ -61,7 +76,7 @@ def propiedades(fila, tipos: dict, *, nueva: bool) -> tuple[dict, set]:
     for columna, nombre in {**_CATALOGO, **_SUYAS}.items():
         valor = datos.get(columna)
         vacio = valor in (None, "", [])
-        if vacio and (nueva or columna in ("empresa", "puesto") or (columna in _CATALOGO and columna not in ocultas)):
+        if vacio and (nueva or (columna in _CATALOGO and columna not in ocultas)):
             continue
         if nombre not in tipos:
             ausentes.add(nombre)

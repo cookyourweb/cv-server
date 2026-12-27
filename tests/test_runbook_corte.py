@@ -84,3 +84,9 @@ def test_the_commands_of_the_runbook_are_accepted_by_the_scripts():
     for nombre, argumentos in ordenes:
         argumentos = argumentos.replace("<HORA_DEL_PASO_5>", "2027-01-03T18:00:00+01:00")
         {"migrar_notion": migrar, "exportar_a_notion": exportar}[nombre]._argumentos(shlex.split(argumentos))
+
+
+def test_the_way_back_says_which_hand_edits_change_or_stay_behind():
+    vuelta = _seccion("Vuelta atrás")
+    for dato in ("fuente_no_exportada", "coma", "Fecha Envio Empresa"):
+        assert dato in vuelta, dato
