@@ -24,7 +24,7 @@ def cliente(monkeypatch):
 def test_panel_routes_answer_the_preflight_for_the_listed_origin(cliente, ruta):
     r = cliente.options(ruta, headers={"Origin": PANEL, "Access-Control-Request-Method": "PUT"})
     assert r.headers["Access-Control-Allow-Origin"] == PANEL
-    assert r.headers["Access-Control-Allow-Methods"] == "GET, POST, PUT, DELETE, OPTIONS"
+    assert r.headers["Access-Control-Allow-Methods"] == "GET, POST, PUT, PATCH, DELETE, OPTIONS"
     assert r.headers["Access-Control-Allow-Headers"] == "Authorization, Content-Type"
     assert "Access-Control-Allow-Credentials" not in r.headers
 

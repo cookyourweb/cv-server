@@ -1,16 +1,21 @@
-"""Read API of the panel (migracion-notion-neon, F1-8a; R25, R8). FastAPI only (D10).
+"""API of the panel (migracion-notion-neon, F1-8a read, F1-8b write; R25, R8, R36). FastAPI only (D10).
 
 The wire format is the one the panel already maps (`RegistroLocal`, the contract of the local
 bridge): camelCase, empty fields left out, state as stored. Every row comes from
 `RepositorioCandidaturas`, bound to the user of the verified Google token.
+
+Edits: her own fields go to their columns, catalogue fields to `correcciones` (D6, the shared
+offer is never touched) and the state only moves through `transiciones` (R36).
 """
 import logging
+import re
 from datetime import date
 
-from fastapi import Depends, FastAPI
+from fastapi import Body, Depends, FastAPI
 from sqlalchemy.exc import SQLAlchemyError
 
 import base_de_datos
+import transiciones
 from repositorio_candidaturas import RepositorioCandidaturas
 from server import CVError
 
@@ -31,6 +36,100 @@ _CAMPOS = {
     "emailEnviado": "email_enviado", "cv": "cv", "cvUsado": "cv_usado", "carta": "carta",
     "avisoAutonoma": "aviso_autonoma", "creada": "creado_en",
 }
+
+
+# Where each editable panel field is written; the column names are the ones of `_CAMPOS`.
+_PROPIAS = ("notas", "fase", "seguimiento", "fechaEntrevista", "formatoTecnico", "palabrasClave",
+            "verificada", "prep")  # her row in `ofertas_usuaria`
+_CORRECCIONES = ("empresa", "puesto", "enlace", "modalidad", "ubicacion", "salario", "fechaPublicacion",
+                 "tipoContrato", "descripcion", "nombreContacto", "emailEmpresa", "telefonoContacto")
+_CANDIDATURA = ("viaEnvio", "modoContratacion", "emailEnviado")
+_DOCUMENTOS = {"cv": ("cv", "link_drive"), "cvUsado": ("cv", "nombre"), "carta": ("carta", "texto"),
+               "avisoAutonoma": ("carta", "aviso_autonoma")}
+_EDITABLES = {*_PROPIAS, *_CORRECCIONES, *_CANDIDATURA, *_DOCUMENTOS, "estado"}
+# The panel may only run these: the send lock belongs to n8n, which really sends (D15).
+_ACCIONES_DEL_PANEL = ("aprobar", "descartar")
+
+_CASILLAS = ("verificada", "avisoAutonoma")
+_FECHAS = ("seguimiento", "fechaEntrevista", "fechaPublicacion")
+_EMAILS = ("emailEmpresa", "emailEnviado")
+_ENLACES = ("enlace", "cv", "prep")
+_FECHA = re.compile(r"\d{4}-\d{2}-\d{2}")
+_EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+MAXIMO_TEXTO = 20_000
+
+
+def _valor(campo: str, valor):
+    """The value to store (text already trimmed), or a 400. Never echoes what was sent."""
+    if campo in _CASILLAS:
+        if isinstance(valor, bool):
+            return valor
+        raise CVError(400, f"{campo}: tiene que ser verdadero o falso")
+    if not isinstance(valor, str) or len(valor) > MAXIMO_TEXTO:
+        raise CVError(400, f"{campo}: tiene que ser un texto de hasta {MAXIMO_TEXTO} caracteres")
+    texto = valor.strip()
+    if campo == "modalidad" and texto == "Sin confirmar":  # the panel's name for no modality
+        return ""
+    if not texto:
+        if campo in ("empresa", "estado"):
+            raise CVError(400, f"{campo}: no puede quedar vacío")
+        return ""
+    if campo in _FECHAS:
+        try:
+            if _FECHA.fullmatch(texto):
+                return date.fromisoformat(texto).isoformat()
+        except ValueError:
+            pass
+        raise CVError(400, f"{campo}: la fecha va como AAAA-MM-DD")
+    if campo in _EMAILS and not _EMAIL.fullmatch(texto):
+        raise CVError(400, f"{campo}: no parece un email")
+    if campo in _ENLACES and not texto.startswith(("https://", "http://")):
+        raise CVError(400, f"{campo}: tiene que empezar por https://")
+    if campo == "modalidad" and texto not in MODALIDADES:
+        raise CVError(400, f"{campo}: no es una modalidad")
+    return texto
+
+
+def _validar(cambios: dict) -> dict:
+    if not cambios:
+        raise CVError(400, "no hay cambios que guardar")
+    if not set(cambios) <= _EDITABLES:
+        raise CVError(400, "hay campos que no se pueden editar")
+    return {campo: _valor(campo, valor) for campo, valor in cambios.items()}
+
+
+def _accion(actual: str, pedido: str | None) -> str | None:
+    """The action of `transiciones` that takes her row where the panel asks, or a 409."""
+    if pedido is None or pedido == actual:
+        return None
+    for accion in _ACCIONES_DEL_PANEL:
+        if transiciones.destino(accion, actual) == pedido:
+            return accion
+    raise CVError(409, "ese cambio de estado no se puede hacer desde el panel", {"estado_actual": actual})
+
+
+def _guardar(repo: RepositorioCandidaturas, fila_id: str, cambios: dict) -> None:
+    fila = repo.detalle(fila_id, bloquear=True)  # hers, and locked until the transaction ends
+    if fila is None:
+        raise CVError(404, "no existe")
+    accion = _accion(fila["estado"], cambios.get("estado"))  # before writing anything
+    if accion:
+        repo.aplicar_accion(fila_id, accion)
+    propias = {_CAMPOS[c]: (v if c in _CASILLAS else v or None) for c, v in cambios.items() if c in _PROPIAS}
+    if propias:
+        repo.editar(fila_id, **propias)
+    # An empty correction stays as "": it hides the catalogue value instead of bringing it back.
+    repo.corregir(fila_id, {_CAMPOS[c]: v for c, v in cambios.items() if c in _CORRECCIONES})
+    candidatura = {_CAMPOS[c]: v or None for c, v in cambios.items() if c in _CANDIDATURA}
+    documentos: dict = {}
+    for campo, (tipo, columna) in _DOCUMENTOS.items():
+        if campo in cambios:
+            valor = cambios[campo]
+            documentos.setdefault(tipo, {})[columna] = valor if campo in _CASILLAS else valor or None
+    if candidatura or documentos:
+        candidatura_id = repo.registrar_candidatura(fila_id, **candidatura)
+        for tipo, columnas in documentos.items():
+            repo.editar_documento(candidatura_id, tipo, **columnas)
 
 
 def _registro(fila: dict) -> dict:
@@ -57,7 +156,7 @@ def registrar(app: FastAPI, autenticar) -> None:
     """Add the routes to `app` itself, like the rest of api.py: newer FastAPI versions do not
     list the routes of an included router in `app.routes`. `autenticar` is api.get_current_user."""
 
-    def _leer(usuario_id, consulta):
+    def _con_repo(usuario_id, consulta):
         """Run `consulta(repository)` for this user, or a generic 503: never a guess."""
         if usuario_id is None or not base_de_datos.configurada():
             raise CVError(503, "servicio no disponible")
@@ -65,17 +164,23 @@ def registrar(app: FastAPI, autenticar) -> None:
             with base_de_datos.transaccion() as conexion:
                 return consulta(RepositorioCandidaturas(conexion, usuario_id))
         except (SQLAlchemyError, base_de_datos.ErrorDeBaseDeDatos) as error:
-            logger.error("database error in the panel read API: %s", type(error).__name__)
+            logger.error("database error in the panel API: %s", type(error).__name__)
             raise CVError(503, "servicio no disponible")
 
     @app.get("/candidaturas")
     def listar(user=Depends(autenticar)):
-        return _leer(user[1], lambda repo: [_registro(f) for f in repo.listar()])
+        return _con_repo(user[1], lambda repo: [_registro(f) for f in repo.listar()])
 
     @app.get("/candidaturas/eliminadas")
     def eliminadas(user=Depends(autenticar)):
-        return _leer(user[1], lambda repo: [_eliminada(h) for h in repo.eliminadas()])
+        return _con_repo(user[1], lambda repo: [_eliminada(h) for h in repo.eliminadas()])
 
     @app.get("/opciones")
     def opciones(user=Depends(autenticar)):
-        return _leer(user[1], lambda repo: {"modalidad": list(MODALIDADES), **repo.valores_usados()})
+        return _con_repo(user[1], lambda repo: {"modalidad": list(MODALIDADES), **repo.valores_usados()})
+
+    @app.patch("/candidaturas/{fila_id}")
+    def editar(fila_id: str, cambios: dict = Body(...), user=Depends(autenticar)):
+        limpios = _validar(cambios)
+        _con_repo(user[1], lambda repo: _guardar(repo, fila_id, limpios))
+        return {"ok": True, "campos": sorted(limpios)}

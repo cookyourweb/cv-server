@@ -1857,7 +1857,7 @@ def cabeceras_cors(respuesta):
         respuesta.headers["Access-Control-Allow-Origin"] = origen
         respuesta.headers["Vary"] = "Origin"
         if request.method == "OPTIONS":
-            respuesta.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
+            respuesta.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
             respuesta.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type"
     return respuesta
 

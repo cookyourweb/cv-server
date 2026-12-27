@@ -29,6 +29,7 @@ SOLO_EN_FASTAPI = {
     ("GET", "/candidaturas"),
     ("GET", "/candidaturas/eliminadas"),
     ("GET", "/opciones"),
+    ("PATCH", "/candidaturas/{fila_id}"),  # F1-8b
     # Machine API (F1-6a, D10): FastAPI only.
     ("GET", "/maquina/salud"),
     ("GET", "/maquina/ofertas/{id_opaco}"),
@@ -129,4 +130,4 @@ def test_the_panel_origin_really_gets_headers_so_the_matrix_is_not_vacuous(clien
     _flask_c, fast_c = clientes
     r = fast_c.options("/yo", headers={"Origin": PANEL, "Access-Control-Request-Method": "GET"})
     assert r.headers["access-control-allow-origin"] == PANEL
-    assert r.headers["access-control-allow-methods"] == "GET, POST, PUT, DELETE, OPTIONS"
+    assert r.headers["access-control-allow-methods"] == "GET, POST, PUT, PATCH, DELETE, OPTIONS"
