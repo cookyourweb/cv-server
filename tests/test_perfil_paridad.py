@@ -12,6 +12,8 @@ from test_fuente_datos import bd, sin_notion  # noqa: F401
 from test_migracion_0001 import _usuario, c, motor  # noqa: F401
 from test_migrar_notion import migrar
 
+pytestmark = pytest.mark.bd
+
 
 def _rico(valor):
     return {"type": "rich_text", "rich_text": [{"plain_text": valor}] if valor else []}

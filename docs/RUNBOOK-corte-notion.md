@@ -16,8 +16,7 @@ Todo esto, o no hay corte:
 - [ ] cv-server #106, #107 y #108 están fusionados **y desplegados**.
 - [ ] panel-empleo #9 (borrador) está listo. NO se fusiona todavía: entra en el paso 7.
 - [ ] **Bloqueo:** los datos del perfil ya están en Neon: `cv_master_url`, teléfono, LinkedIn,
-      `email_cv`, texto de perfil y `Evitar`. Hoy Neon no los tiene y los CV saldrían sin ellos.
-      Se resuelve aparte de este runbook.
+      `email_cv`, texto de perfil y `Evitar`. Se hace con «Perfil de las usuarias», abajo.
 - [ ] F1-9 está fusionado y el ensayo sobre una rama de Neon (tarea 9.5), con la vuelta atrás
       incluida, salió bien.
 - [ ] T-7 (V): `pg_dump` guardado fuera de Neon, rama `pre-0011` y `alembic current` en
@@ -30,6 +29,60 @@ python scripts/migrar_notion.py --simulacro --veronica-email TU_EMAIL --eliminad
 ```
 
 `eliminadas.json` es el fichero del panel local con lo que se eliminó allí.
+
+## Perfil de las usuarias (antes del corte, una vez por base)
+
+Migración `0013_ficha_usuaria` y copia solo de perfiles (D35). Primero en una rama de Neon y
+después en producción. La migración va **antes** de desplegar el código: es solo aditiva, y el
+código nuevo ya usa la tabla (baja de cuenta y `/cuenta/ficha`).
+
+Se ejecuta desde una copia limpia de `main`, con el entorno virtual de cv-server:
+
+```bash
+CV=~/Desktop/proyectosActivosCookyourweb/sistema-buscartrabajo/cv-server
+git -C "$CV" fetch -q origin
+git -C "$CV" worktree add --detach ~/Desktop/cv-perfil origin/main
+cd ~/Desktop/cv-perfil && source "$CV/.venv/bin/activate"
+```
+
+En la **rama** de Neon (`DATABASE_URL` = la rama, `DATABASE_URL_PRODUCCION` = producción):
+
+```bash
+read -rs DATABASE_URL; export DATABASE_URL
+read -rs DATABASE_URL_PRODUCCION; export DATABASE_URL_PRODUCCION
+read -rs NOTION_TOKEN_LECTURA; export NOTION_TOKEN_LECTURA
+read -r NOTION_DB_USUARIOS; export NOTION_DB_USUARIOS
+alembic upgrade head
+alembic current
+python scripts/migrar_notion.py --simulacro --solo-perfiles --veronica-email TU_EMAIL
+python scripts/migrar_notion.py --aplicar --solo-perfiles --veronica-email TU_EMAIL
+python scripts/migrar_notion.py --aplicar --solo-perfiles --veronica-email TU_EMAIL
+```
+
+**Comprobación:** `alembic current` dice `0013_ficha_usuaria`. El informe del simulacro lista en
+`cambios` los campos que se van a escribir por cuenta (revisar los de búsqueda: `rol`, `stack`,
+`ciudad`, `modalidad`, `salario_min`, `evitar` pisan lo que hubiera en `perfil`), `sin_cuenta`
+vacío o esperado y `alias_sin_cuenta` en 0. La segunda `--aplicar` devuelve `"cambios": {}`.
+
+**Si falla:** no seguir a producción. La copia es una sola transacción y la migración se deshace
+con `alembic downgrade 0012_ofertas_notion_lapida`.
+
+Después, en **producción** (mismo terminal):
+
+```bash
+export DATABASE_URL="$DATABASE_URL_PRODUCCION"; unset DATABASE_URL_PRODUCCION
+alembic upgrade head
+alembic current
+python scripts/migrar_notion.py --aplicar --solo-perfiles --veronica-email TU_EMAIL
+```
+
+**Comprobación:** las mismas. Después, desplegar `main` en Render y quitar la copia:
+`cd ~ && git -C "$CV" worktree remove ~/Desktop/cv-perfil`.
+
+**Si falla:** no desplegar.
+
+Hasta el corte manda Notion: la copia final del paso 3 repite la copia de perfiles y pisa lo que
+se hubiera cambiado a mano en `/cuenta/ficha`. Después del corte **no** se vuelve a lanzar.
 
 ## Credenciales y variables
 
@@ -68,7 +121,8 @@ valor no queda en el historial). Nunca se pasa un secreto como argumento ni se p
 **A**. La copia nunca reescribe una fila que ya existe, y Neon todavía guarda la copia del
 25-dic: ejecutada encima, el recuento se para en cada oferta que cambió en Notion desde
 entonces. Por eso primero se vacían las tablas de la copia (se vuelven a copiar enteras desde
-Notion y `eliminadas.json`; usuarios, perfiles y CV maestros no se tocan):
+Notion y `eliminadas.json`; usuarios y CV maestros no se tocan; los perfiles se actualizan con lo
+que diga Notion):
 
 ```sql
 TRUNCATE ofertas, ofertas_embeddings, ofertas_usuaria, candidaturas, documentos, eventos, huellas_eliminadas, ofertas_notion;
@@ -172,6 +226,8 @@ Lo que la vuelta atrás **no** hace:
 
 - La fuente corregida a mano no vuelve: Notion no tiene esa propiedad. El informe la lista en
   `fuente_no_exportada`.
+- Lo que se edite del perfil (`/cuenta/ficha`, `PUT /perfil`) después del corte no vuelve a
+  Notion: se copia a mano.
 - Los avisos, la fase, la vía o la modalidad de contratación escritos con una coma llegan con
   «;»: Notion no admite comas en esas opciones.
 - Una fecha de envío escrita a mano se exporta también como `Fecha Envio Empresa` cuando la

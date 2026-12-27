@@ -25,6 +25,7 @@ TIPOS_DE_CONSENTIMIENTO = ("almacenar_cv", "enviar_cv_a_ia")
 _Texto = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 _Etiqueta = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 _Entero = Annotated[int, Field(strict=True)]
+MAXIMO_EVITAR = 4000  # characters of `perfil.evitar`
 
 
 def _mayusculas(valor):
@@ -47,7 +48,7 @@ class PerfilEntrada(BaseModel):
     regiones_remoto: Annotated[list[_Etiqueta], Field(default_factory=list, max_length=50)]
     ciudades_hibrido: Annotated[list[_Etiqueta], Field(default_factory=list, max_length=50)]
     tarifa_dia_min: Annotated[Optional[_Entero], Field(default=None, ge=0)] = None
-    evitar: Optional[Annotated[str, StringConstraints(max_length=500)]] = None
+    evitar: Optional[Annotated[str, StringConstraints(max_length=MAXIMO_EVITAR)]] = None
 
 
 class ConsentimientoEntrada(BaseModel):
@@ -88,6 +89,9 @@ class InteresEntrada(BaseModel):
 _CAMPOS = ("rol", "anios_experiencia", "stack", "idiomas", "ubicacion", "modalidad",
            "salario_min", "salario_moneda", "regiones_remoto", "ciudades_hibrido",
            "tarifa_dia_min", "evitar")
+# `ficha_usuaria` (D35): what only the Notion record used to hold.
+CAMPOS_DE_FICHA = ("nombre_cv", "email_cv", "telefono", "linkedin", "perfil_texto", "cv_master_url",
+                   "cv_master_url_es", "cv_master_file_id", "activo")
 
 
 # Tablas del MCP remoto con `usuario_id` que `borrar_cuenta` vacia (cambio mcp-remoto-oauth).
@@ -113,7 +117,8 @@ class RepositorioDeUsuaria:
         return None if fila is None else {campo: fila[campo] for campo in _CAMPOS}
 
     def guardar_perfil(self, perfil: PerfilEntrada) -> None:
-        """Create or replace the profile."""
+        """Create or replace the profile. `evitar` is only touched when the request names it: the
+        panel's form does not send it."""
         datos = perfil.model_dump()
         if isinstance(datos.get("stack"), list):
             stack_norm = []
@@ -137,8 +142,38 @@ class RepositorioDeUsuaria:
                 modalidad = EXCLUDED.modalidad, salario_min = EXCLUDED.salario_min,
                 salario_moneda = EXCLUDED.salario_moneda, regiones_remoto = EXCLUDED.regiones_remoto,
                 ciudades_hibrido = EXCLUDED.ciudades_hibrido, tarifa_dia_min = EXCLUDED.tarifa_dia_min,
-                evitar = EXCLUDED.evitar, actualizado_en = now()"""),
-            {"u": self._usuario_id, **datos})
+                evitar = CASE WHEN :con_evitar THEN EXCLUDED.evitar ELSE perfil.evitar END,
+                actualizado_en = now()"""),
+            {"u": self._usuario_id, "con_evitar": "evitar" in perfil.model_fields_set, **datos})
+
+    def guardar_evitar(self, evitar: Optional[str]) -> bool:
+        """False when there is no search profile: it is not created just to hold this."""
+        return self._c.execute(
+            text("UPDATE perfil SET evitar = :e, actualizado_en = now() WHERE usuario_id = :u"),
+            {"u": self._usuario_id, "e": evitar}).rowcount == 1
+
+    # --- contact data and CV master links (D35) -----------------------------------------------
+
+    def existe(self) -> bool:
+        return self._c.execute(text("SELECT 1 FROM usuarios WHERE id = :u"),
+                               {"u": self._usuario_id}).first() is not None
+
+    def obtener_ficha(self) -> Optional[dict]:
+        fila = self._c.execute(
+            text(f"SELECT {', '.join(CAMPOS_DE_FICHA)} FROM ficha_usuaria WHERE usuario_id = :u"),
+            {"u": self._usuario_id}).mappings().first()
+        return None if fila is None else dict(fila)
+
+    def guardar_ficha(self, cambios: dict) -> None:
+        """Write the given columns, creating the row if needed. Names are checked against the list."""
+        columnas = [c for c in CAMPOS_DE_FICHA if c in cambios]
+        if len(columnas) != len(cambios):
+            raise ValueError("unknown column of ficha_usuaria")
+        self._c.execute(text(
+            f"INSERT INTO ficha_usuaria (usuario_id, {', '.join(columnas)}) "
+            f"VALUES (:u, {', '.join(':' + c for c in columnas)}) ON CONFLICT (usuario_id) DO UPDATE SET "
+            f"{', '.join(f'{c} = EXCLUDED.{c}' for c in columnas)}, actualizado_en = now()"),
+            {**cambios, "u": self._usuario_id})
 
     # --- consent ---------------------------------------------------------------------------
 
@@ -330,7 +365,7 @@ class RepositorioDeUsuaria:
         NULL, which leaves an anonymous aggregate that keeps the spend caps (and the
         one-extraction rule) honest (REQ-2.4). Returns False when the user no longer exists.
         """
-        for tabla in ("consentimientos", "cv_master", "perfil", "intereses", "embeddings_oferta"):
+        for tabla in ("consentimientos", "cv_master", "perfil", "ficha_usuaria", "intereses", "embeddings_oferta"):
             self._c.execute(text(f"DELETE FROM {tabla} WHERE usuario_id = :u"), {"u": self._usuario_id})
         # Her invitations hold her mailbox in the clear: they go before the mailboxes do (the
         # subquery needs them). Those she consumed (`usada_por`) go too.

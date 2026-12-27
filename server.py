@@ -1915,7 +1915,7 @@ def _estado_del_perfil(usuario_id, email: str) -> dict:
         except usuarias.BaseDeDatosNoDisponible as error:
             logger.warning("profile lookup unavailable in /yo: %s", type(error).__name__)
     legado = None
-    if not perfil:
+    if not (perfil and master):  # a copied profile does not move her master out of Drive (D35)
         try:
             legado = _tiene_algun_master(perfil_de(email) or {})
         except Exception as error:

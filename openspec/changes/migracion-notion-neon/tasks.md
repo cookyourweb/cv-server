@@ -145,7 +145,7 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 - «Sin valor por defecto» vale para un valor **desconocido** (el arranque falla); vacía o sin definir sigue siendo `notion`.
 - `fuente()` devuelve `Fuente(usuarias=...)`; `ofertas` se añade en F1-5b.
 - `rutas_encaje.py`, `encaje_core.py` y `puntuacion.py` siguen en Notion hasta F1-5c.
-- **Pendiente antes del corte (F1-10)**: Neon no guarda `cv_master_url` (Drive), teléfono, LinkedIn, `email_cv` ni el texto de perfil.
+- **Resuelto en F1-9b (D35)**: Neon no guardaba `cv_master_url` (Drive), teléfono, LinkedIn, `email_cv` ni el texto de perfil.
 
 ---
 
@@ -184,7 +184,7 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 - `vectores.py` no cambia: sigue siendo el almacén de la vía Notion (`embeddings_oferta`). Postgres usa `ofertas_embeddings`, y el JOIN de 5c.3 está en `RepositorioCandidaturas.mas_parecida`.
 - Con `notion` el lote de embeddings (perfil + ofertas en una llamada) no cambia; la separación rige en `postgres`.
 - `/resumen-pendientes` gana `email` opcional, obligatorio en `postgres` con 2+ cuentas.
-- **Pendiente antes del corte (F1-10)**: Neon no guarda el texto de perfil ni `Evitar`; en `postgres` se puntúa con rol + stack y sin anti-perfil.
+- **Resuelto en F1-9b (D35)**: Neon no guardaba el texto de perfil ni `Evitar`; en `postgres` se puntúa con rol + stack y sin anti-perfil.
 
 ---
 
@@ -312,6 +312,19 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 
 ---
 
+## F1-9b Perfil de las usuarias en Neon (bloqueo de F1-10, D35)
+
+**Bloquea F1-10**: sin esto, con `postgres` los CV salen sin teléfono, LinkedIn, `email_cv` ni
+master de Drive, la búsqueda sin `perfil` y el encaje sin anti-perfil.
+
+- [x] 9b.1 Tests primero (CI en rojo): migración, paridad de adaptadores, copia y `/cuenta/ficha`.
+- [x] 9b.2 Migración `0013_ficha_usuaria`, adaptador, copia (`--solo-perfiles`) y API; mutaciones.
+- [ ] 9b.3 [VERO] En una rama de Neon: `0013`, simulacro, aplicar y repetir (`cambios` vacío). Runbook, «Perfil de las usuarias».
+- [ ] 9b.4 [VERO] Lo mismo en producción y desplegar `main`.
+- [ ] 9b.5 panel-empleo: pantalla para `GET`/`PATCH /cuenta/ficha` (sin ella solo se edita por API).
+
+---
+
 ## F1-10 [VERO] Corte (ejecución de la Fase B, un domingo por la tarde)
 
 **Cubre**: R29, R30, R31, R35. Precondiciones: F1-7 ≥3 días sin incidencias, F1-9 fusionado, simulacro limpio en T-1.
@@ -334,8 +347,8 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 
 **Objetivo**: Notion deja de usarse del todo; todo vive solo en Neon. **Cubre**: R32. **No se fusiona antes de 7 días desde F1-10 y sin OK de Vero.**
 
-- [ ] 11a.1 **Tests primero**: ningún módulo contiene escrituras a Notion (test textual); no existe `FUENTE_DATOS` ni `fuente_notion.py`; `0013` borra `embeddings_oferta` (ida y vuelta).
-- [ ] 11a.2 Borrar `fuente_notion.py`, escrituras de `notion.py`, `FUENTE_DATOS` (queda solo Postgres), migración `0013` → VERDE; `ofertas_notion` se conserva hasta H2 + 30 días.
+- [ ] 11a.1 **Tests primero**: ningún módulo contiene escrituras a Notion (test textual); no existe `FUENTE_DATOS` ni `fuente_notion.py`; `0014` borra `embeddings_oferta` (ida y vuelta).
+- [ ] 11a.2 Borrar `fuente_notion.py`, escrituras de `notion.py`, `FUENTE_DATOS` (queda solo Postgres), migración `0014` → VERDE; `ofertas_notion` se conserva hasta H2 + 30 días.
 - [ ] 11a.3 [VERO] Revocar el token de escritura (gestor) y el de lectura; actualizar `SECRETOS.md` (columna «Tras F1-11»). Verificar `/maquina/salud` y `/health`.
 
 **Ficheros**: ver «Ficheros» del diseño (F1-11a). **~400 líneas, casi todo borrado.** **Verificar**: `pytest -q`; humo completo. **Vuelta atrás**: revertir el PR (tokens revocados no vuelven: por eso va tras los 7 días y con OK).
