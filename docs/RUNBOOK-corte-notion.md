@@ -1,176 +1,179 @@
-# Runbook: cut from Notion to Postgres (and the way back)
+# Runbook: corte de Notion a Postgres (y la vuelta atrás)
 
-Design: `openspec/changes/migracion-notion-neon/design.md`, phase B (R26-R31, R35). Do it on a
-Sunday afternoon. **V** is Verónica, **A** the agent. If a check fails, stop: do not go on to the
-next step.
+Diseño: `openspec/changes/migracion-notion-neon/design.md`, fase B (R26-R31, R35). Se hace un
+domingo por la tarde. **V** es Verónica, **A** la agente. Si una comprobación falla, se para: no
+se pasa al paso siguiente.
 
-The workflow of n8n was published once, in F1-7, and stays as it is. The cut and the way back both
-happen in cv-server: one variable and one token.
+El workflow de n8n se publicó una sola vez, en F1-7, y se queda como está. El corte y la vuelta
+atrás ocurren en cv-server: una variable y un token.
 
 ## Antes del corte
 
-All of these, or there is no cut:
+Todo esto, o no hay corte:
 
-- [ ] The F1-7 workflow (published 26-dic) and the warm-up of PR #25 (published 27-dic) have run
-      at least 3 días without incidents.
-- [ ] cv-server #106, #107 and #108 are merged **and deployed**.
-- [ ] panel-empleo #9 (draft) is ready. Do NOT merge it yet: it goes in at step 7.
-- [ ] **Blocker:** the profile data is already in Neon: `cv_master_url`, teléfono, LinkedIn,
-      `email_cv`, texto de perfil and `Evitar`. Today Neon does not hold it, and CVs would be
-      generated without it. It is solved apart from this runbook.
-- [ ] F1-9 is merged and the rehearsal on a Neon branch (task 9.5), way back included, went well.
-- [ ] T-7 (V): `pg_dump` kept outside Neon, branch `pre-0011`, `alembic current` shows at least
-      `0012_ofertas_notion_lapida`.
-- [ ] T-1 (A, then V): empty the copy tables of a **new** Neon branch (the statement of step 3) and
-      run the dry run on it. Exit code 0 and the report reviewed together.
+- [ ] El workflow de F1-7 (publicado el 26-dic) y el calentamiento del PR #25 (publicado el
+      27-dic) llevan al menos 3 días sin incidencias.
+- [ ] cv-server #106, #107 y #108 están fusionados **y desplegados**.
+- [ ] panel-empleo #9 (borrador) está listo. NO se fusiona todavía: entra en el paso 7.
+- [ ] **Bloqueo:** los datos del perfil ya están en Neon: `cv_master_url`, teléfono, LinkedIn,
+      `email_cv`, texto de perfil y `Evitar`. Hoy Neon no los tiene y los CV saldrían sin ellos.
+      Se resuelve aparte de este runbook.
+- [ ] F1-9 está fusionado y el ensayo sobre una rama de Neon (tarea 9.5), con la vuelta atrás
+      incluida, salió bien.
+- [ ] T-7 (V): `pg_dump` guardado fuera de Neon, rama `pre-0011` y `alembic current` en
+      `0012_ofertas_notion_lapida` o posterior.
+- [ ] T-1 (A, luego V): vaciar las tablas de la copia en una rama **nueva** de Neon (la sentencia
+      del paso 3) y lanzar ahí el simulacro. Código de salida 0 e informe revisado juntas.
 
 ```bash
 python scripts/migrar_notion.py --simulacro --veronica-email TU_EMAIL --eliminadas eliminadas.json
 ```
 
-`eliminadas.json` is the file of the local panel with what was deleted there.
+`eliminadas.json` es el fichero del panel local con lo que se eliminó allí.
 
 ## Credenciales y variables
 
-Export them in the shell that runs the scripts (`read -rs NOMBRE; export NOMBRE`, so the value
-stays out of the history). Never pass a secret as an argument and never paste one here.
+Se exportan en la terminal que ejecuta los scripts (`read -rs NOMBRE; export NOMBRE`, así el
+valor no queda en el historial). Nunca se pasa un secreto como argumento ni se pega uno aquí.
 
-| Name | Where | Used for |
+| Nombre | Dónde está | Para qué |
 |---|---|---|
-| `DATABASE_URL` | Render; local shell | the production database |
-| `DATABASE_URL_PRODUCCION` | local shell, T-1 only | the dry run refuses to target it |
-| `NOTION_TOKEN` | password manager (7 días), local shell; out of Render at step 5 | way back |
-| `NOTION_TOKEN_LECTURA` | local shell | the final copy |
-| `NOTION_DB_OFERTAS` | Render; local shell | offers database |
-| `NOTION_DB_USUARIOS` | Render; local shell | users database |
-| `FUENTE_DATOS` | Render | `notion` before, `postgres` after |
-| `CLAVE_MAQUINA` | Render; n8n (already there) | `/maquina/salud` |
+| `DATABASE_URL` | Render; terminal local | la base de producción |
+| `DATABASE_URL_PRODUCCION` | terminal local, solo en T-1 | el simulacro se niega a tocarla |
+| `NOTION_TOKEN` | gestor de contraseñas (7 días), terminal local; sale de Render en el paso 5 | vuelta atrás |
+| `NOTION_TOKEN_LECTURA` | terminal local | la copia final |
+| `NOTION_DB_OFERTAS` | Render; terminal local | base de ofertas |
+| `NOTION_DB_USUARIOS` | Render; terminal local | base de usuarios |
+| `FUENTE_DATOS` | Render | `notion` antes, `postgres` después |
+| `CLAVE_MAQUINA` | Render; n8n (ya la tiene) | `/maquina/salud` |
 
 ## Paso 1 — Pausar el workflow de n8n
 
-**V**: switch the workflow to inactive. Nothing else in n8n is touched.
+**V**: poner el workflow en inactivo. No se toca nada más en n8n.
 
-**Comprobación:** the executions list shows none running or waiting.
+**Comprobación:** la lista de ejecuciones no muestra ninguna en curso ni en espera.
 
-**Si falla:** wait for it to finish. If one is stuck, do not cut today.
+**Si falla:** esperar a que termine. Si alguna está atascada, hoy no se corta.
 
 ## Paso 2 — Foto previa: rama `pre-corte` y exportación de Notion
 
-**V**: create the Neon branch `pre-corte` and export the Notion databases (Markdown and CSV).
+**V**: crear la rama `pre-corte` en Neon y exportar las bases de Notion (Markdown y CSV).
 
-**Comprobación:** the branch is listed in Neon and the `.zip` opens and holds the offers.
+**Comprobación:** la rama aparece en Neon y el `.zip` se abre y contiene las ofertas.
 
-**Si falla:** reactivate the workflow and stop. Nothing has changed.
+**Si falla:** reactivar el workflow y parar. No ha cambiado nada.
 
 ## Paso 3 — Copia final
 
-**A**. The copy never rewrites an existing row, and Neon still holds the copy of 25-dic: run
-again on top of it, the recount stops on every offer that changed in Notion since. So empty the
-copy tables first (they are all copied again from Notion and `eliminadas.json`; users, profiles
-and CVs are not touched):
+**A**. La copia nunca reescribe una fila que ya existe, y Neon todavía guarda la copia del
+25-dic: ejecutada encima, el recuento se para en cada oferta que cambió en Notion desde
+entonces. Por eso primero se vacían las tablas de la copia (se vuelven a copiar enteras desde
+Notion y `eliminadas.json`; usuarios, perfiles y CV maestros no se tocan):
 
 ```sql
 TRUNCATE ofertas, ofertas_embeddings, ofertas_usuaria, candidaturas, documentos, eventos, huellas_eliminadas, ofertas_notion;
 ```
 
-Then copy:
+Después se copia:
 
 ```bash
 python scripts/migrar_notion.py --aplicar --veronica-email TU_EMAIL --eliminadas eliminadas.json --informe informe-corte.json
 ```
 
-**Comprobación:** exit code 0. The script writes and recounts in one transaction.
+**Comprobación:** código de salida 0. El script escribe y recuenta en una sola transacción.
 
-**Si falla:** nothing of the copy was written. Restore the eight tables from the `pre-corte`
-branch (the panel reads them), reactivate the workflow and stop. `FUENTE_DATOS` stays as it is.
+**Si falla:** no se ha escrito nada de la copia. Restaurar las ocho tablas desde la rama
+`pre-corte` (el panel las lee), reactivar el workflow y parar. `FUENTE_DATOS` se queda como está.
 
 ## Paso 4 — Recuento y 10 fichas al azar
 
-**A+V**: compare the counts of `informe-corte.json` with Notion, then 10 random offers field by
-field (state, notes, dates, CV link, letter).
+**A+V**: comparar los recuentos de `informe-corte.json` con Notion y después 10 ofertas al azar
+campo a campo (estado, notas, fechas, enlace del CV, carta).
 
-**Comprobación:** counts per user and state match and the 10 offers are identical.
+**Comprobación:** los recuentos por usuaria y estado cuadran y las 10 ofertas son idénticas.
 
-**Si falla:** run the `TRUNCATE` of step 3, restore those tables from `pre-corte`, reactivate the
-workflow and stop.
+**Si falla:** lanzar el `TRUNCATE` del paso 3, restaurar esas tablas desde `pre-corte`, reactivar
+el workflow y parar.
 
 ## Paso 5 — Cambiar la fuente a Postgres y retirar el token de Render
 
-**V**, in Render: set `FUENTE_DATOS=postgres`, delete `NOTION_TOKEN`, deploy. Keep the token in
-the password manager for 7 días. **Write down the time, with its offset** (for example
-`2027-01-03T18:00:00+01:00`): it is the cut, and the way back needs it.
+**V**, en Render: poner `FUENTE_DATOS=postgres`, borrar `NOTION_TOKEN` y desplegar. El token se
+guarda 7 días en el gestor de contraseñas. **Apuntar la hora con su desfase** (por ejemplo
+`2027-01-03T18:00:00+01:00`): es el corte, y la vuelta atrás la necesita.
 
-**Comprobación:** this answers `"fuente_datos": "postgres"` (`CV_SERVER_URL` is the Render URL):
+**Comprobación:** esto responde `"fuente_datos": "postgres"` (`CV_SERVER_URL` es la URL de Render):
 
 ```bash
 curl -s -H "x-clave-maquina: $CLAVE_MAQUINA" "$CV_SERVER_URL/maquina/salud"
 ```
 
-**Si falla:** set `FUENTE_DATOS=notion`, put `NOTION_TOKEN` back, deploy, reactivate the workflow
-and stop.
+**Si falla:** poner `FUENTE_DATOS=notion`, volver a añadir `NOTION_TOKEN`, desplegar, reactivar
+el workflow y parar.
 
 ## Paso 6 — Notion a solo lectura
 
-**V**: in the Notion integration leave only «Read content» (no update, no insert).
+**V**: en la integración de Notion dejar solo «Read content» (sin actualizar ni insertar).
 
-**Comprobación:** a test `PATCH` on any offer with that token answers 403.
+**Comprobación:** un `PATCH` de prueba sobre una oferta cualquiera con ese token responde 403.
 
-**Si falla:** fix the capabilities and try again. Do not reactivate anything while the old token
-can still write.
+**Si falla:** corregir los permisos y repetir. No se reactiva nada mientras el token antiguo
+pueda escribir.
 
 ## Paso 7 — Prueba de humo
 
-**V**: merge panel-empleo #9 and wait for its deploy. **A+V**: then check
+**V**: fusionar panel-empleo #9 y esperar a que despliegue. **A+V**: después comprobar
 
-1. an old approval link: opening it changes nothing, confirming it does;
-2. «Mandar» clicked twice sends one e-mail;
-3. the panel shows only her offers, and an edit survives a reload;
-4. a known URL is neither downloaded nor embedded again.
+1. un enlace antiguo de Aprobar: abrirlo no cambia nada, confirmarlo sí;
+2. pulsar «Mandar» dos veces envía un solo correo;
+3. el panel muestra solo sus ofertas y una edición sigue ahí al recargar;
+4. una URL ya conocida no se vuelve a descargar ni a embeber.
 
-**Comprobación:** the four behave as written.
+**Comprobación:** las cuatro se cumplen tal como están escritas.
 
-**Si falla:** go to «Vuelta atrás».
+**Si falla:** ir a «Vuelta atrás».
 
 ## Paso 8 — Reanudar n8n
 
-**V**: switch the workflow back to active. From here el cron de 15 min queda ocioso hasta F1-11b
-(its list is empty on Postgres, and it is what makes the way back possible without touching n8n).
-No guests are invited until the 7 días are over and she says so.
+**V**: volver a activar el workflow. Desde aquí el cron de 15 min queda ocioso hasta F1-11b (en
+Postgres su lista sale vacía, y es lo que permite volver atrás sin tocar n8n). No se invita a
+nadie hasta que pasen los 7 días y ella lo confirme.
 
-**Comprobación:** the 9:00 run of the next day creates rows in Postgres and repeats no offer.
+**Comprobación:** la ejecución de las 9:00 del día siguiente crea filas en Postgres y no repite
+ofertas.
 
-**Si falla:** go to «Vuelta atrás».
+**Si falla:** ir a «Vuelta atrás».
 
 ## Vuelta atrás
 
-Possible for 7 días: the variable, the token and the exporter. **n8n no se toca.**
+Posible durante 7 días: la variable, el token y el exportador. **n8n no se toca.**
 
-1. **V**: give the Notion integration «Read», «Update» and «Insert content» again (step 6 took
-   the last two away).
-2. **A**: with `NOTION_TOKEN` from the password manager in the shell, dry run, and read the report:
+1. **V**: devolver a la integración de Notion «Read», «Update» e «Insert content» (el paso 6 le
+   quitó los dos últimos).
+2. **A**: con el `NOTION_TOKEN` del gestor de contraseñas en la terminal, simulacro y lectura del
+   informe:
 
 ```bash
 python scripts/exportar_a_notion.py --corte <HORA_DEL_PASO_5> --veronica-email TU_EMAIL --simulacro
 ```
 
-3. **A**: export. Exit code 1 means some offer is listed in `fallidas`: fix it and run it again
-   (a second run duplicates nothing).
+3. **A**: exportar. Un código de salida 1 significa que alguna oferta aparece en `fallidas`: se
+   corrige y se repite (una segunda ejecución no duplica nada).
 
 ```bash
 python scripts/exportar_a_notion.py --corte <HORA_DEL_PASO_5> --veronica-email TU_EMAIL --aplicar
 ```
 
-4. **V**, in Render: `FUENTE_DATOS=notion`, put `NOTION_TOKEN` back, deploy. `/maquina/salud`
-   answers `notion`.
-5. **A**: run the `--aplicar` command once more, for what was written between 3 and 4. Until it
-   ends, nobody edits Notion or the panel.
+4. **V**, en Render: `FUENTE_DATOS=notion`, volver a añadir `NOTION_TOKEN` y desplegar.
+   `/maquina/salud` responde `notion`.
+5. **A**: lanzar otra vez el comando con `--aplicar`, por lo que se haya escrito entre el 3 y el
+   4. Hasta que termine, nadie edita en Notion ni en el panel.
 
-What the way back does **not** do:
+Lo que la vuelta atrás **no** hace:
 
-- Offers deleted after the cut stay in Notion. The report lists them in
-  `eliminadas_tras_el_corte`: delete them by hand.
-- Only the account of `--veronica-email` is exported. Changes made with another account need
-  their own run with that address.
-- Buttons of e-mails sent after the cut carry Postgres ids, which Notion does not know: use the
-  card in Notion instead.
-- With `FUENTE_DATOS=notion`, do not edit from the panel of #9: it writes to Neon, not to Notion.
+- Las ofertas eliminadas después del corte siguen en Notion. El informe las lista en
+  `eliminadas_tras_el_corte`: se borran a mano.
+- Solo se exporta la cuenta de `--veronica-email`. Los cambios hechos con otra cuenta necesitan
+  su propia ejecución con esa dirección.
+- Los botones de los correos enviados después del corte llevan identificadores de Postgres, que
+  Notion no conoce: en su lugar se usa la ficha en Notion.
+- Con `FUENTE_DATOS=notion` no se edita desde el panel del #9: escribe en Neon, no en Notion.
