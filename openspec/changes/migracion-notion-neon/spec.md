@@ -272,6 +272,7 @@ El panel PUEDE además fijar a mano cualquier estado real salvo `Aprobado`, y de
 - Dada una candidatura que ya llegó a la empresa, cuando se pide `Pendiente` o `En proceso`, entonces 409 y 0 cambios.
 - Dado un cambio desde el panel, cuando se deshace, entonces vuelve el estado anterior sin las fechas que puso ese cambio.
 - Dado el id de otra usuaria, entonces la misma 404 que uno inexistente.
+- Lo que el sistema rellena solo (fecha de envío, puntuación, avisos, idioma, fuente) se DEBE poder editar a mano (D34). Dada una fecha escrita por ella, cuando se deshace el estado, entonces se conserva; el evento de envío nunca se reescribe.
 
 ### R37. Cerrojo de envío (F1-6)
 `bloquear-envio` DEBE marcar la oferta `Enviado a empresa` y guardar un `intento_envio` ANTES de que n8n envíe, comprobando precondiciones (email de empresa válido, carta con texto, CV con enlace `https://`). `revertir-envio` solo revierte a `En proceso` si el `intento` coincide.
