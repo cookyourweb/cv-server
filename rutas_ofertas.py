@@ -254,6 +254,8 @@ def _eliminada(huella: dict) -> dict:
     copia = huella["copia"]
     # A row deleted here stores its columns; one imported from Notion is already a panel record.
     registro = _registro({**huella, **copia, **_colgado(copia)}) if "oferta_id" in copia else copia
+    if registro.get("creada"):  # jsonb text ("….28595+00:00"): write it like a live row does
+        registro = {**registro, "creada": datetime.fromisoformat(registro["creada"]).isoformat()}
     return {"cuando": huella["eliminada_en"].isoformat(), "registro": registro}
 
 

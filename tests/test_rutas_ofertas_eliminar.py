@@ -1,9 +1,11 @@
 """Panel write API, delete and restore (F1-8b, R25): footprint, nothing lost, owner isolation."""
 import uuid
+from datetime import datetime, timezone
 
 import pytest
 from sqlalchemy import text
 
+from rutas_ofertas import _eliminada
 from test_autenticacion import par_a  # noqa: F401
 from test_migracion_0001 import c, motor  # noqa: F401
 from test_rutas_ofertas import bd, cliente, dos  # noqa: F401
@@ -112,3 +114,25 @@ def test_the_deleted_list_shows_the_record_as_it_was(cliente, dos):
     _post(cliente, "eliminar", dos["a"], dos["a"]["fila"])
     registros = [e["registro"] for e in cliente.get("/candidaturas/eliminadas", headers=dos["a"]["auth"]).json()]
     assert antes in registros
+
+
+@pytest.mark.parametrize("copia", [
+    {"id": "1", "oferta_id": "2", "creado_en": "2026-12-27T11:44:08.28595+00:00"},  # a row, as jsonb writes it
+    {"id": "1", "creada": "2026-12-27T11:44:08.28595Z"},  # a panel record imported from Notion
+], ids=["deleted here", "imported"])
+def test_the_deleted_record_writes_the_creation_time_like_the_list(copia):
+    """Postgres JSON drops the trailing zeros of the microseconds; the live list does not."""
+    cuando = datetime(2026, 12, 27, 12, 0, tzinfo=timezone.utc)
+    assert _eliminada({"copia": copia, "eliminada_en": cuando})["registro"]["creada"] == \
+        "2026-12-27T11:44:08.285950+00:00"
+
+
+@pytest.mark.bd
+def test_the_creation_time_is_the_same_before_and_after_deleting(cliente, dos, bd):
+    bd.execute(text("UPDATE ofertas_usuaria SET creado_en = '2026-12-27T11:44:08.285950+00:00' WHERE id = :i"),
+               {"i": dos["a"]["fila"]})
+    [antes] = cliente.get("/candidaturas", headers=dos["a"]["auth"]).json()
+    _post(cliente, "eliminar", dos["a"], dos["a"]["fila"])
+    borradas = cliente.get("/candidaturas/eliminadas", headers=dos["a"]["auth"]).json()
+    [despues] = [e["registro"] for e in borradas if e["registro"]["id"] == dos["a"]["fila"]]
+    assert despues["creada"] == antes["creada"]
