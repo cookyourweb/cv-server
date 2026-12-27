@@ -1,6 +1,7 @@
 """States set and undone by hand from the panel (F1-8c, D33). They only record: no send lock,
 no e-mail, no generation."""
 import uuid
+from datetime import date, timedelta
 
 import pytest
 from sqlalchemy import text
@@ -94,6 +95,42 @@ def test_an_interview_date_typed_afterwards_survives_the_undo(cliente, dos, bd):
     _patch(cliente, dos["a"], {"fechaEntrevista": "2027-01-15"})
     assert _deshacer(cliente, dos["a"]).status_code == 200
     assert _fila(bd, dos["a"])["entrevista"] == "2027-01-15"
+
+
+@pytest.mark.parametrize("claves", [("estado", "fechaEntrevista"), ("fechaEntrevista", "estado")])
+@pytest.mark.bd
+def test_her_interview_date_wins_over_today_in_the_same_patch(cliente, dos, bd, claves):
+    _empezar(bd, dos["a"], "En proceso")
+    suya = (date.fromisoformat(_hoy(bd)) + timedelta(days=10)).isoformat()
+    cuerpo = {"estado": "Entrevista", "fechaEntrevista": suya}
+    assert _patch(cliente, dos["a"], {k: cuerpo[k] for k in claves}).status_code == 200
+    assert _fila(bd, dos["a"])["entrevista"] == suya
+    assert _deshacer(cliente, dos["a"]).status_code == 200
+    fila = _fila(bd, dos["a"])
+    assert (fila["estado"], fila["entrevista"]) == ("En proceso", suya)
+
+
+@pytest.mark.parametrize("en_el_mismo", [True, False], ids=["same_patch", "later_patch"])
+@pytest.mark.bd
+def test_an_interview_date_she_typed_survives_the_undo_also_when_it_is_today(cliente, dos, bd, en_el_mismo):
+    _empezar(bd, dos["a"], "En proceso")
+    fecha = {"fechaEntrevista": _hoy(bd)}
+    _patch(cliente, dos["a"], {"estado": "Entrevista", **(fecha if en_el_mismo else {})})
+    if not en_el_mismo:
+        _patch(cliente, dos["a"], fecha)
+    assert _deshacer(cliente, dos["a"]).status_code == 200
+    assert _fila(bd, dos["a"])["entrevista"] == fecha["fechaEntrevista"]
+
+
+@pytest.mark.bd
+def test_editing_the_interview_date_alone_is_not_a_state_change(cliente, dos, bd):
+    _empezar(bd, dos["a"], "En proceso")
+    _patch(cliente, dos["a"], {"estado": "Entrevista"})
+    antes = _fila(bd, dos["a"])
+    assert _patch(cliente, dos["a"], {"fechaEntrevista": "2027-02-01"}).status_code == 200
+    fila = _fila(bd, dos["a"])
+    assert (fila["estado"], fila["entrevista"]) == ("Entrevista", "2027-02-01")
+    assert [(h["de"], h["a"]) for h in fila["historial"]] == [(h["de"], h["a"]) for h in antes["historial"]]
 
 
 @pytest.mark.bd
