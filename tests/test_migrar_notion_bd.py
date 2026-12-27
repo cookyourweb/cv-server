@@ -3,7 +3,9 @@
 Notion is a fake that only answers reads and blows up on anything else (R11).
 """
 import json
+import re
 import uuid
+from pathlib import Path
 
 import pytest
 from sqlalchemy import text
@@ -304,3 +306,21 @@ def test_a_user_without_account_exits_with_error_and_writes_nothing(mandato, cap
     codigo, _ = ejecutar("--aplicar", "ficha_normal", "usuaria_sin_cuenta")
     assert codigo != 0 and mias() == 0
     assert "Nadia Sin Cuenta" in capsys.readouterr().err
+
+
+def test_the_final_copy_needs_the_truncate_of_the_runbook(c, cuentas):  # noqa: F811
+    """The copy never rewrites a row, so over an earlier copy a state that moved in Notion stops the
+    recount. Emptying the tables with the statement of the cut runbook (F1-9) lets it through."""
+    runbook = Path(__file__).resolve().parent.parent / "docs" / "RUNBOOK-corte-notion.md"
+    vaciar = re.search(r"^TRUNCATE [^;]+;", runbook.read_text(), re.MULTILINE).group()
+    movidas = paginas("ficha_normal")
+    movidas[0]["properties"]["Estado"]["select"]["name"] = "Entrevista"
+    copiar(c, cuentas, "ficha_normal")
+
+    with pytest.raises(migrar.ParadaDeCopia, match="recount"):
+        with c.begin_nested():
+            migrar.migrar(c, movidas, cuentas.usuarias, veronica_email=cuentas.email_vero)
+
+    c.execute(text(vaciar))
+    migrar.migrar(c, movidas, cuentas.usuarias, veronica_email=cuentas.email_vero)
+    assert filas(c, "SELECT estado FROM ofertas_usuaria") == [("Entrevista",)]
