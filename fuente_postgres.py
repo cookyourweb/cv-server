@@ -2,8 +2,8 @@
 
 Offers are a shared catalogue row plus her personal row (F1-5b).
 
-Neon holds less than the Notion record (no phone, LinkedIn, CV e-mail or Drive master), so
-those keys are absent. There is no "active" flag either: every account is active.
+A profile has the same keys as the Notion one (D35): the search preferences come from `perfil`
+and the rest from `ficha_usuaria`. An account with no `ficha_usuaria` row is active.
 """
 import logging
 import uuid
@@ -28,6 +28,8 @@ from usuarias import BaseDeDatosNoDisponible, id_por_emails
 logger = logging.getLogger(__name__)
 
 NO_ENCONTRADA = "oferta no encontrada"
+# `perfil.modalidad` is lowercase; the Notion options are not.
+_MODALIDAD = {"remoto": "Remoto", "hibrido": "Hibrido", "presencial": "Presencial"}
 # summary field -> column
 _DEL_RESUMEN = {"id": "id", "empresa": "empresa", "puesto": "puesto", "ubicacion": "ubicacion",
                 "modalidad": "modalidad", "salario": "salario_publicado", "enlace": "url",
@@ -46,7 +48,7 @@ def _transaccion():
 
 
 class UsuariasPostgres:
-    perfil_basta_sin_master = False  # Neon has no profile text to generate from (D24)
+    perfil_basta_sin_master = False  # never generate without a CV master (D24)
 
     def configurada(self) -> bool:
         return True
@@ -60,38 +62,46 @@ class UsuariasPostgres:
                 "SELECT u.nombre, e.email FROM usuarios u "
                 "LEFT JOIN usuario_emails e ON e.usuario_id = u.id AND e.principal WHERE u.id = :usuario_id"),
                 {"usuario_id": usuario_id}).first()
-            perfil = RepositorioDeUsuaria(c, usuario_id).obtener_perfil() or {}
+            repo = RepositorioDeUsuaria(c, usuario_id)
+            perfil = repo.obtener_perfil() or {}
+            ficha = repo.obtener_ficha() or {}
+        if ficha.get("activo") is False:  # as Notion: an inactive user is not found
+            return None
         return {
             "user_id":     str(usuario_id),
             "notion_id":   "",
-            "nombre":      cuenta.nombre or "",
+            "nombre":      ficha.get("nombre_cv") or cuenta.nombre or "",
             "email":       cuenta.email or email.strip().lower(),
             "activo":      True,
             "rol":         perfil.get("rol") or "",
             "stack":       list(perfil.get("stack") or []),
-            "modalidad":   list(perfil.get("modalidad") or []),
+            "modalidad":   [_MODALIDAD.get(m, m) for m in perfil.get("modalidad") or []],
             "ciudad":      perfil.get("ubicacion") or "",
             "salario_min": perfil.get("salario_min") or 0,
+            "perfil":      ficha.get("perfil_texto") or "",
+            **{campo: ficha.get(campo) or "" for campo in (
+                "email_cv", "telefono", "linkedin", "cv_master_url", "cv_master_url_es", "cv_master_file_id")},
         }
 
     def activas(self) -> list[dict]:
         with _transaccion() as c:
             filas = c.execute(text(
-                "SELECT e.usuario_id, u.nombre, e.email FROM usuarios u "
+                "SELECT e.usuario_id, coalesce(f.nombre_cv, u.nombre) AS nombre, e.email FROM usuarios u "
                 "JOIN usuario_emails e ON e.usuario_id = u.id AND e.principal "
+                "LEFT JOIN ficha_usuaria f ON f.usuario_id = u.id WHERE coalesce(f.activo, true) "
                 "ORDER BY u.creado_en, e.email")).all()
         return [{"id": str(f.usuario_id), "nombre": f.nombre or "", "email": f.email, "activo": True}
                 for f in filas]
 
     def para_puntuar(self) -> list[dict]:
-        """No `perfil` text and no `evitar`: Neon does not have them."""
         usuarias = []
         for cuenta in self.activas():
             perfil = self.perfil_por_email(cuenta["email"])
             with _transaccion() as c:
                 buzones = c.execute(text("SELECT email FROM usuario_emails WHERE usuario_id = :u ORDER BY email"),
                                     {"u": cuenta["id"]}).scalars().all()
-            usuarias.append({**perfil, "emails": list(buzones)})
+                evitar = (RepositorioDeUsuaria(c, cuenta["id"]).obtener_perfil() or {}).get("evitar")
+            usuarias.append({**perfil, "emails": list(buzones), "evitar": (evitar or "").strip() or None})
         return usuarias
 
     def crear(self, datos: dict) -> dict:

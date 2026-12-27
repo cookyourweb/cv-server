@@ -32,7 +32,7 @@ PAGINA_DE_B = "notion-page-de-b"
 # Tables with a `usuario_id` column that the contract seeds and checks row by row.
 TABLAS_SEMBRADAS = ("perfil", "cv_master", "consentimientos", "intereses", "claves_api",
                     "embeddings_oferta", "trabajos_cv", "gastos_generacion", "usuario_emails",
-                    "ofertas_usuaria", "candidaturas", "documentos", "eventos", "huellas_eliminadas")
+                    "ofertas_usuaria", "candidaturas", "documentos", "eventos", "huellas_eliminadas", "ficha_usuaria")
 # Tables with `usuario_id` that are NOT covered here, each with the reason.
 FUERA_DE_ALCANCE = {
     "extracciones": "anonymised ledger written only by the extraction flow; no owner-scoped reader",
@@ -59,6 +59,7 @@ def _sembrar_a_b(c, b):  # noqa: F811
     repo.guardar_cv("es", "pdf", 1, b"n" * 12, b"cifrado-de-b", 12)
     repo.registrar_consentimiento("almacenar_cv", VERSION_DE_CONSENTIMIENTO)
     repo.registrar_interes("academia", "Escuela B")
+    repo.guardar_ficha({"telefono": "600", "cv_master_url": "https://drive.test/d/B"})
     repo.guardar_clave_api("groq", "gsk_clave-de-b")
     vectores.guardar(c, PAGINA_DE_B, b, "modelo", "huella-b", [0.1] * DIMENSIONES)
     almacen.crear(c, usuario_id=b, client_id="cli", huella="h-b", empresa="Acme", puesto="Dev",
@@ -127,6 +128,7 @@ def test_b_really_owns_a_row_in_every_seeded_table(c, dos):  # noqa: F811
 
 LECTURAS = {
     "obtener_perfil": lambda r: r.obtener_perfil(),
+    "obtener_ficha": lambda r: r.obtener_ficha(),
     "listar_cvs": lambda r: r.listar_cvs(),
     "cv_mas_reciente": lambda r: r.cv_mas_reciente(),
     "obtener_cv": lambda r: r.obtener_cv("es"),
@@ -170,6 +172,8 @@ def test_the_trial_counter_is_per_user(c, dos):  # noqa: F811
 
 ESCRITURAS = {
     "borrar_cv": lambda r: r.borrar_cv("es"),
+    "guardar_ficha": lambda r: r.guardar_ficha({"telefono": "1"}),
+    "guardar_evitar": lambda r: r.guardar_evitar("de A"),
     "borrar_todos_los_cvs": lambda r: r.borrar_todos_los_cvs(),
     "revocar_consentimiento": lambda r: r.revocar_consentimiento("almacenar_cv"),
     "borrar_clave_api": lambda r: r.borrar_clave_api("groq"),

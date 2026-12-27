@@ -6,9 +6,11 @@ the same offer (same normalised URL) and stops, before anything is written, on a
 the schema cannot take (D8, R14). `migrar` writes, copies the stored vectors and recounts inside
 one transaction: any failure, and every dry run, rolls it back.
 
+It also brings each user's profile (`copiar_perfiles`, D35); `--solo-perfiles` does only that.
+
 Usage:
     python scripts/migrar_notion.py --simulacro|--aplicar --veronica-email ADDRESS
-        [--eliminadas eliminadas.json] [--informe report.json]
+        [--solo-perfiles] [--eliminadas eliminadas.json] [--informe report.json]
 
 Environment (never printed): NOTION_TOKEN_LECTURA (a read-only integration), NOTION_DB_OFERTAS,
 NOTION_DB_USUARIOS, DATABASE_URL (the target) and, for --simulacro, DATABASE_URL_PRODUCCION.
@@ -31,6 +33,7 @@ import notion  # noqa: E402
 import usuarias  # noqa: E402
 from catalogo_ofertas import CatalogoOfertas, normalizar_url  # noqa: E402
 from llm import describir_error  # noqa: E402
+from repositorio import MAXIMO_EVITAR, RepositorioDeUsuaria  # noqa: E402
 
 # Ordered from least to most advanced: when one user has several pages for the same offer, the
 # most advanced state wins, so a newer "Pendiente" duplicate never hides a sent application.
@@ -396,6 +399,92 @@ def comprobar_recuento(c, plan: Plan, borradas: set) -> Counter:
     return esperado
 
 
+# `ficha_usuaria` column -> (key of `notion._perfil_de_pagina`, maximum length)
+_FICHA = {"nombre_cv": ("nombre", 200), "email_cv": ("email_cv", 254), "telefono": ("telefono", 100),
+          "linkedin": ("linkedin", 2000), "perfil_texto": ("perfil", 10000),
+          "cv_master_url": ("cv_master_url", 2000), "cv_master_url_es": ("cv_master_url_es", 2000),
+          "cv_master_file_id": ("cv_master_file_id", 200)}
+# `perfil` column -> name in the report
+_BUSQUEDA = {"rol": "rol", "stack": "stack", "modalidad": "modalidad", "ubicacion": "ciudad",
+             "salario_min": "salario_min", "evitar": "evitar"}
+
+
+def _activa(pagina) -> bool:
+    props = pagina.get("properties", {})  # as `notion.usuario_activo`: no property means active
+    return bool(props["Activo"].get("checkbox")) if "Activo" in props else True
+
+
+def _de_la_pagina(pagina) -> tuple[dict, dict]:
+    """(contact data, search preferences) of one Notion user page, read as the live adapter does."""
+    perfil = notion._perfil_de_pagina(pagina)
+    ficha = {columna: (perfil[clave] or "").strip()[:tope] for columna, (clave, tope) in _FICHA.items()}
+    modalidad = [m.strip().lower().replace("í", "i") for m in perfil["modalidad"]]
+    busqueda = {
+        "rol": perfil["rol"].strip(), "stack": perfil["stack"],
+        "modalidad": [m for m in dict.fromkeys(modalidad) if m in ("remoto", "hibrido", "presencial")],
+        "ubicacion": perfil["ciudad"].strip(),
+        "salario_min": max(int(perfil["salario_min"]), 0),
+        "evitar": notion._texto_rico(pagina.get("properties", {}).get("Evitar")).strip()[:MAXIMO_EVITAR]}
+    return ficha, busqueda
+
+
+def perfiles_de(paginas, id_por_emails) -> tuple[dict, list, int]:
+    """(account id -> (contact data, search preferences, active), names with no account, mailboxes
+    of those users that their account does not have). Pure: `id_por_emails` only reads."""
+    por_cuenta, sin_cuenta, alias = {}, [], 0
+    for pagina in sorted(paginas, key=lambda p: p.get("last_edited_time", "")):
+        emails = notion.emails_de_usuario(pagina.get("properties", {}))
+        cuenta = id_por_emails(emails) if emails else None
+        if not cuenta:
+            sin_cuenta.append(_valor(pagina["properties"].get("Name")) or pagina["id"])
+            continue
+        alias += sum(1 for e in emails if str(id_por_emails([e]) or "") != str(cuenta))
+        por_cuenta.setdefault(str(cuenta), []).append(pagina)
+    perfiles = {}
+    for cuenta, suyas in por_cuenta.items():
+        activas = [p for p in suyas if _activa(p)]
+        ficha, busqueda = {}, {}
+        for pagina in activas or suyas:  # oldest first: the last edited wins, an empty field never
+            nueva_ficha, nueva_busqueda = _de_la_pagina(pagina)
+            ficha = {k: v or ficha.get(k) or None for k, v in nueva_ficha.items()}
+            busqueda.update({k: v for k, v in nueva_busqueda.items() if v})
+        perfiles[cuenta] = (ficha, busqueda, bool(activas))
+    return perfiles, sin_cuenta, alias
+
+
+def copiar_perfiles(c, paginas_usuarias) -> dict:
+    """Bring each account's profile from Notion (D35). Notion is the truth until the cut: the
+    contact data mirrors it (clearing included) and a search preference is overwritten, but an
+    empty one never erases what she typed in the panel's sign-up. Only what differs is written,
+    so a second run changes nothing. Returns the report: field names, never values."""
+    perfiles, sin_cuenta, alias = perfiles_de(paginas_usuarias, lambda e: usuarias.id_por_emails(e, c))
+    cambios = {}
+    for usuario_id, (ficha, busqueda, activo) in perfiles.items():
+        repo = RepositorioDeUsuaria(c, usuario_id)
+        antes = repo.obtener_ficha()
+        nueva = {**ficha, "activo": activo}
+        distintos = [k for k, v in nueva.items() if v != (antes or {"activo": True}).get(k)]
+        if antes is None or distintos:
+            repo.guardar_ficha(nueva)
+        nombres = ["perfil" if k == "perfil_texto" else k for k in distintos]
+
+        previo = repo.obtener_perfil()
+        nuevos = {k: v for k, v in busqueda.items() if previo is None or previo[k] != v}
+        if nuevos:
+            if "salario_min" in nuevos and not (previo or {}).get("salario_moneda"):
+                nuevos["salario_moneda"] = "EUR"  # the Notion field is in euros
+            columnas = list(nuevos)  # names from this module only
+            c.execute(text(
+                f"INSERT INTO perfil (usuario_id, {', '.join(columnas)}) "
+                f"VALUES (:u, {', '.join(':' + k for k in columnas)}) ON CONFLICT (usuario_id) DO UPDATE SET "
+                f"{', '.join(f'{k} = EXCLUDED.{k}' for k in columnas)}, actualizado_en = now()"),
+                {**nuevos, "u": usuario_id})
+            nombres += [_BUSQUEDA[k] for k in columnas if k in _BUSQUEDA]
+        if nombres:
+            cambios[usuario_id] = sorted(nombres)
+    return {"cambios": cambios, "sin_cuenta": sin_cuenta, "alias_sin_cuenta": alias}
+
+
 def migrar(c, paginas_ofertas, paginas_usuarias, *, veronica_email: str, eliminadas=()) -> dict:
     """Translate, write and recount inside the caller's transaction. Returns the report."""
     veronica = usuarias.id_por_emails([veronica_email], c)
@@ -407,10 +496,12 @@ def migrar(c, paginas_ofertas, paginas_usuarias, *, veronica_email: str, elimina
     plan = planificar([traducir_ficha(p, mapa, veronica) for p in vivas])
 
     ofertas, borradas = copiar(c, plan)
+    perfiles = copiar_perfiles(c, paginas_usuarias)
     omitidas = copiar_huellas(c, plan, eliminadas, veronica)
     vectores = copiar_vectores(c, plan, ofertas)
     esperado = comprobar_recuento(c, plan, borradas)
     return {
+        "perfiles": perfiles,
         "paginas": len(vivas), "ofertas": len(ofertas), "filas": len(plan.filas) - len(borradas),
         "omitidas": {"skipped: deleted by the user": len(borradas)},
         "por_usuaria_y_estado": [[u, e, n] for (u, e), n in sorted(esperado.items())],
@@ -421,10 +512,12 @@ def migrar(c, paginas_ofertas, paginas_usuarias, *, veronica_email: str, elimina
 
 
 def leer_notion(token: str, db_ofertas: str) -> tuple[list, list]:
-    """(offer pages, user pages). Queries only: nothing here can write to Notion (R11)."""
+    """(offer pages, user pages). Queries only: nothing here can write to Notion (R11). Without
+    `db_ofertas` only the users are read."""
     notion.NOTION_TOKEN = token
     base = "https://api.notion.com/v1"
-    ofertas = notion._consultar_todo(f"{base}/databases/{db_ofertas}/query", {"page_size": 100})
+    ofertas = (notion._consultar_todo(f"{base}/databases/{db_ofertas}/query", {"page_size": 100})
+               if db_ofertas else [])
     personas = notion._consultar_todo(f"{base}/data_sources/{notion.ds_usuarios()}/query",
                                       {"page_size": 100}, version=notion.VERSION_NOTION_DATA_SOURCES)
     return ofertas, personas
@@ -437,6 +530,8 @@ def _argumentos(argv):
     modo.add_argument("--aplicar", action="store_true", help="commit the copy")
     analizador.add_argument("--veronica-email", required=True, help="owner of the pages with no user")
     analizador.add_argument("--eliminadas", type=Path, help="eliminadas.json of the local panel")
+    analizador.add_argument("--solo-perfiles", action="store_true",
+                            help="copy only the users' profiles; offers are not read or written")
     analizador.add_argument("--informe", type=Path, help="where to write the report (JSON)")
     return analizador.parse_args(argv)
 
@@ -444,20 +539,23 @@ def _argumentos(argv):
 def main(argv=None) -> int:
     args = _argumentos(argv)
     try:
-        for nombre in ("DATABASE_URL", "NOTION_TOKEN_LECTURA", "NOTION_DB_OFERTAS"):
+        de_ofertas = () if args.solo_perfiles else ("NOTION_DB_OFERTAS",)
+        for nombre in ("DATABASE_URL", "NOTION_TOKEN_LECTURA", *de_ofertas):
             if not os.getenv(nombre):
                 raise ParadaDeCopia(f"set {nombre} in the environment")
         destino = os.environ["DATABASE_URL"]
         comprobar_destino(destino, os.getenv("DATABASE_URL_PRODUCCION", ""), simulacro=args.simulacro)
         eliminadas = json.loads(args.eliminadas.read_text()) if args.eliminadas else []
         paginas_ofertas, paginas_usuarias = leer_notion(os.environ["NOTION_TOKEN_LECTURA"],
-                                                        os.environ["NOTION_DB_OFERTAS"])
+                                                        None if args.solo_perfiles
+                                                        else os.environ["NOTION_DB_OFERTAS"])
         motor = base_de_datos.crear_motor(destino)
         try:
             with motor.connect() as conexion:  # leaving without commit rolls everything back
                 transaccion = conexion.begin()
-                informe = migrar(conexion, paginas_ofertas, paginas_usuarias,
-                                 veronica_email=args.veronica_email, eliminadas=eliminadas)
+                informe = ({"perfiles": copiar_perfiles(conexion, paginas_usuarias)} if args.solo_perfiles
+                           else migrar(conexion, paginas_ofertas, paginas_usuarias,
+                                       veronica_email=args.veronica_email, eliminadas=eliminadas))
                 transaccion.rollback() if args.simulacro else transaccion.commit()
         finally:
             motor.dispose()

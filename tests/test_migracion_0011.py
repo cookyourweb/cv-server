@@ -44,7 +44,7 @@ def _tablas(motor):  # noqa: F811
 
 @pytest.mark.bd_destructiva
 def test_downgrade_to_0010_drops_only_the_new_tables_and_upgrade_restores_them(motor, url_de_pruebas):  # noqa: F811
-    antes = _tablas(motor) - set(NUEVAS)
+    antes = _tablas(motor) - set(NUEVAS) - {"ficha_usuaria"}  # 0013, also undone on the way down
     try:
         _alembic(command.downgrade, "0010_embeddings_clave_usuaria", url_de_pruebas)
         assert not set(NUEVAS) & _tablas(motor)

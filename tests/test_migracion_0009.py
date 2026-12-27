@@ -37,7 +37,7 @@ def _cuenta(c, tabla="trabajos_cv"):  # noqa: F811
 
 # Tables created by later migrations (0011): absent after the downgrade, present after the upgrade.
 POSTERIORES = {"ofertas", "ofertas_embeddings", "ofertas_usuaria", "candidaturas", "documentos",
-               "eventos", "huellas_eliminadas", "ofertas_notion"}
+               "eventos", "huellas_eliminadas", "ofertas_notion", "ficha_usuaria"}
 
 
 def _foto_de_lo_existente(motor):  # noqa: F811

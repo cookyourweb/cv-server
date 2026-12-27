@@ -112,8 +112,10 @@ def test_perfil_por_email_reads_neon_by_any_mailbox(bd):
     uid, principal, segundo = _cuenta(bd)
     perfil = fuente_datos.fuente().usuarias.perfil_por_email(f"  {segundo.upper()} ")
     assert perfil == {"user_id": str(uid), "notion_id": "", "nombre": "Ana", "email": principal,
-                      "activo": True, "rol": "frontend", "stack": ["react"], "modalidad": ["remoto"],
-                      "ciudad": "Madrid", "salario_min": 40000}
+                      "activo": True, "rol": "frontend", "stack": ["react"], "modalidad": ["Remoto"],
+                      "ciudad": "Madrid", "salario_min": 40000, "email_cv": "", "perfil": "",
+                      "telefono": "", "linkedin": "", "cv_master_url": "", "cv_master_url_es": "",
+                      "cv_master_file_id": ""}
 
 
 @pytest.mark.bd
