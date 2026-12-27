@@ -352,3 +352,15 @@ def test_what_she_deleted_after_the_cut_is_listed_not_exported(neon, falso):
     informe = correr(neon)
 
     assert informe["eliminadas_tras_el_corte"] == ["https://gone.test"] and falso.escrituras == []
+
+
+def test_a_source_she_corrected_is_reported_because_notion_has_no_property_for_it(neon, falso):
+    pagina_id = falso.nueva()
+    neon.fila(paginas=[pagina_id], correcciones={"fuente": "A friend"})
+    neon.fila(empresa="Beta", url="https://beta.test/1")
+    neon.fila(usuaria=ANA, empresa="Ana Co", url="https://ana.test/1", correcciones={"fuente": "Ana source"})
+
+    informe = correr(neon)
+
+    assert informe["fuente_no_exportada"] == [{"empresa": "Acme", "puesto": "Dev", "fuente": "A friend"}]
+    assert informe["fallidas"] == [] and "A friend" not in json.dumps(falso.escrituras)

@@ -170,6 +170,12 @@ python scripts/exportar_a_notion.py --corte <HORA_DEL_PASO_5> --veronica-email T
 
 Lo que la vuelta atrás **no** hace:
 
+- La fuente corregida a mano no vuelve: Notion no tiene esa propiedad. El informe la lista en
+  `fuente_no_exportada`.
+- Los avisos, la fase, la vía o la modalidad de contratación escritos con una coma llegan con
+  «;»: Notion no admite comas en esas opciones.
+- Una fecha de envío escrita a mano se exporta también como `Fecha Envio Empresa` cuando la
+  oferta llegó a la empresa, para que se vea la suya y no la del envío automático.
 - Las ofertas eliminadas después del corte siguen en Notion. El informe las lista en
   `eliminadas_tras_el_corte`: se borran a mano.
 - Solo se exporta la cuenta de `--veronica-email`. Los cambios hechos con otra cuenta necesitan

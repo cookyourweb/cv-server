@@ -103,3 +103,51 @@ def test_a_property_the_database_lacks_is_skipped_and_reported():
     props, ausentes = propiedades(fila(fase="Screening", notas="kept"), tipos, nueva=False)
 
     assert plano(props)["Notas"] == "kept" and "Fase" not in props and ausentes == {"Fase"}
+
+
+# --- Her hand edits (task 8c.8) ------------------------------------------------------------------
+
+@pytest.mark.parametrize("como", [dict, json.dumps])
+def test_the_send_date_she_typed_wins_in_both_notion_dates(como):
+    """The panel that reads Notion shows "Fecha Envio Empresa" over "Fecha envio", so her date
+    has to go in both when the offer reached the company (D34)."""
+    entrada = fila(fecha_envio="2027-01-04", enviado_empresa="2027-01-05",
+                   correcciones=como({"_fecha_envio": "2027-01-02"}))
+
+    enviado = plano(propiedades(entrada, TIPOS, nueva=False)[0])
+
+    assert (enviado["Fecha envio"], enviado["Fecha Envio Empresa"]) == ("2027-01-02", "2027-01-02")
+
+
+def test_a_typed_send_date_does_not_say_it_reached_the_company():
+    """Without a send event, "Fecha Envio Empresa" stays empty."""
+    entrada = fila(correcciones={"_fecha_envio": "2027-01-02"})
+
+    enviado = plano(propiedades(entrada, TIPOS, nueva=False)[0])
+
+    assert enviado["Fecha envio"] == "2027-01-02" and enviado["Fecha Envio Empresa"] is None
+
+
+def test_back_to_the_automatic_send_date_exports_the_automatic_ones():
+    entrada = fila(fecha_envio="2027-01-04", enviado_empresa="2027-01-05", correcciones={"_fecha_envio": None})
+
+    enviado = plano(propiedades(entrada, TIPOS, nueva=False)[0])
+
+    assert (enviado["Fecha envio"], enviado["Fecha Envio Empresa"]) == ("2027-01-04", "2027-01-05")
+
+
+def test_a_position_she_cleared_is_cleared_in_notion():
+    enviado = plano(propiedades(fila(correcciones={"puesto": ""}), TIPOS, nueva=False)[0])
+
+    assert enviado["Puesto"] == ""
+
+
+def test_a_comma_she_typed_in_a_warning_or_a_choice_does_not_sink_the_row():
+    """Notion rejects a whole page write when a select or multi_select name has a comma."""
+    entrada = fila(avisos=["remote, but hybrid", "remote; but hybrid"], fase="Tech, round 2",
+                   notas="kept, as typed")
+
+    enviado = plano(propiedades(entrada, TIPOS, nueva=False)[0])
+
+    assert enviado["Avisos"] == ["remote; but hybrid"] and enviado["Fase"] == "Tech; round 2"
+    assert enviado["Notas"] == "kept, as typed"
