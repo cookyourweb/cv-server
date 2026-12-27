@@ -319,33 +319,12 @@ def filtrar_por_perfil(
     return filtradas
 
 
-def aplicar_evitar(ofertas: list, evitar=None) -> list:
-    """Descarta ofertas que matcheen `evitar` (substring case-insensitive)."""
-    if not evitar:
-        return ofertas
-    terminos = [t.strip().lower() for t in str(evitar).split(",") if t.strip()]
-    if not terminos:
-        return ofertas
-    salida = []
-    for oferta in ofertas:
-        texto = " ".join([
-            oferta.get("puesto", ""),
-            " ".join(oferta.get("tags", []) or []),
-            oferta.get("descripcion", ""),
-        ]).lower()
-        if any(t in texto for t in terminos):
-            continue
-        salida.append(oferta)
-    return salida
-
-
 def filtrar_por_modalidad(
     ofertas: list,
     modalidad_usuario=None,
     ciudad_usuario: str = "",
     ciudades_hibrido=None,
     regiones_remoto=None,
-    evitar=None,
 ) -> list:
     """Porta 'Code - Normalizar Modalidad' per usuaria."""
     if modalidad_usuario is None:
@@ -390,7 +369,6 @@ def filtrar_por_modalidad(
 
         salida.append(oferta)
 
-    salida = aplicar_evitar(salida, evitar)
     logger.info("Filtrado por modalidad: %d ofertas (de %d)", len(salida), len(ofertas))
     return salida
 
@@ -605,7 +583,7 @@ Considera:
 1. Encaje del stack tecnológico (lo más importante)
 2. Match del rol/seniority
 3. Ubicación compatible: remoto solo si la región acepta al usuario; híbrido en ciudad propia u ocasional (marcar HIBRIDO <CIUDAD> en motivo); presencial solo en su ciudad.
-4. Descarta cualquier oferta que encaje en EVITAR.
+4. EVITAR solo baja el score: no descartes ninguna oferta por ello. Score bajo si la oferta trata principalmente de eso; una mención suelta o un "deseable" no penaliza.
 5. Un rol frontend puro es tan válido como AI/full-stack.
 6. Tipo de contrato razonable (freelance: aplicar tarifa mínima).
 
@@ -810,7 +788,7 @@ def buscar_ofertas_reales(
         logger.info("Sin matches de stack — usando ofertas sin filtrar")
         filtradas = unicas
 
-    # 4. Filtro por modalidad / region / evitar
+    # 4. Filtro por modalidad / region. `evitar` no descarta aqui: solo puntua (D36)
     if progress_cb: progress_cb({"stage": "modalidad", "count": len(filtradas)})
     filtradas = filtrar_por_modalidad(
         filtradas,
@@ -818,7 +796,6 @@ def buscar_ofertas_reales(
         ciudad_usuario=ciudad,
         ciudades_hibrido=ciudades_hibrido,
         regiones_remoto=regiones_remoto,
-        evitar=evitar,
     )
 
     if not filtradas:

@@ -18,7 +18,7 @@ from test_migracion_0001 import _usuario, c, motor  # noqa: F401
 RUTA = "/cuenta/ficha"
 DUENA, INVITADA = "duena@ejemplo.es", "invitada@ejemplo.es"
 VACIA = {"nombre_cv": None, "email_cv": None, "telefono": None, "linkedin": None, "perfil": None,
-         "cv_master_url": None, "cv_master_url_es": None, "evitar": [], "activo": True}
+         "cv_master_url": None, "cv_master_url_es": None, "evitar": None, "activo": True}
 
 
 @pytest.fixture(autouse=True)
@@ -57,8 +57,7 @@ def bd(c, monkeypatch):  # noqa: F811
     ("cv_master_url", "https://x.test/" + "a" * 2000), ("linkedin", 5), ("linkedin", "https://[mal"),
     ("email_cv", "no-es-un-correo"), ("email_cv", "a@b"), ("email_cv", "a" * 250 + "@x.es"),
     ("telefono", "6" * 101), ("nombre_cv", "a" * 201), ("perfil", "a" * 10001), ("perfil", ["a"]),
-    ("evitar", "banca"), ("evitar", ["a"] * 101), ("evitar", ["  "]), ("evitar", [1]),
-    ("evitar", ["a, b"]), ("evitar", ["a" * 4001]), ("activo", "si"), ("activo", None),
+    ("evitar", ["banca"]), ("evitar", 1), ("evitar", "a" * 4001), ("activo", "si"), ("activo", None),
 ])
 def test_an_invalid_value_is_a_400_that_names_the_field_and_not_the_value(sin_bd, campo, valor):
     with _como(uuid.uuid4()) as cliente:
@@ -144,14 +143,15 @@ def test_a_new_master_url_forgets_the_file_id_of_the_old_one(bd):
 
 
 @pytest.mark.bd
-def test_evitar_is_a_list_kept_in_the_search_profile(bd):
+def test_evitar_is_free_text_kept_in_the_search_profile(bd):
     uid = _usuario(bd)
     bd.execute(text("INSERT INTO perfil (usuario_id, rol) VALUES (:u, 'dev')"), {"u": uid})
     with _como(uid) as cliente:
-        assert cliente.patch(RUTA, json={"evitar": [" banca ", "PHP"]}).status_code == 200
-        assert cliente.get(RUTA).json()["evitar"] == ["banca", "PHP"]
-        assert RepositorioDeUsuaria(bd, uid).obtener_perfil()["evitar"] == "banca, PHP"
-        cliente.patch(RUTA, json={"evitar": []})
+        texto = "Backend puro en Go, .NET o Ruby. Spark, Snowflake."
+        assert cliente.patch(RUTA, json={"evitar": f" {texto} "}).status_code == 200
+        assert cliente.get(RUTA).json()["evitar"] == texto
+        assert RepositorioDeUsuaria(bd, uid).obtener_perfil()["evitar"] == texto
+        cliente.patch(RUTA, json={"evitar": ""})
         assert RepositorioDeUsuaria(bd, uid).obtener_perfil()["evitar"] is None
 
 
@@ -159,7 +159,7 @@ def test_evitar_is_a_list_kept_in_the_search_profile(bd):
 def test_evitar_without_a_search_profile_is_a_404_and_writes_nothing(bd):
     uid = _usuario(bd)
     with _como(uid) as cliente:
-        assert cliente.patch(RUTA, json={"evitar": ["x"], "telefono": "1"}).status_code == 404
+        assert cliente.patch(RUTA, json={"evitar": "x", "telefono": "1"}).status_code == 404
         assert cliente.get(RUTA).json() == VACIA
     assert RepositorioDeUsuaria(bd, uid).obtener_perfil() is None
 

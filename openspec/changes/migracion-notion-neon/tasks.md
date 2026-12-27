@@ -322,6 +322,8 @@ master de Drive, la búsqueda sin `perfil` y el encaje sin anti-perfil.
 - [ ] 9b.3 [VERO] En una rama de Neon: `0013`, simulacro, aplicar y repetir (`cambios` vacío). Runbook, «Perfil de las usuarias».
 - [ ] 9b.4 [VERO] Lo mismo en producción y desplegar `main`.
 - [ ] 9b.5 panel-empleo: pantalla para `GET`/`PATCH /cuenta/ficha` (sin ella solo se edita por API).
+- [x] 9b.6 «Evitar» solo puntúa (D36): fuera el filtro por subcadena, guía en el prompt del ranking y `evitar` como texto en `/cuenta/ficha`. Tests primero; mutaciones.
+- [ ] 9b.7 `buscartrabajo` (n8n): el prompt del filtro por IA dice «Coincide con lo que quiere evitar: descarta»; cambiarlo para que no descarte (D36).
 
 ---
 

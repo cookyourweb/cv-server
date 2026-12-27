@@ -162,6 +162,33 @@ def test_the_score_is_similarity_minus_avoided_similarity_times_a_thousand(mundo
     assert dict((p, e) for p, e, _ in mundo.escrituras) == {"fe": 200, "ml": -200}
 
 
+def test_an_offer_that_is_mainly_what_she_avoids_scores_lower_than_without_evitar(mundo, monkeypatch):
+    """D36 with a deterministic fake embedding: one axis per word, unit vectors like Gemini's."""
+    palabras = ("react", "frontend", "pytorch", "modelos")
+
+    def _bolsa(textos):
+        mundo.llamadas_gemini.append(list(textos))
+        cuentas = [[t.lower().count(p) for p in palabras] + [0.1] for t in textos]
+        return [[x / sum(y * y for y in v) ** 0.5 for x in v] for v in cuentas]
+
+    monkeypatch.setattr(puntuacion.encaje_semantico, "texto_de_perfil", lambda u: "react frontend")
+    monkeypatch.setattr(embeddings, "embeddings", _bolsa)
+    evitar = "Entrenar modelos, PyTorch"
+    ofertas = [_oferta("ml", puesto="PyTorch modelos PyTorch"), _oferta("fe", puesto="React frontend pytorch")]
+
+    def _encajes(u):
+        mundo.escrituras.clear()
+        mundo.usuarias, mundo.ofertas = [u], {u["notion_id"]: list(ofertas)}
+        puntuacion.puntuar_ofertas_core()
+        return {p: e for p, e, _ in mundo.escrituras}
+
+    sin, con = _encajes(_usuaria()), _encajes(_usuaria(evitar=evitar))
+    assert evitar in mundo.llamadas_gemini[-1]
+    assert con["ml"] < 0 < con["fe"]
+    assert con["ml"] < sin["ml"]
+    assert sin["ml"] - con["ml"] > sin["fe"] - con["fe"]
+
+
 def test_hard_rules_become_flags_and_the_offer_is_still_scored(mundo):
     u = _usuaria()
     mundo.usuarias = [u]
