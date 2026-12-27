@@ -133,6 +133,23 @@ def test_editing_the_interview_date_alone_is_not_a_state_change(cliente, dos, bd
     assert [(h["de"], h["a"]) for h in fila["historial"]] == [(h["de"], h["a"]) for h in antes["historial"]]
 
 
+@pytest.mark.parametrize("a", ["Enviado", "Enviado a empresa"])
+@pytest.mark.bd
+def test_the_send_date_cannot_be_typed_so_the_undo_only_removes_the_filled_one(cliente, dos, bd, a):
+    """D33: `fechaEnvio` is not editable (it is also how the send event is shown), so no send date is hers."""
+    _empezar(bd, dos["a"], "En proceso")
+    suya = {"fechaEnvio": _hoy(bd)}
+    antes = _foto(bd, dos["a"]["uid"])
+    assert _patch(cliente, dos["a"], {"estado": a, **suya}).status_code == 400  # same PATCH
+    assert _foto(bd, dos["a"]["uid"]) == antes
+    assert _patch(cliente, dos["a"], {"estado": a}).status_code == 200
+    assert _registro(cliente, dos["a"])["fechaEnvio"] == suya["fechaEnvio"]  # filled by the change
+    assert _patch(cliente, dos["a"], suya).status_code == 400  # later PATCH
+    assert _deshacer(cliente, dos["a"]).status_code == 200
+    fila = _fila(bd, dos["a"])
+    assert (fila["estado"], fila["envio"], fila["enviado"]) == ("En proceso", None, None)
+
+
 @pytest.mark.bd
 def test_undo_walks_back_one_change_at_a_time_also_after_a_panel_action(cliente, dos, bd):
     _empezar(bd, dos["a"], "Pendiente")
