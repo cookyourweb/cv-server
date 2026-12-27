@@ -1,6 +1,7 @@
 """GET/PATCH /cuenta/ficha (D35): what the system copied, she can read and change by hand."""
 import contextlib
 import uuid
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,19 +9,26 @@ from sqlalchemy import text
 
 import api
 import base_de_datos
+import cuota
 import server
 import usuarias
 from repositorio import RepositorioDeUsuaria
 from test_migracion_0001 import _usuario, c, motor  # noqa: F401
 
 RUTA = "/cuenta/ficha"
+DUENA, INVITADA = "duena@ejemplo.es", "invitada@ejemplo.es"
 VACIA = {"nombre_cv": None, "email_cv": None, "telefono": None, "linkedin": None, "perfil": None,
          "cv_master_url": None, "cv_master_url_es": None, "evitar": [], "activo": True}
 
 
+@pytest.fixture(autouse=True)
+def _una_duena(monkeypatch):
+    monkeypatch.setattr(cuota, "exentas", lambda: {DUENA})
+
+
 @contextlib.contextmanager
-def _como(uid):
-    api.app.dependency_overrides[api.get_current_user] = lambda: (None, uid)
+def _como(uid, email=DUENA):
+    api.app.dependency_overrides[api.get_current_user] = lambda: (SimpleNamespace(email=email), uid)
     try:
         yield TestClient(api.app)
     finally:
@@ -64,6 +72,22 @@ def test_an_invalid_value_is_a_400_that_names_the_field_and_not_the_value(sin_bd
 def test_an_empty_or_unknown_change_is_a_400(sin_bd, cuerpo):
     with _como(uuid.uuid4()) as cliente:
         assert cliente.patch(RUTA, json=cuerpo).status_code == 400
+
+
+@pytest.mark.parametrize("campo", ["cv_master_url", "cv_master_url_es"])
+def test_only_an_owner_account_can_point_at_a_drive_file(sin_bd, campo):
+    """The server reads that file with the owner's Google credentials: an invited user could
+    name a file that is not hers. She uploads her master instead (POST /cv)."""
+    with _como(uuid.uuid4(), INVITADA) as cliente:
+        respuesta = cliente.patch(RUTA, json={campo: "https://docs.google.com/d/AJENO/edit"})
+    assert respuesta.status_code == 400 and respuesta.json()["error"].startswith(f"{campo}:")
+    assert "AJENO" not in respuesta.text
+
+
+@pytest.mark.bd
+def test_an_invited_user_can_still_clear_the_link_and_edit_the_rest(bd):
+    with _como(_usuario(bd), INVITADA) as cliente:
+        assert cliente.patch(RUTA, json={"cv_master_url": "", "telefono": "1"}).status_code == 200
 
 
 @pytest.mark.parametrize("metodo", ["get", "patch"])

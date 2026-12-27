@@ -11,6 +11,7 @@ from fastapi import Body, Depends, FastAPI
 from sqlalchemy.exc import SQLAlchemyError
 
 import base_de_datos
+import cuota
 from errores import CVError
 from repositorio import MAXIMO_EVITAR, RepositorioDeUsuaria
 
@@ -24,6 +25,9 @@ _TEXTOS = {"nombre_cv": ("nombre_cv", 200), "email_cv": ("email_cv", 254), "tele
            "cv_master_url": ("cv_master_url", 2000), "cv_master_url_es": ("cv_master_url_es", 2000)}
 _URLS = ("linkedin", "cv_master_url", "cv_master_url_es")
 _CAMPOS = (*_TEXTOS, "evitar", "activo")
+# The server reads these files with the OWNER's Google credentials, so only an owner account may
+# name one (anyone may clear it). Everybody else uploads her master: POST /cv.
+_ENLACES_A_DRIVE = ("cv_master_url", "cv_master_url_es")
 
 
 def _es_url(valor: str) -> bool:
@@ -123,5 +127,8 @@ def registrar(app: FastAPI, autenticar) -> None:
     @app.patch("/cuenta/ficha")
     def editar(cambios: dict = Body(...), user=Depends(autenticar)):
         limpios = _validar(cambios)
+        for campo in _ENLACES_A_DRIVE:
+            if limpios.get(campo) and not cuota.es_exenta(user[0].email):
+                raise CVError(400, f"{campo}: tu cuenta no puede enlazar ficheros de Drive; sube tu CV")
         _con_repo(user[1], lambda repo: _guardar(repo, limpios))
         return {"ok": True, "campos": sorted(limpios)}
