@@ -94,11 +94,11 @@ def test_documents_can_be_added_to_a_row_without_an_application(cliente, dos, bd
 
 
 @pytest.mark.parametrize("cambios", [
-    {}, {"fechaEnvio": "2026-01-01"}, {"idioma": "es"}, {"usuario_id": "x"}, {"correcciones": "x"},
+    {}, {"creada": "2026-01-01"}, {"id": "x"}, {"usuario_id": "x"}, {"correcciones": "x"},
     {"notas": "ok", "intento_envio": "x"}, {"empresa": " "}, {"modalidad": "Luna"}, {"seguimiento": "mañana"},
     {"fechaPublicacion": "2026-02-30"}, {"emailEmpresa": "no-es-email"}, {"cv": "javascript:alert(1)"},
     {"enlace": "ftp://x"}, {"verificada": "si"}, {"notas": True}, {"notas": None}, {"notas": "x" * 20001},
-    {"estado": False},
+    {"estado": False}, {"fechaEnvio": "ayer"}, {"encaje": "1"},
 ])
 @pytest.mark.bd
 def test_anything_outside_the_whitelist_or_malformed_is_400_and_writes_nothing(cliente, dos, bd, cambios):
