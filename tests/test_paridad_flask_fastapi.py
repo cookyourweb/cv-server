@@ -29,6 +29,8 @@ SOLO_EN_FASTAPI = {
     ("GET", "/candidaturas"),
     ("GET", "/candidaturas/eliminadas"),
     ("GET", "/opciones"),
+    ("GET", "/cuenta/ficha"),  # D35
+    ("PATCH", "/cuenta/ficha"),
     ("PATCH", "/candidaturas/{fila_id}"),  # F1-8b
     ("POST", "/candidaturas/eliminar"),
     ("POST", "/candidaturas/restaurar"),

@@ -248,3 +248,8 @@ def test_a_missing_variable_is_named_and_nothing_is_read(falta, monkeypatch, cap
     monkeypatch.setattr(migrar, "leer_notion", _falla)
     assert migrar.main(["--aplicar", "--veronica-email", "vero@example.com"]) == 1
     assert falta in capsys.readouterr().err
+
+
+def test_only_the_profiles_can_be_copied_again():
+    args = migrar._argumentos(["--aplicar", "--solo-perfiles", "--veronica-email", "me@example.com"])
+    assert args.solo_perfiles is True
