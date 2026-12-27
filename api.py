@@ -83,7 +83,7 @@ def _poner_cors(request: Request, respuesta: Response) -> Response:
         respuesta.headers["Access-Control-Allow-Origin"] = origen
         respuesta.headers["Vary"] = "Origin"
         if request.method == "OPTIONS":
-            respuesta.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
+            respuesta.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
             respuesta.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type"
     return respuesta
 

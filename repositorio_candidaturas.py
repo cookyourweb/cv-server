@@ -19,6 +19,7 @@ import transiciones
 EDITABLES = ("notas", "fase", "seguimiento", "fecha_entrevista", "formato_tecnico",
              "palabras_clave", "verificada", "link_prep")
 _CANDIDATURA = ("via_envio", "modo_contratacion", "fecha_envio", "email_enviado")
+_DOCUMENTO = ("link_drive", "nombre", "texto", "aviso_autonoma")
 _FILA = ("SELECT ou.*, o.url_normalizada, o.url, o.empresa, o.puesto "
          "FROM ofertas_usuaria ou JOIN ofertas o ON o.id = ou.oferta_id WHERE ou.usuario_id = :u ")
 # The list also carries what the panel shows: catalogue fields, application, documents and the
@@ -198,6 +199,26 @@ class RepositorioCandidaturas:
             "UPDATE ofertas_usuaria SET actualizado_en = now(){sets} "
             "WHERE usuario_id = :u AND id = :i RETURNING id".format(sets=sets)), {"u": self._u, "i": fid, **campos}).first()
         return None if registro is None else self.leer(fid)
+
+    def corregir(self, fila_id, correcciones: dict) -> None:
+        """Merge her catalogue corrections over the earlier ones (D6) and note that the row changed."""
+        self._c.execute(text(
+            "UPDATE ofertas_usuaria SET correcciones = correcciones || CAST(:c AS jsonb), actualizado_en = now() "
+            "WHERE usuario_id = :u AND id = :i"),
+            {"u": self._u, "i": _uuid(fila_id), "c": json.dumps(correcciones, ensure_ascii=False)})
+
+    def editar_documento(self, candidatura: str, tipo: str, **campos) -> None:
+        """Write ONLY the given columns of her CV or letter, creating it if missing."""
+        intrusos = set(campos) - set(_DOCUMENTO)
+        if intrusos:
+            raise ValueError(f"unknown fields: {sorted(intrusos)}")
+        columnas = "".join(f", {k}" for k in campos)
+        valores = "".join(f", :{k}" for k in campos)
+        cambios = ", ".join(f"{k} = EXCLUDED.{k}" for k in campos)
+        self._c.execute(text(
+            f"INSERT INTO documentos (usuario_id, candidatura_id, tipo{columnas}) VALUES (:u, :c, :t{valores}) "
+            f"ON CONFLICT (candidatura_id, tipo) DO UPDATE SET {cambios} WHERE documentos.usuario_id = :u"),
+            {"u": self._u, "c": candidatura, "t": tipo, **campos})
 
     @staticmethod
     def _sets(campos: dict) -> str:

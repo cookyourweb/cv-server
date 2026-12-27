@@ -149,7 +149,7 @@ def test_preflight_de_yo_para_origen_permitido(cliente, con_cors):
     r = cliente.options("/yo", headers={"Origin": PANEL, "Access-Control-Request-Method": "GET"})
     assert r.status_code in (200, 204)
     assert r.headers["Access-Control-Allow-Origin"] == PANEL
-    assert r.headers["Access-Control-Allow-Methods"] == "GET, POST, PUT, DELETE, OPTIONS"
+    assert r.headers["Access-Control-Allow-Methods"] == "GET, POST, PUT, PATCH, DELETE, OPTIONS"
     assert r.headers["Access-Control-Allow-Headers"] == "Authorization, Content-Type"
 
 
