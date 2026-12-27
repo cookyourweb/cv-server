@@ -30,6 +30,8 @@ SOLO_EN_FASTAPI = {
     ("GET", "/candidaturas/eliminadas"),
     ("GET", "/opciones"),
     ("PATCH", "/candidaturas/{fila_id}"),  # F1-8b
+    ("POST", "/candidaturas/eliminar"),
+    ("POST", "/candidaturas/restaurar"),
     # Machine API (F1-6a, D10): FastAPI only.
     ("GET", "/maquina/salud"),
     ("GET", "/maquina/ofertas/{id_opaco}"),

@@ -269,7 +269,7 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 
 **Cubre**: R25 (escritura), R36 (panel usa la misma tabla de transiciones).
 
-- [ ] 8b.1 **Tests primero** (hecho para `PATCH`; `eliminar`/`restaurar` en el PR 2): `PATCH /candidaturas/{id}` (lista blanca de campos, `correcciones`); cambiar estado usa la tabla de transiciones; `POST /candidaturas/eliminar` inserta en `huellas_eliminadas`; `restaurar` recrea; id ajeno → mismo 404.
+- [x] 8b.1 **Tests primero**: `PATCH /candidaturas/{id}` (lista blanca de campos, `correcciones`); cambiar estado usa la tabla de transiciones; `POST /candidaturas/eliminar` inserta en `huellas_eliminadas`; `restaurar` recrea; id ajeno → mismo 404.
 - [ ] 8b.2 Implementar → VERDE; panel Angular edita/elimina/restaura por API y se borra `desde-notion.ts`, `puente.py`, `/local/acciones.json`.
 - [x] 8b.3 **Mutación**: PATCH sin comprobar dueña → test rojo.
 

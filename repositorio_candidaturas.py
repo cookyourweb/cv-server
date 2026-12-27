@@ -228,26 +228,67 @@ class RepositorioCandidaturas:
         return "".join(f", {k} = :{k}" for k in campos)
 
     def eliminar(self, fila_id) -> bool:
-        """Borra la fila personal y deja la huella (con una copia para `restaurar`)."""
+        """Borra la fila personal y deja la huella, con una copia para `restaurar` de la fila y de
+        todo lo que el borrado arrastra: candidatura, documentos, eventos y paginas de Notion."""
         fid = _uuid(fila_id)
         if fid is None:
             return False
+        # The subqueries read what was there BEFORE the statement: the cascade runs at its end.
         return self._c.execute(text(
             "WITH borrada AS (DELETE FROM ofertas_usuaria ou USING ofertas o "
             "WHERE ou.usuario_id = :u AND ou.id = :i AND o.id = ou.oferta_id "
-            "RETURNING ou.usuario_id, o.url_normalizada, to_jsonb(ou) AS copia) "
+            "RETURNING ou.usuario_id, o.url_normalizada, to_jsonb(ou) || jsonb_build_object("
+            "'_candidaturas', (SELECT COALESCE(jsonb_agg(to_jsonb(ca)), '[]') FROM candidaturas ca "
+            "WHERE ca.usuario_id = :u AND ca.oferta_usuaria_id = ou.id), "
+            "'_documentos', (SELECT COALESCE(jsonb_agg(to_jsonb(d)), '[]') FROM documentos d "
+            "JOIN candidaturas ca ON ca.id = d.candidatura_id AND ca.usuario_id = :u "
+            "WHERE d.usuario_id = :u AND ca.oferta_usuaria_id = ou.id), "
+            "'_eventos', (SELECT COALESCE(jsonb_agg(to_jsonb(e)), '[]') FROM eventos e "
+            "JOIN candidaturas ca ON ca.id = e.candidatura_id AND ca.usuario_id = :u "
+            "WHERE e.usuario_id = :u AND ca.oferta_usuaria_id = ou.id), "
+            "'_paginas', (SELECT COALESCE(jsonb_agg(n.notion_page_id), '[]') FROM ofertas_notion n "
+            "WHERE n.usuario_id = :u AND n.oferta_usuaria_id = ou.id)) AS copia) "
             "INSERT INTO huellas_eliminadas (usuario_id, url_normalizada, copia) "
             "SELECT usuario_id, url_normalizada, copia FROM borrada "
             "ON CONFLICT (usuario_id, url_normalizada) DO UPDATE SET copia = EXCLUDED.copia, eliminada_en = now() "
             "RETURNING 1"), {"u": self._u, "i": fid}).first() is not None
 
+    def huella_de(self, fila_id) -> str | None:
+        """The footprint that holds this deleted row, or None. Footprints imported from Notion hold
+        no row (no `oferta_id`), so they cannot be restored."""
+        fid = _uuid(fila_id)
+        if fid is None:
+            return None
+        return self._c.execute(text(
+            "SELECT url_normalizada FROM huellas_eliminadas "
+            "WHERE usuario_id = :u AND copia->>'id' = :i AND copia->>'oferta_id' IS NOT NULL"),
+            {"u": self._u, "i": fid}).scalar_one_or_none()
+
     def restaurar(self, url_normalizada: str) -> str | None:
-        """Recrea la fila eliminada (mismo id) y levanta la huella. `None` si no hay huella suya."""
-        nueva = self._c.execute(text(
-            "WITH h AS (DELETE FROM huellas_eliminadas WHERE usuario_id = :u AND url_normalizada = :l RETURNING copia) "
-            "INSERT INTO ofertas_usuaria SELECT (jsonb_populate_record(NULL::ofertas_usuaria, copia)).* FROM h "
-            "RETURNING id"), {"u": self._u, "l": url_normalizada}).scalar_one_or_none()
-        return None if nueva is None else str(nueva)
+        """Recrea la fila eliminada (mismo id) con lo que colgaba de ella y levanta la huella.
+        `None` si no hay huella suya."""
+        copia = self._c.execute(text(
+            "DELETE FROM huellas_eliminadas WHERE usuario_id = :u AND url_normalizada = :l RETURNING copia"),
+            {"u": self._u, "l": url_normalizada}).scalar_one_or_none()
+        if copia is None:
+            return None
+        nueva = str(self._c.execute(text(
+            "INSERT INTO ofertas_usuaria SELECT r.* FROM jsonb_populate_record(NULL::ofertas_usuaria, "
+            "CAST(:c AS jsonb)) r WHERE r.usuario_id = :u RETURNING id"),
+            {"u": self._u, "c": json.dumps(copia)}).scalar_one())
+        for sentencia, clave in (  # parents before children
+                ("INSERT INTO candidaturas SELECT r.* FROM jsonb_populate_recordset(NULL::candidaturas, "
+                 "CAST(:c AS jsonb)) r WHERE r.usuario_id = :u", "_candidaturas"),
+                ("INSERT INTO documentos SELECT r.* FROM jsonb_populate_recordset(NULL::documentos, "
+                 "CAST(:c AS jsonb)) r WHERE r.usuario_id = :u", "_documentos"),
+                ("INSERT INTO eventos SELECT r.* FROM jsonb_populate_recordset(NULL::eventos, "
+                 "CAST(:c AS jsonb)) r WHERE r.usuario_id = :u", "_eventos")):
+            self._c.execute(text(sentencia), {"u": self._u, "c": json.dumps(copia.get(clave, []))})
+        self._c.execute(text(  # deleting left a tombstone (D21): point it back at her row
+            "UPDATE ofertas_notion SET usuario_id = :u, oferta_usuaria_id = :i WHERE notion_page_id = ANY(:p) "
+            "AND usuario_id IS NULL AND oferta_usuaria_id IS NULL AND NOT ambigua"),
+            {"u": self._u, "i": nueva, "p": copia.get("_paginas", [])})
+        return nueva
 
     def registrar_candidatura(self, fila_id, **datos) -> str | None:
         """Crea (o actualiza) la candidatura de una fila PROPIA. `None` si la fila no es suya."""

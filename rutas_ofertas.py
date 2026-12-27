@@ -12,6 +12,8 @@ import re
 from datetime import date
 
 from fastapi import Body, Depends, FastAPI
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import SQLAlchemyError
 
 import base_de_datos
@@ -57,6 +59,12 @@ _ENLACES = ("enlace", "cv", "prep")
 _FECHA = re.compile(r"\d{4}-\d{2}-\d{2}")
 _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 MAXIMO_TEXTO = 20_000
+MAXIMO_IDS = 500
+
+
+class CuerpoIds(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ids: list[str] = Field(min_length=1, max_length=MAXIMO_IDS)
 
 
 def _valor(campo: str, valor):
@@ -132,6 +140,15 @@ def _guardar(repo: RepositorioCandidaturas, fila_id: str, cambios: dict) -> None
             repo.editar_documento(candidatura_id, tipo, **columnas)
 
 
+def _eliminar(repo: RepositorioCandidaturas, fila_id: str) -> bool:
+    return repo.eliminar(fila_id)
+
+
+def _restaurar(repo: RepositorioCandidaturas, fila_id: str) -> bool:
+    huella = repo.huella_de(fila_id)
+    return huella is not None and repo.restaurar(huella) is not None
+
+
 def _registro(fila: dict) -> dict:
     """One row as the panel record. Her corrections win over the shared catalogue (D6), and the
     day it really reached the company wins over the application date."""
@@ -184,3 +201,24 @@ def registrar(app: FastAPI, autenticar) -> None:
         limpios = _validar(cambios)
         _con_repo(user[1], lambda repo: _guardar(repo, fila_id, limpios))
         return {"ok": True, "campos": sorted(limpios)}
+
+    def _en_lote(usuario_id, ids: list[str], accion) -> JSONResponse:
+        """`accion` on each id: 200 all done, 207 some, 404 none. Someone else's id and a missing
+        one are reported alike."""
+        def _todas(repo):
+            return {i: accion(repo, i) for i in dict.fromkeys(ids)}
+
+        resultados = _con_repo(usuario_id, _todas)
+        hechas = [i for i, hecha in resultados.items() if hecha]
+        if not hechas:
+            raise CVError(404, "no existe")
+        fallidas = [{"id": i, "error": 404} for i, hecha in resultados.items() if not hecha]
+        return JSONResponse({"hechas": hechas, "fallidas": fallidas}, status_code=207 if fallidas else 200)
+
+    @app.post("/candidaturas/eliminar")
+    def eliminar(cuerpo: CuerpoIds, user=Depends(autenticar)):
+        return _en_lote(user[1], cuerpo.ids, _eliminar)
+
+    @app.post("/candidaturas/restaurar")
+    def restaurar(cuerpo: CuerpoIds, user=Depends(autenticar)):
+        return _en_lote(user[1], cuerpo.ids, _restaurar)
