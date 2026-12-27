@@ -162,10 +162,24 @@ def _registro(fila: dict) -> dict:
     return registro
 
 
+def _colgado(copia: dict) -> dict:
+    """What hung from a deleted row, with the column names of `listar`."""
+    datos = {}
+    for candidatura in copia.get("_candidaturas", []):
+        datos.update({k: candidatura[k] for k in ("via_envio", "modo_contratacion", "fecha_envio", "email_enviado")})
+    for documento in copia.get("_documentos", []):
+        if documento["tipo"] == "cv":
+            datos.update(cv=documento["link_drive"], cv_usado=documento["nombre"])
+        else:
+            datos.update(carta=documento["texto"], aviso_autonoma=documento["aviso_autonoma"])
+    enviado = [e["fecha"] for e in copia.get("_eventos", []) if e["tipo"] == "enviado_empresa"]
+    return {**datos, "enviado_empresa": max(enviado, default=None)}
+
+
 def _eliminada(huella: dict) -> dict:
     copia = huella["copia"]
     # A row deleted here stores its columns; one imported from Notion is already a panel record.
-    registro = _registro({**huella, **copia}) if "oferta_id" in copia else copia
+    registro = _registro({**huella, **copia, **_colgado(copia)}) if "oferta_id" in copia else copia
     return {"cuando": huella["eliminada_en"].isoformat(), "registro": registro}
 
 

@@ -103,3 +103,12 @@ def test_a_footprint_imported_from_notion_cannot_be_restored_and_stays(cliente, 
                     "VALUES (:u, 'vieja.test/x', '{\"id\": \"viejo\", \"empresa\": \"Vieja\"}')"), {"u": dos["a"]["uid"]})
     assert _post(cliente, "restaurar", dos["a"], "viejo").status_code == 404
     assert "vieja.test/x" in _huellas(bd, dos["a"]["uid"])
+
+
+@pytest.mark.bd
+def test_the_deleted_list_shows_the_record_as_it_was(cliente, dos):
+    """The panel puts this record back in the table on restore: nothing may be missing."""
+    [antes] = cliente.get("/candidaturas", headers=dos["a"]["auth"]).json()
+    _post(cliente, "eliminar", dos["a"], dos["a"]["fila"])
+    registros = [e["registro"] for e in cliente.get("/candidaturas/eliminadas", headers=dos["a"]["auth"]).json()]
+    assert antes in registros
