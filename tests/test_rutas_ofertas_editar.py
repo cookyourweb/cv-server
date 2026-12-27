@@ -146,3 +146,9 @@ def test_someone_elses_id_is_the_same_404_as_a_missing_one(cliente, dos, bd, cam
     malformada = _patch(cliente, dos["a"], cambios, fila="0" * 8)
     assert {(r.status_code, r.text) for r in (ajena, inexistente, malformada)} == {(404, ajena.text)}
     assert _foto(bd, dos["b"]["uid"]) == antes
+
+
+@pytest.mark.bd
+def test_the_panel_way_of_saying_unknown_modality_clears_it(cliente, dos):
+    assert _patch(cliente, dos["a"], {"modalidad": "Sin confirmar"}).status_code == 200
+    assert "modalidad" not in _registro(cliente, dos["a"])

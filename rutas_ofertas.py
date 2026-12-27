@@ -68,6 +68,8 @@ def _valor(campo: str, valor):
     if not isinstance(valor, str) or len(valor) > MAXIMO_TEXTO:
         raise CVError(400, f"{campo}: tiene que ser un texto de hasta {MAXIMO_TEXTO} caracteres")
     texto = valor.strip()
+    if campo == "modalidad" and texto == "Sin confirmar":  # the panel's name for no modality
+        return ""
     if not texto:
         if campo in ("empresa", "estado"):
             raise CVError(400, f"{campo}: no puede quedar vacío")
