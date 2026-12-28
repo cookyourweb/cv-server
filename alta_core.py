@@ -7,6 +7,7 @@ Ver docs/ADR-001 y docs/plan-core-extraction-7-endpoints.md.
 import logging
 
 import base_de_datos
+import cv_de_drive
 import extraccion
 import llm
 import propuestas
@@ -110,10 +111,12 @@ def _manual(motivo: str) -> dict:
 
 
 @base_de_datos.errores_como_503("/extraccion")
-def extraer_perfil_core(usuario_id) -> dict:
+def extraer_perfil_core(usuario_id, email: str, buscar_usuario, resolver_master) -> dict:
     """Extracción owner-paid del perfil. Devuelve dict con estado manual/propuesta.
 
-    Lanza CVError en errores de servicio/BD. Preserva el orden y la reserva de cuota.
+    The CV is her latest upload; without one, her own Drive master when her account may link
+    Drive (cv_de_drive, D37). Lanza CVError en errores de servicio/BD. Preserva el orden y la
+    reserva de cuota.
     """
     if usuario_id is None or not base_de_datos.configurada():
         raise CVError(503, "servicio no disponible")
@@ -125,24 +128,36 @@ def extraer_perfil_core(usuario_id) -> dict:
         if not repo.tiene_consentimiento("enviar_cv_a_ia"):
             raise CVError(403, "consentimiento necesario")
         guardado = repo.cv_mas_reciente()
-    if guardado is None:
-        raise CVError(404, "no encontrado")
+    try:
+        perfil = None
+        if guardado is None:
+            perfil = cv_de_drive.perfil_con_master(usuario_id, email, buscar_usuario)
+            if perfil is None:
+                raise CVError(404, "no encontrado")
 
-    if not llm.clave_de_extraccion_configurada():
-        return _manual("indisponible")
+        if not llm.clave_de_extraccion_configurada():
+            return _manual("indisponible")
+
+        # Drive is read before reserving: a failed read writes nothing in the ledger.
+        texto = None if perfil is None else cv_de_drive.leer_texto(perfil, resolver_master)
+    except cv_de_drive.MasterNoDisponible:
+        return _manual("cv_no_disponible")
 
     modelo = llm.CV_MODEL
-    reserva = extraccion.reservar(usuario_id, propuestas.largo_del_prompt(guardado.caracteres), modelo=modelo)
+    caracteres = guardado.caracteres if texto is None else len(texto)
+    reserva = extraccion.reservar(usuario_id, propuestas.largo_del_prompt(caracteres), modelo=modelo)
     if isinstance(reserva, extraccion.Rechazo):
         return _manual(reserva.motivo)
 
     cerrada = False
     try:
-        try:
-            texto = descifrar(guardado.clave_version, guardado.nonce, guardado.cifrado, usuario_id, guardado.idioma)
-        except ErrorDeCifrado as error:
-            registrar_fallo(logger, "cv decryption unavailable", error)
-            raise CVError(503, "servicio no disponible")
+        if guardado is not None:
+            try:
+                texto = descifrar(guardado.clave_version, guardado.nonce, guardado.cifrado, usuario_id,
+                                  guardado.idioma)
+            except ErrorDeCifrado as error:
+                registrar_fallo(logger, "cv decryption unavailable", error)
+                raise CVError(503, "servicio no disponible")
         try:
             respuesta = llm.call_llm_extraccion(propuestas.construir_prompt(texto), model=modelo)
         except Exception as error:
@@ -161,5 +176,6 @@ def extraer_perfil_core(usuario_id) -> dict:
             extraccion.marcar_fallida(reserva.id)
     if not encontradas:
         return _manual("indisponible")
-    return {"estado": "propuesta", "propuestas": encontradas}
+    return {"estado": "propuesta", "propuestas": encontradas,
+            "fuente": "drive" if guardado is None else "subido"}
 

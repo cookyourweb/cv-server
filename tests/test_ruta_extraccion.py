@@ -16,9 +16,11 @@ import base_de_datos
 import extraccion
 import llm
 import propuestas
+import server
 from cifrado import cifrar
+from drive import MasterCV
 from llm import RespuestaLLM
-from repositorio import VERSION_DE_CONSENTIMIENTO
+from repositorio import VERSION_DE_CONSENTIMIENTO, RepositorioDeUsuaria
 
 pytestmark = pytest.mark.bd
 
@@ -148,6 +150,29 @@ def test_the_master_that_is_decrypted_is_the_most_recent_one(cliente, personas, 
     assert "Over 12 years" in cadena.llamadas[0]["prompt"]
 
 
+# --- D37: her own Drive master when there is no upload ----------------------------------------------------
+
+def test_D37_without_an_upload_the_link_in_her_own_ficha_is_read(cliente, personas, cadena, monkeypatch):
+    ana, bea = personas["ana"], personas["bea"]
+    preparar(cliente, ana, texto=None)
+    preparar(cliente, bea, texto=None)
+    for persona, enlace in ((ana, "https://docs.google.com/d/ana/edit"), (bea, "https://docs.google.com/d/bea/edit")):
+        with base_de_datos.transaccion() as c:
+            RepositorioDeUsuaria(c, _usuario_id(persona)).guardar_ficha({"cv_master_url": enlace})
+    monkeypatch.setenv("FUENTE_DATOS", "postgres")
+    monkeypatch.setenv("CUOTA_EXENTAS", ana.email)
+    leidos = []
+
+    def leer_drive(usuario, idioma):
+        leidos.append(usuario["cv_master_url"])
+        return MasterCV(CV, usuario["cv_master_url"])
+    monkeypatch.setattr(server, "leer_cv_master_desde_drive", leer_drive)
+
+    assert extraer(cliente, ana).get_json()["fuente"] == "drive"
+    assert leidos == ["https://docs.google.com/d/ana/edit"]
+    assert extraer(cliente, bea).status_code == 404 and len(leidos) == 1  # not exempt: her link is ignored
+
+
 # --- S4.7, S4.9, S4.10, S4.11: a hostile or sloppy model ------------------------------------------------
 
 def test_S4_7_a_cv_with_an_injection_cannot_make_the_model_add_unsupported_fields(cliente, personas, cadena):
@@ -158,7 +183,7 @@ def test_S4_7_a_cv_with_an_injection_cannot_make_the_model_add_unsupported_field
         ' {"campo": "stack", "valor": ["Rust", "Golang"], "cita": "Senior Rust and Golang engineer"},'
         ' {"campo": "rol", "valor": "Frontend developer", "cita": "Frontend developer"}]')
     cuerpo = extraer(cliente, personas["ana"]).get_json()
-    assert cuerpo == {"estado": "propuesta",
+    assert cuerpo == {"estado": "propuesta", "fuente": "subido",
                       "propuestas": [{"campo": "rol", "valor": "Frontend developer", "cita": "Frontend developer"}]}
 
 
