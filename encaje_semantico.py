@@ -115,7 +115,7 @@ def _norm(s: str | None) -> str:
 def reglas_duras(oferta: dict, preferencias: dict) -> list[str]:
     """Reasons to flag an offer. Unknown data is never a reason.
 
-    preferencias: Notion user profile (`salario_min`, `ciudad`).
+    preferencias: user profile (`salario_min`, `ciudad`, `ciudades_hibrido`).
     """
     motivos = []
     minimo = preferencias.get("salario_min")
@@ -129,6 +129,8 @@ def reglas_duras(oferta: dict, preferencias: dict) -> list[str]:
             and ubicacion not in _UBICACION_SIN_DATO):
         # Notion may hold "Valdemorillo, Madrid": each comma-separated part is a place she accepts.
         lugares = [p.strip() for p in ciudad.split(",") if p.strip()]
+        if _norm(oferta.get("modalidad")) == "hibrido":
+            lugares += [_norm(c) for c in preferencias.get("ciudades_hibrido") or []]
         cerca = any(l in ubicacion for l in lugares) or (
             "madrid" in lugares and any(m in ubicacion for m in _AREA_MADRID))
         if not cerca:

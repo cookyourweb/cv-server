@@ -71,6 +71,18 @@ def test_both_adapters_answer_the_same_profile(bd):  # noqa: F811
     assert _neon(email)["user_id"] == uid
 
 
+def test_both_adapters_split_the_city_out_of_the_modality(bd):  # noqa: F811
+    uid, email = _cuenta(bd)
+    pagina = _pagina(email, modalidad=["Remoto", "Híbrido Madrid", "Híbrido BCN"])
+    primero = migrar.copiar_perfiles(bd, [_pagina(email, modalidad=["Remoto"])])
+    reparado = migrar.copiar_perfiles(bd, [pagina])
+    perfil = RepositorioDeUsuaria(bd, uid).obtener_perfil()
+    assert (perfil["modalidad"], perfil["ciudades_hibrido"]) == (["remoto", "hibrido"], ["Madrid", "Barcelona"])
+    assert _sin_ids(_neon(email)) == _sin_ids(_de_notion(pagina))
+    assert uid in primero["cambios"] and reparado["cambios"] == {uid: ["ciudades_hibrido", "modalidad"]}
+    assert migrar.copiar_perfiles(bd, [pagina])["cambios"] == {}
+
+
 def test_both_adapters_answer_the_same_for_scoring(bd, monkeypatch):  # noqa: F811
     uid, email = _cuenta(bd)
     pagina = _pagina(email)

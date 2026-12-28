@@ -406,7 +406,7 @@ _FICHA = {"nombre_cv": ("nombre", 200), "email_cv": ("email_cv", 254), "telefono
           "cv_master_file_id": ("cv_master_file_id", 200)}
 # `perfil` column -> name in the report
 _BUSQUEDA = {"rol": "rol", "stack": "stack", "modalidad": "modalidad", "ubicacion": "ciudad",
-             "salario_min": "salario_min", "evitar": "evitar"}
+             "salario_min": "salario_min", "evitar": "evitar", "ciudades_hibrido": "ciudades_hibrido"}
 
 
 def _activa(pagina) -> bool:
@@ -418,10 +418,10 @@ def _de_la_pagina(pagina) -> tuple[dict, dict]:
     """(contact data, search preferences) of one Notion user page, read as the live adapter does."""
     perfil = notion._perfil_de_pagina(pagina)
     ficha = {columna: (perfil[clave] or "").strip()[:tope] for columna, (clave, tope) in _FICHA.items()}
-    modalidad = [m.strip().lower().replace("í", "i") for m in perfil["modalidad"]]
     busqueda = {
         "rol": perfil["rol"].strip(), "stack": perfil["stack"],
-        "modalidad": [m for m in dict.fromkeys(modalidad) if m in ("remoto", "hibrido", "presencial")],
+        "modalidad": [m.lower() for m in perfil["modalidad"]],
+        "ciudades_hibrido": perfil["ciudades_hibrido"],
         "ubicacion": perfil["ciudad"].strip(),
         "salario_min": max(int(perfil["salario_min"]), 0),
         "evitar": notion._texto_rico(pagina.get("properties", {}).get("Evitar")).strip()[:MAXIMO_EVITAR]}
@@ -457,6 +457,7 @@ def copiar_perfiles(c, paginas_usuarias) -> dict:
     contact data mirrors it (clearing included) and a search preference is overwritten, but an
     empty one never erases what she typed in the panel's sign-up. Only what differs is written,
     so a second run changes nothing. Returns the report: field names, never values."""
+    paginas_usuarias = list(paginas_usuarias)
     perfiles, sin_cuenta, alias = perfiles_de(paginas_usuarias, lambda e: usuarias.id_por_emails(e, c))
     cambios = {}
     for usuario_id, (ficha, busqueda, activo) in perfiles.items():
@@ -482,7 +483,14 @@ def copiar_perfiles(c, paginas_usuarias) -> dict:
             nombres += [_BUSQUEDA[k] for k in columnas if k in _BUSQUEDA]
         if nombres:
             cambios[usuario_id] = sorted(nombres)
-    return {"cambios": cambios, "sin_cuenta": sin_cuenta, "alias_sin_cuenta": alias}
+    sin_reconocer = {}
+    for pagina in paginas_usuarias:
+        if notion.separar_modalidad(notion._opciones_de_modalidad(pagina))[2]:
+            cuenta = usuarias.id_por_emails(notion.emails_de_usuario(pagina.get("properties", {})), c)
+            if cuenta:
+                sin_reconocer[str(cuenta)] = ["modalidad"]
+    return {"cambios": cambios, "sin_cuenta": sin_cuenta, "alias_sin_cuenta": alias,
+            "sin_reconocer": sin_reconocer}
 
 
 def migrar(c, paginas_ofertas, paginas_usuarias, *, veronica_email: str, eliminadas=()) -> dict:
