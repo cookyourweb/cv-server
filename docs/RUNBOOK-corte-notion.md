@@ -16,7 +16,9 @@ Todo esto, o no hay corte:
 - [ ] cv-server #106, #107 y #108 están fusionados **y desplegados**.
 - [ ] panel-empleo #9 (borrador) está listo. NO se fusiona todavía: entra en el paso 7.
 - [ ] **Bloqueo:** los datos del perfil ya están en Neon: `cv_master_url`, teléfono, LinkedIn,
-      `email_cv`, texto de perfil y `Evitar`. Se hace con «Perfil de las usuarias», abajo.
+      `email_cv`, texto de perfil y `Evitar`. Se hace con «Perfil de las usuarias», abajo (hecho el
+      28-dic).
+- [x] El test inestable del panel está arreglado (cv-server #114).
 - [ ] F1-9 está fusionado y el ensayo sobre una rama de Neon (tarea 9.5), con la vuelta atrás
       incluida, salió bien.
 - [ ] T-7 (V): `pg_dump` guardado fuera de Neon, rama `pre-0011` y `alembic current` en
@@ -33,8 +35,15 @@ python scripts/migrar_notion.py --simulacro --veronica-email TU_EMAIL --eliminad
 ## Perfil de las usuarias (antes del corte, una vez por base)
 
 Migración `0013_ficha_usuaria` y copia solo de perfiles (D35). Primero en una rama de Neon y
-después en producción. La migración va **antes** de desplegar el código: es solo aditiva, y el
-código nuevo ya usa la tabla (baja de cuenta y `/cuenta/ficha`).
+después en producción.
+
+**Regla de migraciones.** El Start Command de Render es `alembic upgrade head && uvicorn ...`:
+desplegar `main` aplica las migraciones pendientes.
+
+- **Rama** de Neon: se puede lanzar `alembic` a mano, para ensayar.
+- **Producción**: nunca se lanza `alembic` a mano. Se despliega, el despliegue migra y después se
+  comprueba en solo lectura. Una migración aplicada antes que el código que la conoce tumba el
+  siguiente arranque en frío con «Can't locate revision» (pasó el 23-dic).
 
 Se ejecuta desde una copia limpia de `main`, con el entorno virtual de cv-server:
 
@@ -61,28 +70,57 @@ python scripts/migrar_notion.py --aplicar --solo-perfiles --veronica-email TU_EM
 
 **Comprobación:** `alembic current` dice `0013_ficha_usuaria`. El informe del simulacro lista en
 `cambios` los campos que se van a escribir por cuenta (revisar los de búsqueda: `rol`, `stack`,
-`ciudad`, `modalidad`, `salario_min`, `evitar` pisan lo que hubiera en `perfil`), `sin_cuenta`
-vacío o esperado y `alias_sin_cuenta` en 0. La segunda `--aplicar` devuelve `"cambios": {}`.
+`ciudad`, `modalidad`, `ciudades_hibrido`, `salario_min`, `evitar` pisan lo que hubiera en
+`perfil`), `sin_cuenta` vacío o esperado y `alias_sin_cuenta` en 0. La segunda `--aplicar`
+devuelve `"cambios": {}`.
 
-**Si falla:** no seguir a producción. La copia es una sola transacción y la migración se deshace
-con `alembic downgrade 0012_ofertas_notion_lapida`.
+«Híbrido <Ciudad>» en Notion se guarda como `modalidad` `hibrido` más la ciudad en
+`ciudades_hibrido` (BCN pasa a Barcelona). Comprobarlo en solo lectura (editor SQL de Neon):
 
-Después, en **producción** (mismo terminal):
+```sql
+SELECT usuario_id, modalidad, ciudades_hibrido FROM perfil;
+```
+
+`evitar` solo baja la puntuación: cv-server no quita ninguna oferta por él (D36).
+
+**Si falla:** no seguir a producción. La copia es una sola transacción y, en la rama, la
+migración se deshace con `alembic downgrade 0012_ofertas_notion_lapida`.
+
+En **producción**, primero desplegar `main` en Render y comprobar en solo lectura que la versión
+es `0013_ficha_usuaria`:
+
+```sql
+SELECT version_num FROM alembic_version;
+```
+
+Después, `pg_dump` fuera de Neon y la copia (mismo terminal):
 
 ```bash
 export DATABASE_URL="$DATABASE_URL_PRODUCCION"; unset DATABASE_URL_PRODUCCION
-alembic upgrade head
-alembic current
+python scripts/migrar_notion.py --aplicar --solo-perfiles --veronica-email TU_EMAIL
 python scripts/migrar_notion.py --aplicar --solo-perfiles --veronica-email TU_EMAIL
 ```
 
-**Comprobación:** las mismas. Después, desplegar `main` en Render y quitar la copia:
+**Comprobación:** las mismas. Al terminar, quitar la copia del código:
 `cd ~ && git -C "$CV" worktree remove ~/Desktop/cv-perfil`.
 
-**Si falla:** no desplegar.
+**Si falla:** la copia se deshace entera. Si el `pg_dump` falla, no se copia. Si falla el
+despliegue o la versión no coincide, no seguir ni migrar a mano.
 
-Hasta el corte manda Notion: la copia final del paso 3 repite la copia de perfiles y pisa lo que
-se hubiera cambiado a mano en `/cuenta/ficha`. Después del corte **no** se vuelve a lanzar.
+### Lo que se hizo (27 y 28-dic)
+
+Con dos scripts que están fuera del repositorio, en `~/Desktop/copias-migracion/`. Leen los
+secretos de ficheros locales y no los imprimen. Usan una copia temporal de `origin/main`.
+
+- `ensayo-perfil.py` (rama, 27-dic): se niega a correr si la URL es la de producción, aplica las
+  migraciones en la rama y lanza `--simulacro --solo-perfiles`.
+- `aplicar-perfil.py` (producción, 28-dic): comprueba que está en `0013_ficha_usuaria`, hace
+  `pg_dump` a `neon-pre-perfil.dump` (si falla, para), lanza `--aplicar --solo-perfiles` y lo
+  repite esperando que no cambie nada. Se volvió a lanzar tras #117: cambió `modalidad` y
+  `ciudades_hibrido`, y la repetición no cambió nada.
+
+Hasta el corte manda Notion: la copia de perfiles pisa lo que se hubiera cambiado a mano en
+`/cuenta/ficha`, y se repite justo antes del corte (paso 3).
 
 ## Credenciales y variables
 
@@ -118,7 +156,15 @@ valor no queda en el historial). Nunca se pasa un secreto como argumento ni se p
 
 ## Paso 3 — Copia final
 
-**A**. La copia nunca reescribe una fila que ya existe, y Neon todavía guarda la copia del
+**A**. Primero se repite la copia de perfiles (`aplicar-perfil.py`, o sus órdenes a mano de
+«Perfil de las usuarias»): hasta el corte manda Notion y pisa lo editado a mano. La repetición
+no cambia nada. Después del corte no se vuelve a lanzar.
+
+```bash
+python scripts/migrar_notion.py --aplicar --solo-perfiles --veronica-email TU_EMAIL
+```
+
+La copia nunca reescribe una fila que ya existe, y Neon todavía guarda la copia del
 25-dic: ejecutada encima, el recuento se para en cada oferta que cambió en Notion desde
 entonces. Por eso primero se vacían las tablas de la copia (se vuelven a copiar enteras desde
 Notion y `eliminadas.json`; usuarios y CV maestros no se tocan; los perfiles se actualizan con lo
@@ -196,6 +242,12 @@ nadie hasta que pasen los 7 días y ella lo confirme.
 ofertas.
 
 **Si falla:** ir a «Vuelta atrás».
+
+## Después del corte
+
+- [ ] panel-empleo #9 está fusionado (paso 7; es del mismo día del corte).
+- [ ] **V**: en Google Cloud, cliente OAuth `panel-empleo-web`, quitar el origen de la vista
+      previa de Vercel (el 4.º origen JS, `...git-feat-candidaturas-...vercel.app`).
 
 ## Vuelta atrás
 

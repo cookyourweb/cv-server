@@ -90,3 +90,45 @@ def test_the_way_back_says_which_hand_edits_change_or_stay_behind():
     vuelta = _seccion("Vuelta atrás")
     for dato in ("fuente_no_exportada", "coma", "Fecha Envio Empresa"):
         assert dato in vuelta, dato
+
+
+def test_production_is_never_migrated_by_hand():
+    """Render starts with `alembic upgrade head && uvicorn`: a migration applied ahead of its code
+    stops the next cold start («Can't locate revision», 23-dic)."""
+    perfil = _seccion("Perfil de las usuarias")
+    rama, produccion = perfil.split("En **producción**", 1)
+    assert "alembic upgrade head" in rama
+    assert not re.search(r"^alembic (upgrade|downgrade|stamp)", produccion, re.MULTILINE)
+    for dato in ("nunca se lanza `alembic`", "el despliegue migra", "SELECT version_num FROM alembic_version",
+                 "Can't locate revision"):
+        assert dato in perfil, dato
+    assert "antes** de desplegar" not in perfil
+
+
+def test_the_profile_copy_that_was_run_is_recorded():
+    perfil = _seccion("Perfil de las usuarias")
+    for dato in ("ensayo-perfil.py", "aplicar-perfil.py", "neon-pre-perfil.dump", "0013_ficha_usuaria"):
+        assert dato in perfil, dato
+
+
+def test_the_profile_is_copied_again_right_before_the_cut():
+    paso = _pasos()[2][2]
+    assert paso.index("--solo-perfiles") < paso.index("TRUNCATE")
+    assert "Después del corte no se vuelve a lanzar" in paso
+
+
+def test_the_copied_modality_is_checked():
+    perfil = _seccion("Perfil de las usuarias")
+    for dato in ("Híbrido <Ciudad>", "SELECT usuario_id, modalidad, ciudades_hibrido FROM perfil"):
+        assert dato in perfil, dato
+
+
+def test_evitar_is_not_described_as_a_filter():
+    assert "solo baja la puntuación" in _seccion("Perfil de las usuarias")
+
+
+def test_the_cut_day_extras_are_listed():
+    assert "#114" in _seccion("Antes del corte")
+    despues = _seccion("Después del corte")
+    for dato in ("panel-empleo-web", "git-feat-candidaturas", "vercel.app"):
+        assert dato in despues, dato
