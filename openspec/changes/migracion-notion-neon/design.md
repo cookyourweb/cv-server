@@ -305,7 +305,7 @@ La petición solo trae `id`. Solución:
 
 | # | Quién | Paso | Comprobación / abortar |
 |---|---|---|---|
-| T-7 | V | `pg_dump` + rama `pre-0011`; aplicar `0011` | `alembic current` = 0011 |
+| T-7 | V | `pg_dump` + rama `pre-0011`. En producción no se lanza `alembic`: lo aplica el despliegue (Start Command) | `alembic_version` = head de `main` (solo lectura) |
 | T-1 | A | Simulacro sobre una rama nueva | Código 0 e informe revisado con V |
 | 1 | V | Pausar el workflow de n8n | No hay ejecuciones en curso |
 | 2 | V | Rama `pre-corte` + exportación de Notion | — |

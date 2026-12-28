@@ -70,7 +70,7 @@ Base: `spec.md` (R1-R42) y `design.md` (D1-D20, revisión 23-dic). Entrega en ca
 - [x] 2.5 Escribir `migraciones/versions/0011_catalogo_y_capa_usuaria.py` con el DDL del diseño (sin el índice parcial por `Aprobado`, D20) → VERDE.
 - [x] 2.6 Ampliar `tests/test_aislamiento_usuarias.py`: `TABLAS_SEMBRADAS` suma `ofertas_usuaria`, `candidaturas`, `documentos`, `eventos`, `huellas_eliminadas`; `ofertas_notion` a `FUERA_DE_ALCANCE` con test propio.
 - [x] 2.7 **Mutación**: quitar `UNIQUE (id, usuario_id)` o la FK compuesta → un test cae.
-- [x] 2.8 [VERO] Aplicar `0011` en Neon (tras 0.5) y comprobar `alembic current` = 0011. (Hecho 23-dic: «OK: 0011 aplicada».)
+- [x] 2.8 [VERO] Aplicar `0011` en Neon (tras 0.5) y comprobar `alembic current` = 0011. (Hecho 23-dic: «OK: 0011 aplicada».) ⚠ No repetir así: aplicarla a mano antes de desplegar el código tumbó el arranque; en producción migra el despliegue.
 
 **Ficheros**: `migraciones/versions/0011_*.py`, `tests/test_migracion_0011.py`, `tests/test_aislamiento_usuarias.py`. **~220 líneas.** **Verificar**: `pytest -q`; `alembic upgrade head && alembic downgrade -1` en la base de pruebas. **Vuelta atrás**: `alembic downgrade 0010` (o rama `pre-0011`); es aditiva, nada existente depende de ella.
 
@@ -319,13 +319,13 @@ master de Drive, la búsqueda sin `perfil` y el encaje sin anti-perfil.
 
 - [x] 9b.1 Tests primero (CI en rojo): migración, paridad de adaptadores, copia y `/cuenta/ficha`.
 - [x] 9b.2 Migración `0013_ficha_usuaria`, adaptador, copia (`--solo-perfiles`) y API; mutaciones.
-- [ ] 9b.3 [VERO] En una rama de Neon: `0013`, simulacro, aplicar y repetir (`cambios` vacío). Runbook, «Perfil de las usuarias».
-- [ ] 9b.4 [VERO] Lo mismo en producción y desplegar `main`.
+- [x] 9b.3 [VERO] En una rama de Neon: `0013` y simulacro (`ensayo-perfil.py`, 27-dic). Runbook, «Perfil de las usuarias».
+- [x] 9b.4 [VERO] Producción: desplegar `main` (el arranque aplica `0013`; nunca `alembic` a mano) y después `aplicar-perfil.py` (28-dic).
 - [ ] 9b.5 panel-empleo: pantalla para `GET`/`PATCH /cuenta/ficha` (sin ella solo se edita por API).
 - [x] 9b.6 «Evitar» solo puntúa (D36): fuera el filtro por subcadena, guía en el prompt del ranking y `evitar` como texto en `/cuenta/ficha`. Tests primero; mutaciones.
 - [ ] 9b.7 `buscartrabajo` (n8n): el prompt del filtro por IA dice «Coincide con lo que quiere evitar: descarta»; cambiarlo para que no descarte (D36).
 - [x] 9b.8 «Modalidad» con ciudad (28-dic, tras la copia real): «Híbrido Madrid» y «Híbrido BCN» se perdían. Se separan en `modalidad` + `ciudades_hibrido` (BCN → Barcelona) en los dos adaptadores y en la copia; el aviso «ubicacion» acepta un híbrido en esas ciudades; `sin_reconocer` nombra el campo (una ciudad presencial no tiene columna). Tests primero; mutaciones.
-- [ ] 9b.9 [VERO] Tras desplegar 9b.8: repetir la copia del perfil (`aplicar-perfil.py`).
+- [x] 9b.9 [VERO] Tras 9b.8: repetida la copia del perfil (`aplicar-perfil.py`, 28-dic). Se repite otra vez justo antes del corte y nunca después.
 
 ---
 
@@ -333,9 +333,9 @@ master de Drive, la búsqueda sin `perfil` y el encaje sin anti-perfil.
 
 **Cubre**: R29, R30, R31, R35. Precondiciones: F1-7 ≥3 días sin incidencias, F1-9 fusionado, simulacro limpio en T-1.
 
-- [ ] 10.1 [VERO] T-7: `pg_dump` + rama `pre-0011`; `alembic current` = 0011. T-1: simulacro sobre rama nueva, código 0 e informe revisado juntos.
+- [ ] 10.1 [VERO] T-7: `pg_dump` + rama `pre-0011`; `alembic_version` igual al head de `main` (solo lectura). T-1: simulacro sobre rama nueva, código 0 e informe revisado juntos.
 - [ ] 10.2 [VERO] Pausar el workflow de n8n (sin ejecuciones en curso); rama `pre-corte` + exportación de Notion.
-- [ ] 10.3 La agente ejecuta `migrar_notion.py --aplicar`. Código ≠ 0 → `TRUNCATE` de las tablas nuevas, reanudar n8n, **fin** (R29: `FUENTE_DATOS` no cambia).
+- [ ] 10.3 La agente repite la copia de perfiles (`--solo-perfiles`) y ejecuta `migrar_notion.py --aplicar`. Código ≠ 0 → `TRUNCATE` de las tablas nuevas, reanudar n8n, **fin** (R29: `FUENTE_DATOS` no cambia).
 - [ ] 10.4 [VERO]+agente: 10 fichas al azar, campo a campo.
 - [ ] 10.5 [VERO] Render: `FUENTE_DATOS=postgres`, quitar `NOTION_TOKEN`, redeploy. `/maquina/salud` → `postgres`. Apuntar la hora (corte para el exportador).
 - [ ] 10.6 [VERO] Notion: la integración queda en «Read content»; un `PATCH` de prueba → 403 (R30). Token de escritura al gestor de contraseñas 7 días.
