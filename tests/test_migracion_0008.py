@@ -64,7 +64,8 @@ def test_downgrade_to_0007_and_back_is_clean_and_touches_nothing_else(motor, url
         assert not NUEVAS & set(inspect(motor).get_table_names())
         antes = _foto_de_lo_existente(motor)
         assert antes, "at 0007 there must be existing tables to protect"
-        _alembic(command.upgrade, "head", url_de_pruebas)
+        # Up to 0008 only: later migrations may alter existing tables on purpose (0014 does).
+        _alembic(command.upgrade, "0008_mcp_oauth", url_de_pruebas)
         assert NUEVAS <= set(inspect(motor).get_table_names())
         # Every table that existed at 0007 must be identical; tables added later are not "existing" ones.
         assert _foto_de_lo_existente(motor, set(antes)) == antes
