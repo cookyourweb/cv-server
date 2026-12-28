@@ -81,8 +81,7 @@ devuelve `"cambios": {}`.
 SELECT usuario_id, modalidad, ciudades_hibrido FROM perfil;
 ```
 
-`evitar` solo baja la puntuación: cv-server no quita ninguna oferta por él (D36). El filtro por
-IA de n8n todavía dice que descarte (tarea 9b.7).
+`evitar` solo baja la puntuación: cv-server no quita ninguna oferta por él (D36).
 
 **Si falla:** no seguir a producción. La copia es una sola transacción y, en la rama, la
 migración se deshace con `alembic downgrade 0012_ofertas_notion_lapida`.
