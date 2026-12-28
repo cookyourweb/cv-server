@@ -372,6 +372,10 @@ def _claude_extraccion(prompt: str, model: str) -> RespuestaLLM:
     clave = _clave_de_extraccion()
     if not clave:
         raise RuntimeError("ANTHROPIC_CLAVE_ALTA no configurada")
+    return _claude_con_tope(prompt, model, clave)
+
+
+def _claude_con_tope(prompt: str, model: str, clave: str) -> RespuestaLLM:
     # Un solo intento por proveedor y 30 s como mucho: una peticion de la usuaria no espera
     # reintentos (el SDK reintenta por defecto 2 veces) y el coste esta acotado a una llamada.
     cliente = anthropic.Anthropic(api_key=clave, timeout=TIMEOUT_EXTRACCION_S, max_retries=0)
@@ -406,6 +410,43 @@ def call_llm_extraccion(prompt: str, model: str = CV_MODEL) -> RespuestaLLM:
     return respuesta
 
 
+
+
+class FalloDeClavePropia(RuntimeError):
+    """A run with her own key failed. `motivo` is all it carries: never the key, never the
+    provider's message. "clave_invalida" | "limite_de_tu_clave" | "proveedor"."""
+
+    def __init__(self, motivo: str):
+        super().__init__(motivo)
+        self.motivo = motivo
+
+
+_MOTIVOS_POR_ESTADO = {401: "clave_invalida", 403: "clave_invalida",
+                       402: "limite_de_tu_clave", 429: "limite_de_tu_clave"}
+
+
+def call_llm_extraccion_con_clave_propia(prompt: str, *, model: str, api_key: str, proveedor: str) -> RespuestaLLM:
+    """La extraccion con SU clave (D38): solo su proveedor, un intento, sin fallback.
+
+    Los mismos proveedores que nombra el consentimiento (Anthropic y Groq), con el mismo tope de
+    salida y el mismo timeout que la cadena de la duena. Sin clave no se llama a nadie: con
+    `api_key` vacio el SDK de Anthropic leeria una del entorno.
+    """
+    if not api_key or proveedor not in ("anthropic", "groq"):
+        raise FalloDeClavePropia("clave_invalida")
+    try:
+        if proveedor == "groq":
+            respuesta = _groq_con_tope(prompt, TOKENS_SALIDA_EXTRACCION, api_key=api_key)
+        else:
+            respuesta = _claude_con_tope(prompt, model, api_key)
+    except (NameError, AttributeError, TypeError, ImportError):
+        raise  # bug nuestro, no de su clave
+    except Exception as e:
+        logger.warning("Extraccion: fallo con clave propia (%s) - sin fallback", describir_error(e))
+        estado = getattr(getattr(e, "response", None), "status_code", None) or getattr(e, "status_code", None)
+        raise FalloDeClavePropia(_MOTIVOS_POR_ESTADO.get(estado, "proveedor")) from None
+    logger.info("LLM extraccion: OK con clave propia (%s)", respuesta.modelo)
+    return respuesta
 
 
 def _groq_con_clave_propia(prompt: str, max_tokens: int, api_key: str | None) -> RespuestaLLM:

@@ -1,15 +1,19 @@
 """Gates, spend ledger and kill switch for the owner-paid CV extraction (spec section 4).
 
-The owner pays for ONE extraction per user at sign-up (ADR-004 amendment). Before any
-model is called, `reservar` runs three gates in a fixed order and stops at the first one
+Every run has an `origen` (D38):
+    bienvenida  the ONE extraction per user the owner pays (ADR-004 amendment), inside the cap.
+    propia      paid with HER own key: repeatable, outside the cap, MAXIMO_PROPIAS_POR_HORA per hour.
+    exenta      an owner account, on the server's key: no limits, outside the cap.
+The kill switch stops all three. Before any model is called, `reservar` runs the gates in a fixed order and stops at the first one
 that fails, reporting a `motivo` the panel turns into the manual form:
 
     1. desactivada  the kill switch: env EXTRACCION_ACTIVA=false (hard-off, read before
                     any database access), then the `ajustes.extraccion_activa` row
                     (read on every request, so it can be flipped without a redeploy).
                     A missing row counts as off: the switch fails closed.
-    2. ya_usada     the user already has an extraction that is not `fallida`.
-    3. tope         the UTC month's spend plus this reservation would pass TOPE_EUR.
+    2. ya_usada     (bienvenida) the user already has a welcome extraction that is not `fallida`.
+    3. tope         (bienvenida) the UTC month's welcome spend plus this reservation would pass TOPE_EUR.
+    4. demasiadas_lecturas  (propia) she already ran MAXIMO_PROPIAS_POR_HORA in the last hour.
 
 The consent check (REQ-2.1) belongs to the route that calls this module.
 
@@ -19,7 +23,7 @@ check-and-reserve atomic (REQ-4.8): concurrent requests queue, and each one sees
 rows the previous ones committed. A crash after the reservation over-counts and never
 under-counts: the row stays `reservada` and its estimate stays in the sum.
 
-The month's sum is `sum(coalesce(coste_eur, estimado_eur))` over every row, including the
+The month's sum is `sum(coalesce(coste_eur, estimado_eur))` over every welcome row, including the
 anonymous ones left by deleted accounts (REQ-2.4): a completed call counts its real cost,
 anything else counts its estimate. A `fallida` row (the whole provider chain failed) keeps
 its estimate in the sum but does not use the user's attempt: the partial unique index of
@@ -31,7 +35,7 @@ fails, the fallback), see `estimar_eur`.
 """
 import os
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import ROUND_CEILING, Decimal
 from math import ceil
 
@@ -78,6 +82,11 @@ CARACTERES_POR_TOKEN = 3         # pessimistic: Spanish/English text is nearer 4
 # It bounds one call to 0.05 USD at the primary prices above (amendment, S4.15).
 MAX_CARACTERES_DE_PROMPT = 27_000
 
+# Runs with her own key, per user and sliding hour (failed ones too). She pays the provider, so this
+# only protects the service; 10 leaves room to retry after editing her CV. The per-IP limit of
+# limite_peticiones still applies on top. Kept in the ledger, so it survives a restart.
+MAXIMO_PROPIAS_POR_HORA = 10
+
 _CIEN_MIL = Decimal(1_000_000)
 _PRECISION = Decimal("0.0001")   # numeric(8, 4) of the ledger
 _CLAVE_DE_BLOQUEO = 7_342_501_904  # fixed bigint key of the advisory lock "tope_extraccion"
@@ -93,7 +102,7 @@ class Reserva:
 
 @dataclass(frozen=True)
 class Rechazo:
-    motivo: str  # "desactivada" | "ya_usada" | "tope"
+    motivo: str  # "desactivada" | "ya_usada" | "tope" | "demasiadas_lecturas"
 
 
 # --- the estimate -------------------------------------------------------------------------------------------
@@ -179,10 +188,11 @@ def gasto_del_mes(conexion, ahora=None) -> Decimal:
     inicio, fin = _limites_del_mes(_en_utc(ahora))
     return conexion.execute(
         text("SELECT coalesce(sum(coalesce(coste_eur, estimado_eur)), 0) FROM extracciones "
-             "WHERE creada_en >= :ini AND creada_en < :fin"), {"ini": inicio, "fin": fin}).scalar_one()
+             "WHERE creada_en >= :ini AND creada_en < :fin AND origen = 'bienvenida'"),
+        {"ini": inicio, "fin": fin}).scalar_one()
 
 
-def reservar_en(c, usuario_id, largo_prompt: int, *, modelo: str, ahora=None):
+def reservar_en(c, usuario_id, largo_prompt: int, *, modelo: str, origen: str = "bienvenida", ahora=None):
     """Run the gates inside the caller's transaction; the caller commits.
 
     Returns a `Reserva` (its row is inserted, and the advisory lock is held until the
@@ -192,27 +202,36 @@ def reservar_en(c, usuario_id, largo_prompt: int, *, modelo: str, ahora=None):
     ahora = _en_utc(ahora)
     if desactivada(c):
         return Rechazo("desactivada")
-    if c.execute(text("SELECT 1 FROM extracciones WHERE usuario_id = :u AND estado <> 'fallida'"),
-                 {"u": usuario_id}).first() is not None:
+    bienvenida = origen == "bienvenida"
+    if bienvenida and c.execute(
+            text("SELECT 1 FROM extracciones WHERE usuario_id = :u AND estado <> 'fallida' "
+                 "AND origen = 'bienvenida'"), {"u": usuario_id}).first() is not None:
         return Rechazo("ya_usada")
 
     c.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _CLAVE_DE_BLOQUEO})
     estimado = estimar_eur(largo_prompt)
-    if gasto_del_mes(c, ahora) + estimado > TOPE_EUR:
+    if bienvenida and gasto_del_mes(c, ahora) + estimado > TOPE_EUR:
         return Rechazo("tope")
+    if origen == "propia" and c.execute(
+            text("SELECT count(*) FROM extracciones WHERE usuario_id = :u AND origen = 'propia' "
+                 "AND creada_en > :desde"),
+            {"u": usuario_id, "desde": ahora - timedelta(hours=1)}).scalar_one() >= MAXIMO_PROPIAS_POR_HORA:
+        return Rechazo("demasiadas_lecturas")
     try:
         with c.begin_nested():
             fila = c.execute(
-                text("INSERT INTO extracciones (usuario_id, modelo, estado, estimado_eur, creada_en) "
-                     "VALUES (:u, :m, 'reservada', :e, :t) RETURNING id"),
-                {"u": usuario_id, "m": modelo, "e": estimado, "t": ahora}).scalar_one()
+                text("INSERT INTO extracciones (usuario_id, modelo, estado, estimado_eur, creada_en, origen) "
+                     "VALUES (:u, :m, 'reservada', :e, :t, :o) RETURNING id"),
+                {"u": usuario_id, "m": modelo, "e": estimado, "t": ahora, "o": origen}).scalar_one()
     except IntegrityError:
+        if not bienvenida:
+            raise  # the one-per-user index does not cover these rows: something else is wrong
         # A concurrent request of the same user got in first: the partial unique index says so.
         return Rechazo("ya_usada")
     return Reserva(fila, estimado)
 
 
-def reservar(usuario_id, largo_prompt: int, *, modelo: str, ahora=None):
+def reservar(usuario_id, largo_prompt: int, *, modelo: str, origen: str = "bienvenida", ahora=None):
     """The gates in their own transaction, committed on return. See `reservar_en`.
 
     The environment hard-off is answered before the database is touched at all.
@@ -221,7 +240,7 @@ def reservar(usuario_id, largo_prompt: int, *, modelo: str, ahora=None):
     if _apagada_por_entorno():
         return Rechazo("desactivada")
     with base_de_datos.transaccion() as c:
-        return reservar_en(c, usuario_id, largo_prompt, modelo=modelo, ahora=ahora)
+        return reservar_en(c, usuario_id, largo_prompt, modelo=modelo, origen=origen, ahora=ahora)
 
 
 def marcar_completada(reserva_id, coste_eur: Decimal, tokens_entrada: int | None, tokens_salida: int | None) -> bool:

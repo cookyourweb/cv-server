@@ -97,6 +97,16 @@ touching the prompt f-string in `server.py`.
 
 ## Unreleased
 
+### Extraction with her own AI key (D38, migration 0014)
+
+`POST /extraccion` uses her saved BYOK key (Anthropic or Groq) when she has one: repeatable, outside the
+owner's cap, 10 runs per hour, no fallback to the owner's keys. Without a key the owner still pays one welcome
+use; `ya_usada` and `tope` now carry `puede_con_su_clave: true`. Owner accounts run without limits. New motives:
+`clave_invalida`, `limite_de_tu_clave`, `demasiadas_lecturas`. Migration `0014_extracciones_origen` adds
+`extracciones.origen` and narrows the one-attempt index to the welcome use. The Flask route now calls
+`alta_core.extraer_perfil_core`, so both apps share one implementation. The panel consent text still says
+the CV is sent "once" for the profile proposals: to be updated in `panel-empleo`.
+
 ### Remote MCP with OAuth: documentation (PR6 of `mcp-remoto-oauth`)
 
 Adds `docs/ADR-013-mcp-remoto-oauth.md` (decision, rejected alternatives, SDK 2.3.0 gaps,

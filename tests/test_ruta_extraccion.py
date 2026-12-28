@@ -217,7 +217,7 @@ def test_S4_11_an_answer_without_usable_fields_is_the_manual_form_and_the_call_i
     assert len(cadena.llamadas) == 1
     (fila,) = libro()
     assert fila.estado == "completada" and fila.coste_eur is not None
-    assert extraer(cliente, personas["ana"]).get_json() == {"estado": "manual", "motivo": "ya_usada"}
+    assert extraer(cliente, personas["ana"]).get_json() == {"estado": "manual", "motivo": "ya_usada", "puede_con_su_clave": True}
     assert len(cadena.llamadas) == 1
 
 
@@ -339,14 +339,14 @@ def test_S4_16_without_the_dedicated_key_it_is_manual_indisponible_and_nothing_i
 def test_S4_3_a_second_extraction_is_refused_without_calling_the_chain(cliente, personas, cadena):
     preparar(cliente, personas["ana"])
     assert extraer(cliente, personas["ana"]).get_json()["estado"] == "propuesta"
-    assert extraer(cliente, personas["ana"]).get_json() == {"estado": "manual", "motivo": "ya_usada"}
+    assert extraer(cliente, personas["ana"]).get_json() == {"estado": "manual", "motivo": "ya_usada", "puede_con_su_clave": True}
     assert len(cadena.llamadas) == 1 and len(libro()) == 1
 
 
 def test_the_monthly_cap_is_a_manual_form_without_calling_the_chain(cliente, personas, cadena, monkeypatch):
     preparar(cliente, personas["ana"])
     monkeypatch.setattr(extraccion, "TOPE_EUR", Decimal("0.0001"))
-    assert extraer(cliente, personas["ana"]).get_json() == {"estado": "manual", "motivo": "tope"}
+    assert extraer(cliente, personas["ana"]).get_json() == {"estado": "manual", "motivo": "tope", "puede_con_su_clave": True}
     assert cadena.llamadas == [] and libro() == []
 
 
@@ -381,3 +381,33 @@ def test_a_failure_closing_the_ledger_is_a_generic_503(cliente, personas, cadena
     monkeypatch.setattr(extraccion, "marcar_completada", cae)
     r = extraer(cliente, personas["ana"])
     assert r.status_code == 503 and "secreto-db" not in r.get_data(as_text=True)
+
+
+# --- D38: her own key, end to end with the real key store and the real ledger -------------------------
+
+def test_D38_with_her_stored_key_she_repeats_it_and_the_welcome_use_stays(cliente, personas, cadena, monkeypatch):
+    ana = personas["ana"]
+    preparar(cliente, ana)
+    monkeypatch.setenv("BYOK_CLAVES", "1:" + base64.b64encode(os.urandom(32)).decode())
+    monkeypatch.setenv("BYOK_CLAVE_ACTIVA", "1")
+    with base_de_datos.transaccion() as c:
+        RepositorioDeUsuaria(c, _usuario_id(ana)).guardar_clave_api("groq", "gsk_de-prueba-ana")
+    usadas = []
+
+    def con_su_clave(prompt, *, model, api_key, proveedor):
+        usadas.append((proveedor, api_key))
+        return RespuestaLLM(SALIDA_BUENA, MODELO, 1500, 300)
+    monkeypatch.setattr(llm, "call_llm_extraccion_con_clave_propia", con_su_clave)
+
+    assert extraer(cliente, ana).get_json()["estado"] == "propuesta"
+    assert extraer(cliente, ana).get_json()["estado"] == "propuesta"
+    assert usadas == [("groq", "gsk_de-prueba-ana")] * 2 and cadena.llamadas == []
+
+    with base_de_datos.transaccion() as c:
+        RepositorioDeUsuaria(c, _usuario_id(ana)).borrar_clave_api("groq")
+    assert extraer(cliente, ana).get_json()["estado"] == "propuesta"  # the welcome use
+    assert extraer(cliente, ana).get_json()["motivo"] == "ya_usada"
+    with base_de_datos.transaccion() as c:
+        origenes = c.execute(text("SELECT origen FROM extracciones WHERE modelo = :m ORDER BY creada_en"),
+                             {"m": MODELO}).scalars().all()
+    assert origenes == ["propia", "propia", "bienvenida"]

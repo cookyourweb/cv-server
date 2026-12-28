@@ -15,7 +15,12 @@
 - La puerta falla cerrada: sin cuenta en Neon, sin BD o con error, se deniega.
 - `BYOK_PROPIETARIAS` (emails separados por comas) son las dueñas del servicio:
   generan siempre con la key del servidor (modo `propietaria`). Solo llegan a la
-  puerta las rutas con clave de máquina, así que no es una puerta trasera pública.
+  puerta las rutas con clave de máquina y `POST /extraccion` (con el email de su token de Google ya
+  verificado), así que no es una puerta trasera pública.
+
+## Extracción del perfil (D38)
+- Con clave guardada, `POST /extraccion` usa la suya (sin fallback); sin clave, un uso de bienvenida
+  que paga la propietaria. No consume generaciones de prueba.
 
 ## Onboarding para desarrolladores
 - Cada una trae su key de Anthropic o Groq.
