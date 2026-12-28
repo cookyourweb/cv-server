@@ -15,6 +15,8 @@ from fastapi.testclient import TestClient
 import alta_core
 import api
 import base_de_datos
+import byok
+import cuota
 import drive
 import extraccion
 import fuente_master
@@ -54,6 +56,9 @@ class Mundo:
         self.rechazo = None
         self.salida = SALIDA
         self.perfiles_pedidos, self.lecturas, self.reservas, self.prompts, self.cierres = [], [], [], [], []
+        # BYOK: her saved keys {provider: key}, whether the stored one can be read, the calls made with it
+        self.claves, self.clave_ilegible, self.fallo_clave = {}, False, None
+        self.llamadas_con_su_clave, self.origenes, self.buzon_exento = [], [], False
 
 
 @pytest.fixture
@@ -77,12 +82,27 @@ def mundo(monkeypatch):
         def cv_mas_reciente(self):
             return m.subido
 
+        def proveedor_de_clave_reciente(self):
+            return next(reversed(m.claves), None)
+
+        def tiene_clave_api(self, proveedor):
+            return proveedor in m.claves
+
+        def obtener_clave_api(self, proveedor):
+            if m.clave_ilegible:
+                raise byok.ErrorDeCifrado("Decryption failed")
+            return m.claves[proveedor]
+
+        def consumir_trial(self):
+            raise AssertionError("an extraction never spends a generation trial")
+
     monkeypatch.setattr(alta_core, "RepositorioDeUsuaria", Repo)
     monkeypatch.setattr(rutas_alta, "RepositorioDeUsuaria", Repo)
     monkeypatch.setattr(extraccion, "desactivada", lambda c: m.apagada)
 
-    def reservar(usuario_id, largo, *, modelo):
+    def reservar(usuario_id, largo, *, modelo, origen="bienvenida"):
         m.reservas.append((usuario_id, largo))
+        m.origenes.append(origen)
         return extraccion.Rechazo(m.rechazo) if m.rechazo else extraccion.Reserva(7, Decimal("0.01"))
 
     monkeypatch.setattr(extraccion, "reservar", reservar)
@@ -94,6 +114,16 @@ def mundo(monkeypatch):
         return RespuestaLLM(m.salida, model, 100, 10)
 
     monkeypatch.setattr(llm, "call_llm_extraccion", cadena)
+
+    def con_su_clave(prompt, *, model, api_key, proveedor):
+        m.llamadas_con_su_clave.append((proveedor, api_key))
+        if m.fallo_clave:
+            raise m.fallo_clave
+        return RespuestaLLM(m.salida, model, 100, 10)
+
+    monkeypatch.setattr(llm, "call_llm_extraccion_con_clave_propia", con_su_clave, raising=False)
+    monkeypatch.setattr(cuota, "_usuaria_exenta", lambda c, usuario_id: m.buzon_exento)
+    monkeypatch.delenv("BYOK_PROPIETARIAS", raising=False)
 
     def perfil_de(email):
         m.perfiles_pedidos.append(email)
@@ -245,7 +275,8 @@ def test_without_the_dedicated_key_drive_is_not_read(extraer, mundo, monkeypatch
 @pytest.mark.parametrize("motivo", ["ya_usada", "tope", "desactivada"])
 def test_the_drive_branch_does_not_bypass_the_reservation(extraer, mundo, motivo):
     mundo.rechazo = motivo
-    assert extraer() == (200, {"estado": "manual", "motivo": motivo})
+    extra = {"puede_con_su_clave": True} if motivo in ("ya_usada", "tope") else {}
+    assert extraer() == (200, {"estado": "manual", "motivo": motivo, **extra})
     assert len(mundo.reservas) == 1 and mundo.prompts == [] and mundo.cierres == []
 
 

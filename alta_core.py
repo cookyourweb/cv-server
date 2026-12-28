@@ -7,6 +7,8 @@ Ver docs/ADR-001 y docs/plan-core-extraction-7-endpoints.md.
 import logging
 
 import base_de_datos
+import byok
+import cuota
 import cv_de_drive
 import extraccion
 import llm
@@ -106,28 +108,38 @@ def subir_cv_core(usuario_id, contenido: bytes) -> dict:
     return {"idioma": leido.idioma, "formato": leido.formato, "caracteres": leido.caracteres}
 
 
-def _manual(motivo: str) -> dict:
-    return {"estado": "manual", "motivo": motivo}
+def _manual(motivo: str, **extra) -> dict:
+    return {"estado": "manual", "motivo": motivo, **extra}
+
+
+# Refusals of the welcome use that saving her own AI key would get past.
+_LO_RESUELVE_SU_CLAVE = ("ya_usada", "tope")
 
 
 @base_de_datos.errores_como_503("/extraccion")
 def extraer_perfil_core(usuario_id, email: str, buscar_usuario, resolver_master) -> dict:
-    """Extracción owner-paid del perfil. Devuelve dict con estado manual/propuesta.
+    """Extraction of profile proposals (both apps). Returns a dict with estado manual/propuesta.
 
-    The CV is her latest upload; without one, her own Drive master when her account may link
-    Drive (cv_de_drive, D37). Lanza CVError en errores de servicio/BD. Preserva el orden y la
-    reserva de cuota.
+    Who pays (D38), decided like generation: an email in BYOK_PROPIETARIAS always runs on the
+    server's key; otherwise her own saved key when she has one (never the owner's if it fails);
+    otherwise the server's key, without limits for a CUOTA_EXENTAS account and once for anybody
+    else. The CV is her latest upload; without one, her own Drive master when her account may
+    link Drive (cv_de_drive, D37). Raises CVError on service and database errors.
     """
     if usuario_id is None or not base_de_datos.configurada():
         raise CVError(503, "servicio no disponible")
 
     with base_de_datos.transaccion() as conexion:
+        # The kill switch answers first of all: a switched-off extraction asks nothing of her.
         if extraccion.desactivada(conexion):
             return _manual("desactivada")
         repo = RepositorioDeUsuaria(conexion, usuario_id)
         if not repo.tiene_consentimiento("enviar_cv_a_ia"):
             raise CVError(403, "consentimiento necesario")
         guardado = repo.cv_mas_reciente()
+        propietaria = byok.es_propietaria(email)
+        propia = None if propietaria else byok.resolver_clave_propia(repo)
+        exenta = propietaria or cuota.es_usuaria_exenta(conexion, usuario_id, email)
     try:
         perfil = None
         if guardado is None:
@@ -135,7 +147,12 @@ def extraer_perfil_core(usuario_id, email: str, buscar_usuario, resolver_master)
             if perfil is None:
                 raise CVError(404, "no encontrado")
 
-        if not llm.clave_de_extraccion_configurada():
+        if propia is not None:
+            byok.registrar_modo_generacion(propia["modo"], propia["motivo"], propia["proveedor"], email)
+            if not propia["permitido"]:
+                return _manual("clave_invalida")
+        # Fail closed: without the dedicated key nothing runs on the server's account.
+        elif not llm.clave_de_extraccion_configurada():
             return _manual("indisponible")
 
         # Drive is read before reserving: a failed read writes nothing in the ledger.
@@ -143,12 +160,18 @@ def extraer_perfil_core(usuario_id, email: str, buscar_usuario, resolver_master)
     except cv_de_drive.MasterNoDisponible:
         return _manual("cv_no_disponible")
 
+    # The model id comes from the server's configuration only, never from the request.
     modelo = llm.CV_MODEL
+    origen = "propia" if propia is not None else "exenta" if exenta else "bienvenida"
     caracteres = guardado.caracteres if texto is None else len(texto)
-    reserva = extraccion.reservar(usuario_id, propuestas.largo_del_prompt(caracteres), modelo=modelo)
+    reserva = extraccion.reservar(usuario_id, propuestas.largo_del_prompt(caracteres), modelo=modelo,
+                                  origen=origen)
     if isinstance(reserva, extraccion.Rechazo):
+        if reserva.motivo in _LO_RESUELVE_SU_CLAVE:
+            return _manual(reserva.motivo, puede_con_su_clave=True)
         return _manual(reserva.motivo)
 
+    # From here the reservation is always closed: completed with its cost, or failed.
     cerrada = False
     try:
         if guardado is not None:
@@ -159,8 +182,16 @@ def extraer_perfil_core(usuario_id, email: str, buscar_usuario, resolver_master)
                 registrar_fallo(logger, "cv decryption unavailable", error)
                 raise CVError(503, "servicio no disponible")
         try:
-            respuesta = llm.call_llm_extraccion(propuestas.construir_prompt(texto), model=modelo)
-        except Exception as error:
+            prompt = propuestas.construir_prompt(texto)
+            if propia is None:
+                # Claude then Groq only: the chain the consent text names (never the general cascade).
+                respuesta = llm.call_llm_extraccion(prompt, model=modelo)
+            else:
+                respuesta = llm.call_llm_extraccion_con_clave_propia(
+                    prompt, model=modelo, api_key=propia["clave"], proveedor=propia["proveedor"])
+        except llm.FalloDeClavePropia as error:
+            return _manual(error.motivo)
+        except Exception as error:  # she keeps her welcome use (ADR-004 amendment)
             registrar_fallo(logger, "extraction provider chain failed", error)
             return _manual("proveedor")
         if respuesta.tokens_entrada is None or respuesta.tokens_salida is None:
@@ -178,4 +209,3 @@ def extraer_perfil_core(usuario_id, email: str, buscar_usuario, resolver_master)
         return _manual("indisponible")
     return {"estado": "propuesta", "propuestas": encontradas,
             "fuente": "drive" if guardado is None else "subido"}
-

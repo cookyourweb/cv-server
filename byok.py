@@ -88,6 +88,23 @@ def validar_api_key(proveedor: str, api_key: str) -> bool:
         return api_key.startswith("gsk_")
     return False
 
+def resolver_clave_propia(repo, proveedor: str | None = None) -> dict | None:
+    """The decision about HER saved key alone: None without one, else mode "key" (or "denegado"
+    when the stored key cannot be read). Never touches the trial. `proveedor=None`: the key she
+    saved last.
+    """
+    if proveedor is None:
+        proveedor = repo.proveedor_de_clave_reciente() or "anthropic"
+    if not repo.tiene_clave_api(proveedor):
+        return None
+    try:
+        clave = repo.obtener_clave_api(proveedor)
+    except ErrorDeCifrado:
+        return {"permitido": False, "modo": "denegado", "clave": None, "proveedor": proveedor,
+                "motivo": "La clave guardada ya no es válida."}
+    return {"permitido": True, "modo": "key", "clave": clave, "proveedor": proveedor, "motivo": None}
+
+
 def resolver_generacion(repo, proveedor: str | None = "anthropic") -> dict:
     """Decide si una usuaria puede generar, y con qué fuente de clave.
 
@@ -106,25 +123,9 @@ def resolver_generacion(repo, proveedor: str | None = "anthropic") -> dict:
     una clave es elegirla). La decisión lleva `proveedor` para que quien llama use la cadena
     correcta.
     """
-    if proveedor is None:
-        proveedor = repo.proveedor_de_clave_reciente() or "anthropic"
-    if repo.tiene_clave_api(proveedor):
-        try:
-            clave = repo.obtener_clave_api(proveedor)
-            return {
-                "permitido": True,
-                "modo": "key",
-                "clave": clave,
-                "proveedor": proveedor,
-                "motivo": None,
-            }
-        except ErrorDeCifrado:
-            return {
-                "permitido": False,
-                "modo": "denegado",
-                "clave": None,
-                "motivo": "La clave guardada ya no es válida.",
-            }
+    propia = resolver_clave_propia(repo, proveedor)
+    if propia is not None:
+        return propia
 
     if getattr(repo, "consumir_trial", lambda: False)():
         return {
@@ -146,9 +147,10 @@ def _denegado(motivo: str) -> dict:
     return {"permitido": False, "modo": "denegado", "clave": None, "motivo": motivo}
 
 
-def _es_propietaria(email: str) -> bool:
+def es_propietaria(email: str) -> bool:
     # BYOK_PROPIETARIAS: comma-separated owner emails that always generate with the
-    # server key. Only machine-key routes reach the gate, so this is not a public bypass.
+    # server key. Reached from machine-key routes and from POST /extraccion, where the email is
+    # the one of her verified Google token, so this is not a public bypass.
     import os
     lista = {e.strip().lower() for e in os.environ.get("BYOK_PROPIETARIAS", "").split(",") if e.strip()}
     return bool(email) and email.strip().lower() in lista
@@ -156,7 +158,7 @@ def _es_propietaria(email: str) -> bool:
 
 def resolver_generacion_por_email(email: str, conexion, proveedor: str | None = "anthropic") -> dict:
     """Resolve a BYOK decision from an email. Fails closed: any doubt means denied."""
-    if _es_propietaria(email):
+    if es_propietaria(email):
         return {"permitido": True, "modo": "propietaria", "clave": None, "motivo": None}
     if not email or conexion is None:
         return _denegado("No se pudo verificar tu cuenta; inténtalo más tarde.")

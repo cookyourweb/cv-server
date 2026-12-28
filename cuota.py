@@ -158,6 +158,11 @@ def _usuaria_exenta(c, usuario_id) -> bool:
                      {"u": usuario_id, "l": lista}).first() is not None
 
 
+def es_usuaria_exenta(c, usuario_id, email: str) -> bool:
+    """The exemption rule of generation: this email, or any mailbox of her account, is in CUOTA_EXENTAS."""
+    return es_exenta(email) or _usuaria_exenta(c, usuario_id)
+
+
 # --- the ledger ----------------------------------------------------------------------------------
 def gasto_del_mes(conexion, ahora=None) -> Decimal:
     """Spend of the UTC month of `ahora`: real cost where known, the estimate otherwise."""

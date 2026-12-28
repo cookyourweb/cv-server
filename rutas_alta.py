@@ -17,13 +17,11 @@ from flask import Blueprint, g, jsonify, request
 from pydantic import BaseModel, ConfigDict, StrictBool, ValidationError, field_validator
 from sqlalchemy.exc import SQLAlchemyError
 
+import alta_core
 import base_de_datos
-import cv_de_drive
 import extraccion
-import llm
 import privacidad
-import propuestas
-from cifrado import ErrorDeCifrado, cifrar, descifrar
+from cifrado import ErrorDeCifrado, cifrar
 from errores import CVError
 from lectura_cv import LIMITE_BYTES, ErrorDeLectura, leer_cv
 from repositorio import (TIPOS_DE_CONSENTIMIENTO, ConsentimientoEntrada, InteresEntrada, PerfilEntrada,
@@ -91,84 +89,6 @@ class AjusteDeExtraccion(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     activa: StrictBool
-
-
-def _manual(motivo: str):
-    return jsonify({"estado": "manual", "motivo": motivo}), 200
-
-
-def _coste_de(respuesta, modelo: str, reserva):
-    """(cost, tokens in, tokens out) of an answered call: the reported usage at list prices,
-    or the reservation's estimate when the provider did not report usage (never a made-up zero)."""
-    if respuesta.tokens_entrada is None or respuesta.tokens_salida is None:
-        return reserva.estimado_eur, None, None
-    coste = extraccion.coste_real_eur(respuesta.tokens_entrada, respuesta.tokens_salida,
-                                      primario=respuesta.modelo == modelo)
-    return coste, respuesta.tokens_entrada, respuesta.tokens_salida
-
-
-def _extraer(usuario_id, email, buscar_usuario, resolver_master):
-    """The extraction, step by step. No database transaction is open while the model is called."""
-    with base_de_datos.transaccion() as conexion:
-        # The kill switch answers first of all: a switched-off extraction asks nothing of her
-        # (no consent, no CV). `reservar_en` asks again under the lock, with the same function.
-        if extraccion.desactivada(conexion):
-            return _manual("desactivada")
-        repo = RepositorioDeUsuaria(conexion, usuario_id)
-        if not repo.tiene_consentimiento("enviar_cv_a_ia"):
-            return _respuesta(_SIN_CONSENTIMIENTO)
-        guardado = repo.cv_mas_reciente()
-    try:
-        perfil = None
-        if guardado is None:  # no upload: her own Drive master, if her account may link Drive (D37)
-            perfil = cv_de_drive.perfil_con_master(usuario_id, email, buscar_usuario)
-            if perfil is None:
-                return _respuesta(_NO_ENCONTRADO)
-
-        # Fail closed: without the dedicated sign-up key the extraction is unavailable, before any
-        # reservation or provider call (the general CLAUDE_API_KEY never stands in for it).
-        if not llm.clave_de_extraccion_configurada():
-            return _manual("indisponible")
-
-        # Drive is read before reserving: a failed read writes nothing in the ledger.
-        texto = None if perfil is None else cv_de_drive.leer_texto(perfil, resolver_master)
-    except cv_de_drive.MasterNoDisponible:
-        return _manual("cv_no_disponible")
-
-    # The model id comes from the server's configuration only, never from the request.
-    modelo = llm.CV_MODEL
-    caracteres = guardado.caracteres if texto is None else len(texto)
-    reserva = extraccion.reservar(usuario_id, propuestas.largo_del_prompt(caracteres), modelo=modelo)
-    if isinstance(reserva, extraccion.Rechazo):
-        return _manual(reserva.motivo)
-
-    # From here the reservation is always closed: completed with its cost, or failed.
-    cerrada = False
-    try:
-        if guardado is not None:
-            try:
-                texto = descifrar(guardado.clave_version, guardado.nonce, guardado.cifrado, usuario_id,
-                                  guardado.idioma)
-            except ErrorDeCifrado as error:
-                privacidad.registrar_fallo(logger, "cv decryption unavailable", error)
-                return _respuesta(_NO_DISPONIBLE)
-        try:
-            # Claude then Groq only: the chain the consent text names (never the general cascade).
-            respuesta = llm.call_llm_extraccion(propuestas.construir_prompt(texto), model=modelo)
-        except Exception as error:  # the whole chain failed: she keeps her attempt (ADR-004 amendment)
-            privacidad.registrar_fallo(logger, "extraction provider chain failed", error)
-            return _manual("proveedor")
-        coste, tokens_entrada, tokens_salida = _coste_de(respuesta, modelo, reserva)
-        extraccion.marcar_completada(reserva.id, coste, tokens_entrada, tokens_salida)
-        cerrada = True
-        encontradas = propuestas.validar(respuesta.contenido, texto)
-    finally:
-        if not cerrada:
-            extraccion.marcar_fallida(reserva.id)
-    if not encontradas:
-        return _manual("indisponible")
-    fuente = "drive" if guardado is None else "subido"
-    return jsonify({"estado": "propuesta", "propuestas": encontradas, "fuente": fuente}), 200
 
 
 def crear_blueprint(con_usuaria, requiere_clave_maquina, buscar_usuario, resolver_master) -> Blueprint:
@@ -285,19 +205,15 @@ def crear_blueprint(con_usuaria, requiere_clave_maquina, buscar_usuario, resolve
     @alta.post("/extraccion")
     @con_usuaria
     def extraer_perfil():
-        """Owner-paid extraction of profile proposals from her stored CV or Drive master (spec section 4).
+        """Profile proposals from her stored CV or Drive master; the rules live in `alta_core`.
 
         The body is ignored on purpose: nothing in the request chooses the model, the CV or the limits.
         """
-        if g.usuario_id is None or not base_de_datos.configurada():
-            return _respuesta(_NO_DISPONIBLE)
         try:
-            return _extraer(g.usuario_id, g.identidad.email, buscar_usuario, resolver_master)
-        except CVError as error:
-            return _respuesta(({"ok": False, "error": error.message}, error.status))
-        except (SQLAlchemyError, base_de_datos.ErrorDeBaseDeDatos) as error:
-            privacidad.registrar_fallo(logger, "database error in the extraction", error)
-            return _respuesta(_NO_DISPONIBLE)
+            return jsonify(alta_core.extraer_perfil_core(
+                g.usuario_id, g.identidad.email, buscar_usuario, resolver_master)), 200
+        except CVError as e:
+            return _respuesta(({"ok": False, "error": e.message, **e.extra}, e.status))
 
     class ClaveApiEntrada(BaseModel):
         model_config = ConfigDict(extra="forbid", strict=True)
