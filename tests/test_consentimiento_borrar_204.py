@@ -28,6 +28,7 @@ class _Tx:
 def test_revoking_returns_204_with_an_empty_body(cliente, monkeypatch):
     import repositorio
     monkeypatch.setattr(repositorio, "RepositorioDeUsuaria", _Repo)
+    monkeypatch.setattr(api.base_de_datos, "configurada", lambda: True)
     monkeypatch.setattr(api.base_de_datos, "transaccion", lambda: _Tx())
     r = cliente.delete("/consentimientos/almacenar_cv")
     assert r.status_code == 204

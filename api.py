@@ -17,6 +17,7 @@ from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, Secu
 from fastapi.security import HTTPBearer
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field, model_validator
+from sqlalchemy.exc import SQLAlchemyError
 
 import limite_peticiones
 import fuente_datos
@@ -240,10 +241,7 @@ def estado_clave_api(proveedor: str | None = None, user=Depends(get_current_user
     if proveedor is not None and proveedor not in {"anthropic", "groq"}:
         raise HTTPException(status_code=422, detail="proveedor no válido")
     identidad, usuario_id = user
-    if usuario_id is None:
-        raise HTTPException(status_code=401, detail="usuario no registrado en la base de datos")
-    from repositorio import RepositorioDeUsuaria, PerfilEntrada, ConsentimientoEntrada, InteresEntrada
-    with base_de_datos.transaccion() as conexion:
+    with base_de_datos.transaccion_de_usuaria(usuario_id, "/clave-api") as conexion:
         repo = RepositorioDeUsuaria(conexion, usuario_id)
         if proveedor is None:
             reciente = repo.proveedor_de_clave_reciente()
@@ -264,13 +262,12 @@ def guardar_clave_api(req: ClaveApiRequest, user=Depends(get_current_user)):
     if req.proveedor not in {"anthropic", "groq"}:
         raise HTTPException(status_code=422, detail="proveedor no válido")
     identidad, usuario_id = user
-    if usuario_id is None:
-        raise HTTPException(status_code=401, detail="usuario no registrado en la base de datos")
-    from repositorio import RepositorioDeUsuaria, PerfilEntrada, ConsentimientoEntrada, InteresEntrada
-    with base_de_datos.transaccion() as conexion:
+    with base_de_datos.transaccion_de_usuaria(usuario_id, "/clave-api") as conexion:
         repo = RepositorioDeUsuaria(conexion, usuario_id)
         try:
             repo.guardar_clave_api(req.proveedor, req.api_key)
+        except SQLAlchemyError:
+            raise  # not her key: the database, a 503
         except Exception:
             raise HTTPException(status_code=422, detail="no se pudo guardar la clave")
     return {"configurada": True, "proveedor": req.proveedor}
@@ -281,10 +278,7 @@ def borrar_clave_api(proveedor: str, user=Depends(get_current_user)):
     if proveedor not in {"anthropic", "groq"}:
         raise HTTPException(status_code=422, detail="proveedor no válido")
     identidad, usuario_id = user
-    if usuario_id is None:
-        raise HTTPException(status_code=401, detail="usuario no registrado en la base de datos")
-    from repositorio import RepositorioDeUsuaria, PerfilEntrada, ConsentimientoEntrada, InteresEntrada
-    with base_de_datos.transaccion() as conexion:
+    with base_de_datos.transaccion_de_usuaria(usuario_id, "/clave-api") as conexion:
         repo = RepositorioDeUsuaria(conexion, usuario_id)
         repo.borrar_clave_api(proveedor)
     return {"ok": True}
@@ -527,10 +521,8 @@ def yo(user=Depends(get_current_user)):
 @app.get("/perfil")
 def leer_perfil(user=Depends(get_current_user)):
     identidad, usuario_id = user
-    if usuario_id is None:
-        raise HTTPException(status_code=403, detail="acceso no permitido")
     from repositorio import RepositorioDeUsuaria
-    with base_de_datos.transaccion() as conexion:
+    with base_de_datos.transaccion_de_usuaria(usuario_id, "/perfil") as conexion:
         repo = RepositorioDeUsuaria(conexion, usuario_id)
         perfil = repo.obtener_perfil()
     if perfil is None:
@@ -541,10 +533,8 @@ def leer_perfil(user=Depends(get_current_user)):
 @app.put("/perfil")
 def guardar_perfil(perfil: PerfilEntrada, user=Depends(get_current_user)):
     identidad, usuario_id = user
-    if usuario_id is None:
-        raise HTTPException(status_code=403, detail="acceso no permitido")
     from repositorio import RepositorioDeUsuaria
-    with base_de_datos.transaccion() as conexion:
+    with base_de_datos.transaccion_de_usuaria(usuario_id, "/perfil") as conexion:
         repo = RepositorioDeUsuaria(conexion, usuario_id)
         repo.guardar_perfil(perfil)
         return repo.obtener_perfil()
@@ -553,10 +543,8 @@ def guardar_perfil(perfil: PerfilEntrada, user=Depends(get_current_user)):
 @app.post("/consentimientos", status_code=201)
 def registrar_consentimiento(consentimiento: ConsentimientoEntrada, user=Depends(get_current_user)):
     identidad, usuario_id = user
-    if usuario_id is None:
-        raise HTTPException(status_code=403, detail="acceso no permitido")
     from repositorio import RepositorioDeUsuaria
-    with base_de_datos.transaccion() as conexion:
+    with base_de_datos.transaccion_de_usuaria(usuario_id, "/consentimientos") as conexion:
         repo = RepositorioDeUsuaria(conexion, usuario_id)
         repo.registrar_consentimiento(consentimiento.tipo, consentimiento.version)
     return {"tipo": consentimiento.tipo, "version": consentimiento.version}
@@ -567,10 +555,8 @@ def revocar_consentimiento(tipo: str, user=Depends(get_current_user)):
     if tipo not in ("almacenar_cv", "enviar_cv_a_ia"):
         raise HTTPException(status_code=422, detail="datos no validos")
     identidad, usuario_id = user
-    if usuario_id is None:
-        raise HTTPException(status_code=403, detail="acceso no permitido")
     from repositorio import RepositorioDeUsuaria
-    with base_de_datos.transaccion() as conexion:
+    with base_de_datos.transaccion_de_usuaria(usuario_id, "/consentimientos/{tipo}") as conexion:
         repo = RepositorioDeUsuaria(conexion, usuario_id)
         repo.revocar_consentimiento(tipo)
     return Response(status_code=204)
@@ -579,10 +565,8 @@ def revocar_consentimiento(tipo: str, user=Depends(get_current_user)):
 @app.post("/interes", status_code=201)
 def registrar_interes(interes: InteresEntrada, user=Depends(get_current_user)):
     identidad, usuario_id = user
-    if usuario_id is None:
-        raise HTTPException(status_code=403, detail="acceso no permitido")
     from repositorio import RepositorioDeUsuaria
-    with base_de_datos.transaccion() as conexion:
+    with base_de_datos.transaccion_de_usuaria(usuario_id, "/interes") as conexion:
         repo = RepositorioDeUsuaria(conexion, usuario_id)
         organizacion = repo.registrar_interes(interes.tipo, interes.organizacion)
     return {"tipo": interes.tipo, "organizacion": organizacion}
@@ -591,10 +575,8 @@ def registrar_interes(interes: InteresEntrada, user=Depends(get_current_user)):
 @app.delete("/cuenta", status_code=204)
 def borrar_cuenta(user=Depends(get_current_user)):
     identidad, usuario_id = user
-    if usuario_id is None:
-        raise HTTPException(status_code=403, detail="acceso no permitido")
     from repositorio import RepositorioDeUsuaria
-    with base_de_datos.transaccion() as conexion:
+    with base_de_datos.transaccion_de_usuaria(usuario_id, "/cuenta") as conexion:
         repo = RepositorioDeUsuaria(conexion, usuario_id)
         ok = repo.borrar_cuenta()
     if not ok:

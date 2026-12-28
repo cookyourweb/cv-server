@@ -10,14 +10,20 @@ absorb connections that Neon drops when a compute scales to zero.
 
 Errors are generic on purpose: they never include the connection string.
 """
+import logging
 import os
 from contextlib import contextmanager
 from urllib.parse import parse_qs, urlsplit
 
 from sqlalchemy import create_engine
+from sqlalchemy.exc import SQLAlchemyError
+
+from errores import CVError
 
 _PREFIJO_PSYCOPG = "postgresql+psycopg://"
 _PREFIJOS_ADMITIDOS = ("postgresql+psycopg://", "postgresql://", "postgres://")
+
+logger = logging.getLogger(__name__)
 
 _motor = None
 
@@ -77,4 +83,25 @@ def cerrar() -> None:
 def transaccion():
     """Yield a connection inside a transaction: commit on success, roll back on error."""
     with motor().begin() as conexion:
+        yield conexion
+
+
+@contextmanager
+def errores_como_503(contexto: str):
+    """A database failure inside the block answers a generic 503. Logs the class name only.
+    Also usable as a decorator."""
+    try:
+        yield
+    except (SQLAlchemyError, ErrorDeBaseDeDatos) as error:
+        logger.error("database error in %s: %s", contexto, type(error).__name__)
+        raise CVError(503, "servicio no disponible")
+
+
+@contextmanager
+def transaccion_de_usuaria(usuario_id, contexto: str):
+    """`transaccion()` for a route about the signed-in user: 503 when there is no database or
+    no account could be resolved for her."""
+    if usuario_id is None or not configurada():
+        raise CVError(503, "servicio no disponible")
+    with errores_como_503(contexto), transaccion() as conexion:
         yield conexion

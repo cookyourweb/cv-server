@@ -52,9 +52,9 @@ def test_surrounding_whitespace_is_trimmed_and_the_currency_is_upper_cased():
     {"salario_moneda": "E1R"},
     {"rol": ""},
     {"rol": "x" * 201},
-    {"stack": ["x"] * 51},
+    {"stack": [f"x{i}" for i in range(51)]},
     {"stack": ["x" * 81]},
-    {"stack": "Angular"},                           # not a list
+    {"stack": 5},                                   # neither a list nor text
     {"idiomas": [""]},
     {"ubicacion": "x" * 201},
 ])
