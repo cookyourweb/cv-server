@@ -60,7 +60,8 @@ def test_downgrade_to_0008_and_back_is_clean_and_touches_nothing_else(motor, url
         _alembic(command.downgrade, "0008_mcp_oauth", url_de_pruebas)
         assert not NUEVAS & set(inspect(motor).get_table_names())
         antes = _foto_de_lo_existente(motor)
-        _alembic(command.upgrade, "head", url_de_pruebas)
+        # Up to 0009 only: later migrations may alter existing tables on purpose (0014 does).
+        _alembic(command.upgrade, "0009_trabajos_cv", url_de_pruebas)
         assert NUEVAS <= set(inspect(motor).get_table_names())
         assert _foto_de_lo_existente(motor) == antes
     finally:
