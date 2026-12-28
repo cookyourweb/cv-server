@@ -17,7 +17,6 @@ from repositorio import MAXIMO_EVITAR, RepositorioDeUsuaria
 
 logger = logging.getLogger(__name__)
 
-MAXIMO_EXCLUSIONES = 100
 _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 # wire field -> (column, maximum length)
 _TEXTOS = {"nombre_cv": ("nombre_cv", 200), "email_cv": ("email_cv", 254), "telefono": ("telefono", 100),
@@ -56,15 +55,12 @@ def _texto(campo: str, valor) -> str | None:
 
 
 def _evitar(valor) -> str | None:
-    """The list as `perfil.evitar` stores it: one comma-separated text (what the search and the
-    score already read), so an item cannot hold a comma."""
-    valido = (isinstance(valor, list) and len(valor) <= MAXIMO_EXCLUSIONES
-              and all(isinstance(v, str) and v.strip() and "," not in v and "\x00" not in v for v in valor))
-    unido = ", ".join(v.strip() for v in valor) if valido else ""
-    if not valido or len(unido) > MAXIMO_EVITAR:
-        raise CVError(400, f"evitar: tiene que ser una lista de hasta {MAXIMO_EXCLUSIONES} textos, sin comas "
-                           f"ni vacíos, y {MAXIMO_EVITAR} caracteres en total")
-    return unido or None
+    """Free text, as the user wrote it in Notion: it only feeds the score (D36), nothing splits it."""
+    if valor is None:
+        return None
+    if not isinstance(valor, str) or "\x00" in valor or len(valor.strip()) > MAXIMO_EVITAR:
+        raise CVError(400, f"evitar: tiene que ser un texto de hasta {MAXIMO_EVITAR} caracteres")
+    return valor.strip() or None
 
 
 def _validar(cambios: dict) -> dict:
@@ -88,9 +84,8 @@ def _validar(cambios: dict) -> dict:
 
 def _leer(repo: RepositorioDeUsuaria) -> dict:
     ficha = repo.obtener_ficha() or {}
-    evitar = (repo.obtener_perfil() or {}).get("evitar") or ""
     return {**{campo: ficha.get(columna) for campo, (columna, _) in _TEXTOS.items()},
-            "evitar": [v.strip() for v in evitar.split(",") if v.strip()],
+            "evitar": (repo.obtener_perfil() or {}).get("evitar") or None,
             "activo": ficha.get("activo", True)}
 
 
