@@ -3,19 +3,15 @@ Notion. Owner-only: the account comes from the token and from nowhere else.
 
 `rol`, `stack`, `modalidad`, city and salary stay in `PUT /perfil`.
 """
-import logging
 import re
 from urllib.parse import urlsplit
 
 from fastapi import Body, Depends, FastAPI
-from sqlalchemy.exc import SQLAlchemyError
 
 import base_de_datos
 import cuota
 from errores import CVError
 from repositorio import MAXIMO_EVITAR, RepositorioDeUsuaria
-
-logger = logging.getLogger(__name__)
 
 _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 # wire field -> (column, maximum length)
@@ -103,21 +99,16 @@ def registrar(app: FastAPI, autenticar) -> None:
     """Add the routes to `app`. `autenticar` is api.get_current_user."""
 
     def _con_repo(usuario_id, consulta):
-        if usuario_id is None or not base_de_datos.configurada():
-            raise CVError(503, "servicio no disponible")
-        try:
-            with base_de_datos.transaccion() as conexion:
-                repo = RepositorioDeUsuaria(conexion, usuario_id)
-                if not repo.existe():
-                    raise CVError(404, "no existe")
-                return consulta(repo)
-        except (SQLAlchemyError, base_de_datos.ErrorDeBaseDeDatos) as error:
-            logger.error("database error in /cuenta/ficha: %s", type(error).__name__)
-            raise CVError(503, "servicio no disponible")
+        with base_de_datos.transaccion_de_usuaria(usuario_id, "/cuenta/ficha") as conexion:
+            repo = RepositorioDeUsuaria(conexion, usuario_id)
+            if not repo.existe():
+                raise CVError(404, "no existe")
+            return consulta(repo)
 
     @app.get("/cuenta/ficha")
     def leer(user=Depends(autenticar)):
-        return _con_repo(user[1], _leer)
+        ficha = _con_repo(user[1], _leer)
+        return {**ficha, "puede_enlazar_drive": cuota.es_exenta(user[0].email)}
 
     @app.patch("/cuenta/ficha")
     def editar(cambios: dict = Body(...), user=Depends(autenticar)):

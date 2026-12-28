@@ -18,7 +18,8 @@ from test_migracion_0001 import _usuario, c, motor  # noqa: F401
 RUTA = "/cuenta/ficha"
 DUENA, INVITADA = "duena@ejemplo.es", "invitada@ejemplo.es"
 VACIA = {"nombre_cv": None, "email_cv": None, "telefono": None, "linkedin": None, "perfil": None,
-         "cv_master_url": None, "cv_master_url_es": None, "evitar": None, "activo": True}
+         "cv_master_url": None, "cv_master_url_es": None, "evitar": None, "activo": True,
+         "puede_enlazar_drive": True}
 
 
 @pytest.fixture(autouse=True)

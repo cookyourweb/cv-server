@@ -32,6 +32,29 @@ def _mayusculas(valor):
     return valor.strip().upper() if isinstance(valor, str) else valor
 
 
+def _tecnologias(valor):
+    """The stack as she wrote it. A string is split on commas and newlines only; in a list each
+    item is one technology. Items are trimmed, blanks dropped and repeats (ignoring case) keep
+    the first spelling. Anything that is not text is left for the validation to reject."""
+    if isinstance(valor, str):
+        valor = re.split(r"[,\r\n]", valor)
+    if not isinstance(valor, list):
+        return valor
+    vistas, limpias = set(), []
+    for item in valor:
+        if isinstance(item, str):
+            item = item.strip()
+            if not item or item.casefold() in vistas:
+                continue
+            vistas.add(item.casefold())
+        limpias.append(item)
+    return limpias
+
+
+def _nula_es_vacia(valor):
+    return [] if valor is None else valor
+
+
 class PerfilEntrada(BaseModel):
     """The profile as the panel sends it (snake_case). Mirrors the CHECKs of `perfil`."""
 
@@ -39,14 +62,17 @@ class PerfilEntrada(BaseModel):
 
     rol: _Texto
     anios_experiencia: Annotated[_Entero, Field(ge=0, le=60)]
-    stack: Annotated[list[_Etiqueta], Field(max_length=50)]
+    stack: Annotated[list[_Etiqueta], BeforeValidator(_tecnologias), Field(max_length=50)]
     idiomas: Annotated[list[_Etiqueta], Field(max_length=20)]
     ubicacion: _Texto
     modalidad: Annotated[list[Literal["remoto", "hibrido", "presencial"]], Field(max_length=3)]
     salario_min: Annotated[_Entero, Field(ge=0, le=100_000_000)]
     salario_moneda: Annotated[str, BeforeValidator(_mayusculas), Field(pattern=r"^[A-Z]{3}$")]
-    regiones_remoto: Annotated[list[_Etiqueta], Field(default_factory=list, max_length=50)]
-    ciudades_hibrido: Annotated[list[_Etiqueta], Field(default_factory=list, max_length=50)]
+    # Optional: omitting one keeps what is stored; an explicit null (or []) clears it.
+    regiones_remoto: Annotated[list[_Etiqueta], BeforeValidator(_nula_es_vacia),
+                               Field(default_factory=list, max_length=50)]
+    ciudades_hibrido: Annotated[list[_Etiqueta], BeforeValidator(_nula_es_vacia),
+                                Field(default_factory=list, max_length=50)]
     tarifa_dia_min: Annotated[Optional[_Entero], Field(default=None, ge=0)] = None
     evitar: Optional[Annotated[str, StringConstraints(max_length=MAXIMO_EVITAR)]] = None
 
@@ -117,18 +143,12 @@ class RepositorioDeUsuaria:
         return None if fila is None else {campo: fila[campo] for campo in _CAMPOS}
 
     def guardar_perfil(self, perfil: PerfilEntrada) -> None:
-        """Create or replace the profile. `evitar` is only touched when the request names it: the
-        panel's form does not send it."""
-        datos = perfil.model_dump()
-        if isinstance(datos.get("stack"), list):
-            stack_norm = []
-            for tech in datos["stack"]:
-                if isinstance(tech, str):
-                    stack_norm.extend([t.strip().lower() for t in re.split(r"[,\s]+", tech) if t.strip()])
-                elif tech:
-                    stack_norm.append(str(tech).strip().lower())
-            datos["stack"] = stack_norm
-        self._c.execute(text("""
+        """Create or update the profile. An optional field the request does not name keeps its
+        stored value."""
+        asignadas = ", ".join(
+            f"{campo} = EXCLUDED.{campo}" for campo in _CAMPOS
+            if PerfilEntrada.model_fields[campo].is_required() or campo in perfil.model_fields_set)
+        self._c.execute(text(f"""
             INSERT INTO perfil (usuario_id, rol, anios_experiencia, stack, idiomas, ubicacion,
                                 modalidad, salario_min, salario_moneda, regiones_remoto,
                                 ciudades_hibrido, tarifa_dia_min, evitar)
@@ -136,15 +156,8 @@ class RepositorioDeUsuaria:
                     :ubicacion, CAST(:modalidad AS text[]), :salario_min, :salario_moneda,
                     CAST(:regiones_remoto AS text[]), CAST(:ciudades_hibrido AS text[]),
                     :tarifa_dia_min, :evitar)
-            ON CONFLICT (usuario_id) DO UPDATE SET
-                rol = EXCLUDED.rol, anios_experiencia = EXCLUDED.anios_experiencia,
-                stack = EXCLUDED.stack, idiomas = EXCLUDED.idiomas, ubicacion = EXCLUDED.ubicacion,
-                modalidad = EXCLUDED.modalidad, salario_min = EXCLUDED.salario_min,
-                salario_moneda = EXCLUDED.salario_moneda, regiones_remoto = EXCLUDED.regiones_remoto,
-                ciudades_hibrido = EXCLUDED.ciudades_hibrido, tarifa_dia_min = EXCLUDED.tarifa_dia_min,
-                evitar = CASE WHEN :con_evitar THEN EXCLUDED.evitar ELSE perfil.evitar END,
-                actualizado_en = now()"""),
-            {"u": self._usuario_id, "con_evitar": "evitar" in perfil.model_fields_set, **datos})
+            ON CONFLICT (usuario_id) DO UPDATE SET {asignadas}, actualizado_en = now()"""),
+            {"u": self._usuario_id, **perfil.model_dump()})
 
     def guardar_evitar(self, evitar: Optional[str]) -> bool:
         """False when there is no search profile: it is not created just to hold this."""

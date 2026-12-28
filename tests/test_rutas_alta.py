@@ -28,13 +28,12 @@ PERFIL = {
     "salario_min": 45000, "salario_moneda": "EUR",
 }
 
-# Lo que el servidor guarda y devuelve: el stack se normaliza (split + minusculas,
-# f24a3b5) y los campos de busqueda por usuaria (migracion 0005) vuelven con sus
+# Lo que el servidor guarda y devuelve: el stack tal como ella lo escribio, y los campos de busqueda por usuaria (migracion 0005) vuelven con sus
 # valores por defecto aunque el panel no los mande. Antes se exigia eco exacto y el
 # CI estuvo en rojo desde el 16-nov-2026.
 PERFIL_ESPERADO = {
     **PERFIL,
-    "stack": ["angular", "typescript"],
+    "stack": ["Angular", "TypeScript"],
     "regiones_remoto": [], "ciudades_hibrido": [], "tarifa_dia_min": None, "evitar": None,
 }
 CONSENTIMIENTO = {"tipo": "enviar_cv_a_ia", "version": VERSION_DE_CONSENTIMIENTO}
@@ -183,7 +182,7 @@ def test_putting_again_replaces_the_profile(cliente, personas):
 
 @pytest.mark.parametrize("cambio", [
     {"extra": 1}, {"anios_experiencia": 61}, {"anios_experiencia": "12"}, {"modalidad": ["volando"]},
-    {"salario_min": -1}, {"salario_moneda": "EU"}, {"rol": ""}, {"stack": "Angular"},
+    {"salario_min": -1}, {"salario_moneda": "EU"}, {"rol": ""}, {"stack": 5},
 ])
 def test_an_invalid_profile_is_a_422_and_stores_nothing(cliente, personas, cambio):
     r = _llamar(cliente, "PUT", "/perfil", personas["ana"], {**PERFIL, **cambio})

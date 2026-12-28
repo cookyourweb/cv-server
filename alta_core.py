@@ -38,6 +38,7 @@ def fijar_extraccion_core(activa: bool) -> dict:
     return {"activa": activa}
 
 
+@base_de_datos.errores_como_503("/cv")
 def listar_cvs_core(usuario_id) -> list:
     """Lista los CVs guardados (solo metadatos, nunca contenido). Lanza CVError(503) sin BD/usuario."""
     if usuario_id is None or not base_de_datos.configurada():
@@ -47,6 +48,7 @@ def listar_cvs_core(usuario_id) -> list:
         return repo.listar_cvs()
 
 
+@base_de_datos.errores_como_503("/cv/{idioma}")
 def borrar_cv_core(usuario_id, idioma: str) -> None:
     """Borra el CV del idioma indicado. Lanza CVError(404) si idioma inválido o no existe."""
     if idioma not in IDIOMAS:
@@ -68,6 +70,7 @@ _RECHAZOS_DE_CV = {
 }
 
 
+@base_de_datos.errores_como_503("/cv")
 def subir_cv_core(usuario_id, contenido: bytes) -> dict:
     """Sube y cifra un CV. Lanza CVError en los errores.
 
@@ -106,6 +109,7 @@ def _manual(motivo: str) -> dict:
     return {"estado": "manual", "motivo": motivo}
 
 
+@base_de_datos.errores_como_503("/extraccion")
 def extraer_perfil_core(usuario_id) -> dict:
     """Extracción owner-paid del perfil. Devuelve dict con estado manual/propuesta.
 

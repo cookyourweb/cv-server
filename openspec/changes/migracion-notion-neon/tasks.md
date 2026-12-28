@@ -326,6 +326,7 @@ master de Drive, la búsqueda sin `perfil` y el encaje sin anti-perfil.
 - [x] 9b.7 `buscartrabajo` (n8n): verificado 28-dic: el workflow publicado no descarta por evitar; la frase solo está en exports viejos de noviembre.
 - [x] 9b.8 «Modalidad» con ciudad (28-dic, tras la copia real): «Híbrido Madrid» y «Híbrido BCN» se perdían. Se separan en `modalidad` + `ciudades_hibrido` (BCN → Barcelona) en los dos adaptadores y en la copia; el aviso «ubicacion» acepta un híbrido en esas ciudades; `sin_reconocer` nombra el campo (una ciudad presencial no tiene columna). Tests primero; mutaciones.
 - [x] 9b.9 [VERO] Tras 9b.8: repetida la copia del perfil (`aplicar-perfil.py`, 28-dic). Se repite otra vez justo antes del corte y nunca después.
+- [x] 9b.10 API de «Mi perfil» (28-dic): `stack` tal como se escribe, opcionales que se conservan al omitirlos, 503 con la base caída y `puede_enlazar_drive`. Tests primero; mutaciones.
 
 ---
 

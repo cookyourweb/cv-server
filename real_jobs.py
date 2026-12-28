@@ -163,13 +163,9 @@ def matchea_stack(oferta: dict, stack_usuario: list) -> int:
     if not stack_usuario:
         return 0
 
-    # Normalizar: aceptar strings con espacios/comas y minúsculas.
-    stack_norm = []
-    for tech in stack_usuario:
-        if isinstance(tech, str):
-            stack_norm.extend([t.strip().lower() for t in re.split(r"[,\s]+", tech) if t.strip()])
-        elif tech:
-            stack_norm.append(str(tech).strip().lower())
+    # Solo comas y saltos de linea separan: "React Native" es UNA tecnologia.
+    stack_norm = [t.strip().lower() for tech in stack_usuario if tech
+                  for t in re.split(r"[,\r\n]", str(tech)) if t.strip()]
 
     if not stack_norm:
         return 0
@@ -183,7 +179,7 @@ def matchea_stack(oferta: dict, stack_usuario: list) -> int:
     coincidencias = 0
     for tech in stack_norm:
         # Match exacto de palabra (no substring), case-insensitive
-        patron = r"\b" + re.escape(tech) + r"\b"
+        patron = r"\b" + r"\s+".join(map(re.escape, tech.split())) + r"\b"
         if re.search(patron, texto):
             coincidencias += 1
 
