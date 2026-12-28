@@ -76,6 +76,7 @@ class UsuariasPostgres:
             "rol":         perfil.get("rol") or "",
             "stack":       list(perfil.get("stack") or []),
             "modalidad":   [_MODALIDAD.get(m, m) for m in perfil.get("modalidad") or []],
+            "ciudades_hibrido": list(perfil.get("ciudades_hibrido") or []),
             "ciudad":      perfil.get("ubicacion") or "",
             "salario_min": perfil.get("salario_min") or 0,
             "perfil":      ficha.get("perfil_texto") or "",

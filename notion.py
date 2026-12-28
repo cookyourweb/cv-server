@@ -305,8 +305,36 @@ def _buscar_usuario_sin_cache(email: str) -> tuple:
     return _perfil_de_pagina(page), True
 
 
+_OPCION_DE_MODALIDAD = re.compile(r"(remoto|h[ií]brido|presencial)(?:\s+(.+))?", re.IGNORECASE)
+_CIUDADES_ABREVIADAS = {"bcn": "Barcelona"}  # the search compares the full city name
+
+
+def separar_modalidad(opciones: list) -> tuple[list, list, list]:
+    """(modalities, hybrid cities, options not fully understood) of the «Modalidad» options, which
+    may carry a city («Híbrido BCN»). Nothing holds an on-site city, nor a remote region."""
+    modalidades, ciudades, sin_reconocer = {}, {}, []
+    for opcion in opciones:
+        partes = _OPCION_DE_MODALIDAD.fullmatch(opcion.strip())
+        modalidad = partes[1].capitalize().replace("í", "i") if partes else None
+        ciudad = (partes[2] or "").strip() if partes else ""
+        if not modalidad or (modalidad == "Remoto" and ciudad):
+            sin_reconocer.append(opcion)
+            continue
+        modalidades[modalidad] = None
+        if ciudad and modalidad == "Hibrido":
+            ciudades[_CIUDADES_ABREVIADAS.get(ciudad.lower(), ciudad)] = None
+        elif ciudad:
+            sin_reconocer.append(opcion)
+    return list(modalidades), list(ciudades), sin_reconocer
+
+
+def _opciones_de_modalidad(page: dict) -> list:
+    return [m["name"] for m in page.get("properties", {}).get("Modalidad", {}).get("multi_select", [])]
+
+
 def _perfil_de_pagina(page: dict) -> dict:
     p = page.get("properties", {})
+    modalidad, ciudades_hibrido, _ = separar_modalidad(_opciones_de_modalidad(page))
     return {
         "notion_id":          page.get("id", ""),
         "nombre":             (p.get("Name", {}).get("title") or [{}])[0].get("plain_text", ""),
@@ -318,7 +346,8 @@ def _perfil_de_pagina(page: dict) -> dict:
         "rol":                (p.get("Rol objetivo", {}).get("rich_text") or [{}])[0].get("plain_text", ""),
         "stack":              [s["name"] for s in p.get("Stack", {}).get("multi_select", [])],
         "salario_min":        p.get("Salario min", {}).get("number", 0) or 0,
-        "modalidad":          [m["name"] for m in p.get("Modalidad", {}).get("multi_select", [])],
+        "modalidad":          modalidad,
+        "ciudades_hibrido":   ciudades_hibrido,
         "ciudad":             (p.get("Ciudad", {}).get("rich_text") or [{}])[0].get("plain_text", ""),
         "telefono":           (p.get("Teléfono", {}).get("rich_text") or [{}])[0].get("plain_text", ""),
         "linkedin":           p.get("LinkedIn", {}).get("url", "") or "",
