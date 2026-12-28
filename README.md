@@ -349,7 +349,7 @@ no path or body field names another user, and the data layer
 (`RepositorioDeUsuaria(conexion, usuario_id)`) filters every statement by that id, so
 another user's data is indistinguishable from data that does not exist (404). Fields are
 snake_case (`anios_experiencia`, `salario_min`, `salario_moneda`); the consent types are
-`almacenar_cv` and `enviar_cv_a_ia` with version `v2` (`repositorio.VERSION_DE_CONSENTIMIENTO`; a `v1` consent no longer authorises anything and `POST /consentimientos` answers 422 to it). Deleting the account removes the
+`almacenar_cv` and `enviar_cv_a_ia` with version `v3` (`repositorio.VERSION_DE_CONSENTIMIENTO`; a `v1` or `v2` consent no longer authorises anything and `POST /consentimientos` answers 422 to them). Deleting the account removes the
 user, mailboxes, invitation rows, profile, CV master, consents and interest leads; the spend ledgers keep its rows with no
 user attached, so the monthly cap cannot be bypassed. Without `DATABASE_URL` these routes
 answer a generic `503`, and `/yo` and `/health` are unaffected.

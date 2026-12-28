@@ -88,7 +88,7 @@ def test_no_method_accepts_another_users_id():
 
 
 def test_the_consent_version_matches_the_panel_constant():
-    assert VERSION_DE_CONSENTIMIENTO == "v2"
+    assert VERSION_DE_CONSENTIMIENTO == "v3"
     assert set(TIPOS_DE_CONSENTIMIENTO) == {"almacenar_cv", "enviar_cv_a_ia"}
 
 

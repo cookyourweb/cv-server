@@ -97,6 +97,15 @@ touching the prompt f-string in `server.py`.
 
 ## Unreleased
 
+### Consent v3 (D39)
+
+`VERSION_DE_CONSENTIMIENTO` is now `v3`: with her own AI key the CV can be sent to the AI more than once,
+under her own Anthropic or Groq account. Every `v1`/`v2` consent stops counting, so each user accepts again:
+until then `POST /cv` and `POST /extraccion` answer 403 and her uploaded CV is not used (generation and
+match read the Drive master if she has one; with `FUENTE_DATOS=notion` and no Drive master the CV is built
+from the Notion profile text, with no error). **Deploy together with the `panel-empleo` v3 change**: a panel
+still posting `v2` gets 422.
+
 ### Extraction with her own AI key (D38, migration 0014)
 
 `POST /extraccion` uses her saved BYOK key (Anthropic or Groq) when she has one: repeatable, outside the
