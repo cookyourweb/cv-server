@@ -301,7 +301,7 @@ def test_consentimientos_requires_auth():
     from fastapi.testclient import TestClient
     import api
     client = TestClient(api.app)
-    r = client.post("/consentimientos", json={"tipo": "almacenar_cv", "version": "v2"})
+    r = client.post("/consentimientos", json={"tipo": "almacenar_cv", "version": "v3"})
     assert r.status_code == 401
 
 
@@ -324,7 +324,7 @@ def test_consentimientos_ok(monkeypatch):
     monkeypatch.setattr(RepositorioDeUsuaria, "registrar_consentimiento", lambda self, tipo, version: None)
 
     client = TestClient(api.app)
-    r = client.post("/consentimientos", json={"tipo": "almacenar_cv", "version": "v2"}, headers={"Authorization": "Bearer fake"})
+    r = client.post("/consentimientos", json={"tipo": "almacenar_cv", "version": "v3"}, headers={"Authorization": "Bearer fake"})
     assert r.status_code == 201
 
 

@@ -329,6 +329,8 @@ master de Drive, la búsqueda sin `perfil` y el encaje sin anti-perfil.
 - [x] 9b.10 API de «Mi perfil» (28-dic): `stack` tal como se escribe, opcionales que se conservan al omitirlos, 503 con la base caída y `puede_enlazar_drive`. Tests primero; mutaciones.
 - [x] 9b.11 `POST /extraccion` con la clave propia de cada usuaria (D38), migración 0014. Tests primero; mutaciones.
 - [x] 9b.10 `POST /extraccion` sin CV subido lee su master de Drive (D37), solo para cuentas que pueden enlazar Drive. Tests primero; mutaciones.
+- [x] 9b.12 Consentimiento v3 en el servidor (D39). Tests primero.
+- [ ] 9b.13 [VERO] Día del corte: fusionar y desplegar a la vez el v3 del servidor y el del panel; después, aceptar de nuevo los dos consentimientos antes de generar o subir CV.
 
 ---
 
