@@ -18,11 +18,13 @@ from pydantic import BaseModel, ConfigDict, StrictBool, ValidationError, field_v
 from sqlalchemy.exc import SQLAlchemyError
 
 import base_de_datos
+import cv_de_drive
 import extraccion
 import llm
 import privacidad
 import propuestas
 from cifrado import ErrorDeCifrado, cifrar, descifrar
+from errores import CVError
 from lectura_cv import LIMITE_BYTES, ErrorDeLectura, leer_cv
 from repositorio import (TIPOS_DE_CONSENTIMIENTO, ConsentimientoEntrada, InteresEntrada, PerfilEntrada,
                          RepositorioDeUsuaria)
@@ -105,7 +107,7 @@ def _coste_de(respuesta, modelo: str, reserva):
     return coste, respuesta.tokens_entrada, respuesta.tokens_salida
 
 
-def _extraer(usuario_id):
+def _extraer(usuario_id, email, buscar_usuario, resolver_master):
     """The extraction, step by step. No database transaction is open while the model is called."""
     with base_de_datos.transaccion() as conexion:
         # The kill switch answers first of all: a switched-off extraction asks nothing of her
@@ -116,28 +118,40 @@ def _extraer(usuario_id):
         if not repo.tiene_consentimiento("enviar_cv_a_ia"):
             return _respuesta(_SIN_CONSENTIMIENTO)
         guardado = repo.cv_mas_reciente()
-    if guardado is None:
-        return _respuesta(_NO_ENCONTRADO)
+    try:
+        perfil = None
+        if guardado is None:  # no upload: her own Drive master, if her account may link Drive (D37)
+            perfil = cv_de_drive.perfil_con_master(usuario_id, email, buscar_usuario)
+            if perfil is None:
+                return _respuesta(_NO_ENCONTRADO)
 
-    # Fail closed: without the dedicated sign-up key the extraction is unavailable, before any
-    # reservation or provider call (the general CLAUDE_API_KEY never stands in for it).
-    if not llm.clave_de_extraccion_configurada():
-        return _manual("indisponible")
+        # Fail closed: without the dedicated sign-up key the extraction is unavailable, before any
+        # reservation or provider call (the general CLAUDE_API_KEY never stands in for it).
+        if not llm.clave_de_extraccion_configurada():
+            return _manual("indisponible")
+
+        # Drive is read before reserving: a failed read writes nothing in the ledger.
+        texto = None if perfil is None else cv_de_drive.leer_texto(perfil, resolver_master)
+    except cv_de_drive.MasterNoDisponible:
+        return _manual("cv_no_disponible")
 
     # The model id comes from the server's configuration only, never from the request.
     modelo = llm.CV_MODEL
-    reserva = extraccion.reservar(usuario_id, propuestas.largo_del_prompt(guardado.caracteres), modelo=modelo)
+    caracteres = guardado.caracteres if texto is None else len(texto)
+    reserva = extraccion.reservar(usuario_id, propuestas.largo_del_prompt(caracteres), modelo=modelo)
     if isinstance(reserva, extraccion.Rechazo):
         return _manual(reserva.motivo)
 
     # From here the reservation is always closed: completed with its cost, or failed.
     cerrada = False
     try:
-        try:
-            texto = descifrar(guardado.clave_version, guardado.nonce, guardado.cifrado, usuario_id, guardado.idioma)
-        except ErrorDeCifrado as error:
-            privacidad.registrar_fallo(logger, "cv decryption unavailable", error)
-            return _respuesta(_NO_DISPONIBLE)
+        if guardado is not None:
+            try:
+                texto = descifrar(guardado.clave_version, guardado.nonce, guardado.cifrado, usuario_id,
+                                  guardado.idioma)
+            except ErrorDeCifrado as error:
+                privacidad.registrar_fallo(logger, "cv decryption unavailable", error)
+                return _respuesta(_NO_DISPONIBLE)
         try:
             # Claude then Groq only: the chain the consent text names (never the general cascade).
             respuesta = llm.call_llm_extraccion(propuestas.construir_prompt(texto), model=modelo)
@@ -153,12 +167,14 @@ def _extraer(usuario_id):
             extraccion.marcar_fallida(reserva.id)
     if not encontradas:
         return _manual("indisponible")
-    return jsonify({"estado": "propuesta", "propuestas": encontradas}), 200
+    fuente = "drive" if guardado is None else "subido"
+    return jsonify({"estado": "propuesta", "propuestas": encontradas, "fuente": fuente}), 200
 
 
-def crear_blueprint(con_usuaria, requiere_clave_maquina) -> Blueprint:
+def crear_blueprint(con_usuaria, requiere_clave_maquina, buscar_usuario, resolver_master) -> Blueprint:
     """Build the blueprint around the app's `@con_usuaria` (user routes) and
-    `@requiere_clave_maquina` (the one machine route) decorators."""
+    `@requiere_clave_maquina` (the one machine route) decorators. `buscar_usuario` and
+    `resolver_master` are `server.perfil_de` and `server._resolver_master` (the Drive master)."""
     alta = Blueprint("alta", __name__)
 
     @alta.get("/perfil")
@@ -269,14 +285,16 @@ def crear_blueprint(con_usuaria, requiere_clave_maquina) -> Blueprint:
     @alta.post("/extraccion")
     @con_usuaria
     def extraer_perfil():
-        """Owner-paid extraction of profile proposals from her stored CV (spec section 4).
+        """Owner-paid extraction of profile proposals from her stored CV or Drive master (spec section 4).
 
         The body is ignored on purpose: nothing in the request chooses the model, the CV or the limits.
         """
         if g.usuario_id is None or not base_de_datos.configurada():
             return _respuesta(_NO_DISPONIBLE)
         try:
-            return _extraer(g.usuario_id)
+            return _extraer(g.usuario_id, g.identidad.email, buscar_usuario, resolver_master)
+        except CVError as error:
+            return _respuesta(({"ok": False, "error": error.message}, error.status))
         except (SQLAlchemyError, base_de_datos.ErrorDeBaseDeDatos) as error:
             privacidad.registrar_fallo(logger, "database error in the extraction", error)
             return _respuesta(_NO_DISPONIBLE)

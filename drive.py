@@ -179,7 +179,8 @@ def leer_cv_master_desde_drive(usuario: dict, idioma: str = "es") -> MasterCV:
         # Texto plano u otros formatos legibles
         return MasterCV(buf.read().decode("utf-8", errors="replace"), url)
     except Exception as e:
-        logger.warning("No se pudo leer CV master (file_id=%s): %s", file_id, e)
+        # Type only: the id and the error text (it quotes the URL) are hers.
+        logger.warning("No se pudo leer CV master: %s", privacidad.tipo_de(e))
         return MasterCV("", url)
 
 

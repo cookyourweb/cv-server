@@ -801,8 +801,8 @@ def rag_preguntar(req: RagPregunta, user=Depends(get_current_user)):
 @app.post("/extraccion")
 def extraer_perfil(user=Depends(get_current_user)):
     """Extracción owner-paid del perfil. Delega en alta_core (body ignorado)."""
-    _identidad, usuario_id = user
-    return alta_core.extraer_perfil_core(usuario_id)
+    identidad, usuario_id = user
+    return alta_core.extraer_perfil_core(usuario_id, identidad.email, server.perfil_de, server._resolver_master)
 
 
 @app.post("/cv", status_code=201)

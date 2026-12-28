@@ -1964,7 +1964,11 @@ app.config["MAX_CONTENT_LENGTH"] = 3 * 1024 * 1024
 # Rutas del alta (perfil, consentimientos, cv, cuenta): viven en rutas_alta.py.
 import rutas_alta  # noqa: E402
 
-app.register_blueprint(rutas_alta.crear_blueprint(con_usuaria, requiere_clave_maquina))
+# Lambdas: the names are looked up on each call, so tests can replace them.
+app.register_blueprint(rutas_alta.crear_blueprint(
+    con_usuaria, requiere_clave_maquina,
+    lambda email: perfil_de(email),
+    lambda usuario, idioma, email: _resolver_master(usuario, idioma, email)))
 
 import rutas_encaje  # noqa: E402
 
