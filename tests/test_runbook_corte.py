@@ -132,3 +132,22 @@ def test_the_cut_day_extras_are_listed():
     despues = _seccion("Después del corte")
     for dato in ("panel-empleo-web", "git-feat-candidaturas", "vercel.app"):
         assert dato in despues, dato
+
+
+def test_the_byok_and_consent_v3_prs_ship_together_and_she_reconsents_before_n8n_resumes():
+    """cv-server #121 (BYOK) and #122 (consent v3) ship with the panel stack in step 7, never before:
+    an earlier #122 makes the live panel post v2 (422). Until she accepts v3, CV generation silently
+    skips her uploaded CV, so she accepts v3 before step 8 resumes n8n."""
+    antes = _seccion("Antes del corte")
+    for dato in ("#121", "#122", "panel-empleo #10", "#11", "develop"):
+        assert dato in antes, dato
+    humo = _pasos()[6][2]
+    for dato in ("#121", "#122", "#9", "#10", "#11", "develop", "main", "v3", "/yo"):
+        assert dato in humo, dato
+    assert humo.index("#122") < humo.index("v3")
+
+
+def test_after_the_cut_both_preview_origins_are_removed():
+    despues = _seccion("Después del corte")
+    assert "git-feat-candidaturas" in despues
+    assert "git-feat-perfil-editable" in despues

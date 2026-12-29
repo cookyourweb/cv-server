@@ -15,6 +15,10 @@ Todo esto, o no hay corte:
       27-dic) llevan al menos 3 días sin incidencias.
 - [ ] cv-server #106, #107 y #108 están fusionados **y desplegados**.
 - [ ] panel-empleo #9 (borrador) está listo. NO se fusiona todavía: entra en el paso 7.
+- [ ] cv-server #121 (extracción con clave propia) y #122 (consentimiento v3) en verde y SIN
+      fusionar; panel-empleo #10 y #11 en verde, en borrador, apilados sobre #9; `develop` del
+      panel igual a `main`. Todo esto entra junto en el paso 7, nunca antes: si #122 sale antes,
+      el panel publicado sigue enviando v2 y el alta falla con 422.
 - [ ] **Bloqueo:** los datos del perfil ya están en Neon: `cv_master_url`, teléfono, LinkedIn,
       `email_cv`, texto de perfil y `Evitar`. Se hace con «Perfil de las usuarias», abajo (hecho el
       28-dic).
@@ -221,7 +225,18 @@ pueda escribir.
 
 ## Paso 7 — Prueba de humo
 
-**V**: fusionar panel-empleo #9 y esperar a que despliegue. **A+V**: después comprobar
+**V** (OK a cada fusión), en este orden y el mismo día:
+
+1. cv-server: fusionar #121 y después #122, y desplegar en Render (el despliegue aplica la
+   migración 0014). Comprobar que `/health` muestra la versión nueva.
+2. panel-empleo: fusionar #9, #10 y #11 en `develop`, después `develop` en `main`, y esperar a que
+   Vercel despliegue.
+3. **V**: entrar al panel, ir a Tu cuenta y aceptar los dos consentimientos v3. Comprobar que `/yo`
+   devuelve `almacenar_cv` y `enviar_cv_a_ia` vigentes. Tiene que ser ANTES del paso 8: con un
+   consentimiento v2, la generación de CV ignora en silencio el CV subido (usa el master de Drive o
+   solo el perfil) y no avisa.
+
+**A+V**: después comprobar
 
 1. un enlace antiguo de Aprobar: abrirlo no cambia nada, confirmarlo sí;
 2. pulsar «Mandar» dos veces envía un solo correo;
@@ -246,8 +261,9 @@ ofertas.
 ## Después del corte
 
 - [ ] panel-empleo #9 está fusionado (paso 7; es del mismo día del corte).
-- [ ] **V**: en Google Cloud, cliente OAuth `panel-empleo-web`, quitar el origen de la vista
-      previa de Vercel (el 4.º origen JS, `...git-feat-candidaturas-...vercel.app`).
+- [ ] **V**: en Google Cloud, cliente OAuth `panel-empleo-web`, quitar los orígenes de las vistas
+      previas de Vercel: el 4.º origen JS (`...git-feat-candidaturas-...vercel.app`) y el 5.º
+      (`...git-feat-perfil-editable-...vercel.app`).
 
 ## Vuelta atrás
 
