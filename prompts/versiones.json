@@ -1,0 +1,17 @@
+{
+  "v1": {
+    "huella": "fa724db67602d8e5d7bd18780ceb7e24cc641d075d75c009f89b310b9e157310",
+    "piezas": {
+      "CONTEXTO_CARTA_CON_MASTER": "f39f98a4052c",
+      "CONTEXTO_CARTA_SIN_MASTER": "a475e001b1d6",
+      "CONTEXTO_CV_CON_MASTER": "eb08c2aed9a8",
+      "CONTEXTO_CV_SIN_MASTER": "d2223e4c8d0c",
+      "PROMPT_CARTA": "9c385c50406d",
+      "PROMPT_CV": "5fb62fd4f23f",
+      "PROMPT_ESTRUCTURA_EN": "13781e2bb8cf",
+      "PROMPT_ESTRUCTURA_ES": "f7ce043d297c",
+      "SALUDO_CON_CONTACTO": "b5f9a31f4ce3",
+      "SALUDO_GENERICO": "9a0e805b5087"
+    }
+  }
+}

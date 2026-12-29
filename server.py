@@ -155,6 +155,7 @@ from seguridad_prompt import (MAX_CONTACTO, MAX_DESCRIPCION, MAX_EMPRESA, MAX_PU
 import fuente_datos
 import fuente_master
 import guardrails
+from prompts import versionado
 from guardrails import (  # noqa: F401
     DESCRIPCION_MINIMA,
     construir_titular,
@@ -961,6 +962,36 @@ REGLAS FINALES:
 # a huge offer text costs tokens and widens the prompt-injection surface.
 
 
+# Inline fragments that are spliced into the prompts. They live here, not inside the
+# functions, so that the prompt version can cover them (see PROMPT_PIEZAS).
+CONTEXTO_CV_CON_MASTER = """CV MASTER COMPLETO (usa SOLO esta experiencia, NO inventes):
+{cv_master}"""
+CONTEXTO_CV_SIN_MASTER = """PERFIL DEL CANDIDATO (sin CV master disponible):
+- Nombre: {nombre}
+- Rol objetivo: {rol}
+- Stack: {stack}
+- Ciudad: {ciudad}
+- Perfil: {perfil}"""
+CONTEXTO_CARTA_CON_MASTER = "CV MASTER (usa SOLO esta experiencia real, NO inventes nada):\n{cv_master}"
+CONTEXTO_CARTA_SIN_MASTER = "PERFIL: {nombre} — {rol} — {perfil}"
+SALUDO_CON_CONTACTO = (
+    'saludo dirigido a la persona de contacto ("A la atención de {contacto}," '
+    'en español, "Dear {contacto}," en inglés) — usa EXACTAMENTE ese nombre, no lo inventes ni lo cambies')
+SALUDO_GENERICO = 'saludo formal genérico ("Estimados/as," en español, "Dear Hiring Team," en inglés)'
+
+# EVERYTHING the CV and letter model receives besides the user's own data. The source of
+# truth is this code, not `prompts/`. Its hash must match prompts/versiones.json.
+PROMPT_PIEZAS = {
+    "PROMPT_CV": PROMPT_CV, "PROMPT_CARTA": PROMPT_CARTA,
+    "PROMPT_ESTRUCTURA_ES": PROMPT_ESTRUCTURA_ES, "PROMPT_ESTRUCTURA_EN": PROMPT_ESTRUCTURA_EN,
+    "CONTEXTO_CV_CON_MASTER": CONTEXTO_CV_CON_MASTER, "CONTEXTO_CV_SIN_MASTER": CONTEXTO_CV_SIN_MASTER,
+    "CONTEXTO_CARTA_CON_MASTER": CONTEXTO_CARTA_CON_MASTER,
+    "CONTEXTO_CARTA_SIN_MASTER": CONTEXTO_CARTA_SIN_MASTER,
+    "SALUDO_CON_CONTACTO": SALUDO_CON_CONTACTO, "SALUDO_GENERICO": SALUDO_GENERICO,
+}
+PROMPT_VERSION = versionado.version_de(PROMPT_PIEZAS)
+
+
 _MENSAJE_CLAVE_PROPIA = "La clave propia no es válida o la llamada falló"
 
 
@@ -1089,15 +1120,10 @@ def generar_cv_core(email: str, empresa: str, puesto: str,
 
     # 4. Prompt con 4 fases + CV master real
     if cv_master:
-        contexto_candidato = f"""CV MASTER COMPLETO (usa SOLO esta experiencia, NO inventes):
-{cv_master}"""
+        contexto_candidato = CONTEXTO_CV_CON_MASTER.format(cv_master=cv_master)
     else:
-        contexto_candidato = f"""PERFIL DEL CANDIDATO (sin CV master disponible):
-- Nombre: {nombre}
-- Rol objetivo: {rol}
-- Stack: {stack}
-- Ciudad: {ciudad}
-- Perfil: {usuario.get("perfil", "")}"""
+        contexto_candidato = CONTEXTO_CV_SIN_MASTER.format(
+            nombre=nombre, rol=rol, stack=stack, ciudad=ciudad, perfil=usuario.get("perfil", ""))
 
     # Titulos de seccion y regla de idioma, en el idioma de la oferta
     idioma_nombre = "English" if idioma == "en" else "Spanish"
@@ -1278,6 +1304,7 @@ def generar_cv_core(email: str, empresa: str, puesto: str,
         # el CV es generico aunque no haya ningun otro aviso. Es lo PRIMERO que hay que
         # mirar, porque los demas guardrails no detectan un CV correcto pero vacio.
         "descripcion_oferta": descripcion_evaluada,
+        "prompt_version": PROMPT_VERSION,
     }
 
 
@@ -1458,18 +1485,17 @@ def generar_carta_core(email: str, empresa: str, puesto: str,
         logger.error("CV master ILEGIBLE para carta de %s — abortando", privacidad.etiqueta_opaca(email))
         raise CVError(502, "No se pudo leer tu CV master desde Drive. NO se generó la carta para evitar inventar datos. Revisá el archivo y permisos en Drive.")
 
-    contexto = (f"CV MASTER (usa SOLO esta experiencia real, NO inventes nada):\n{cv_master}"
-                if cv_master else
-                f"PERFIL: {nombre} — {usuario.get('rol','')} — {usuario.get('perfil','')}")
+    contexto = (CONTEXTO_CARTA_CON_MASTER.format(cv_master=cv_master) if cv_master else
+                CONTEXTO_CARTA_SIN_MASTER.format(nombre=nombre, rol=usuario.get('rol', ''),
+                                                 perfil=usuario.get('perfil', '')))
 
     # Solo para el prompt: los valores originales siguen siendo los de Notion y Drive.
     oferta = encuadrar_oferta(empresa, puesto, descripcion, contacto)
     contacto_seguro = oferta.contacto
     if contacto_seguro:
-        instr_saludo = (f'saludo dirigido a la persona de contacto ("A la atención de {contacto_seguro}," '
-                        f'en español, "Dear {contacto_seguro}," en inglés) — usa EXACTAMENTE ese nombre, no lo inventes ni lo cambies')
+        instr_saludo = SALUDO_CON_CONTACTO.format(contacto=contacto_seguro)
     else:
-        instr_saludo = 'saludo formal genérico ("Estimados/as," en español, "Dear Hiring Team," en inglés)'
+        instr_saludo = SALUDO_GENERICO
 
     prompt = PROMPT_CARTA.format(
         nombre=nombre,
@@ -1530,6 +1556,7 @@ def generar_carta_core(email: str, empresa: str, puesto: str,
             "master_traducido": master.master_traducido,
             "avisos":          [a.model_dump() for a in avisos],
             "no_evaluables":   guardrails.no_evaluables(guardrails.CARTA, master.master_traducido),
+            "prompt_version":  PROMPT_VERSION,
         }
 
 
