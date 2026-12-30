@@ -146,3 +146,15 @@ def test_the_paid_job_source_is_only_searched_for_an_owner(mundo):
     mundo.exenta = True
     mundo.buscar()
     assert mundo.serpapi == 1
+
+
+# --- consent -----------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("owner", [False, True])
+def test_without_the_ai_consent_nothing_is_sent_to_the_llm(mundo, owner):
+    mundo.consentimientos = {"almacenar_cv"}
+    mundo.claves["groq"] = "gsk_la_suya"
+    mundo.exenta = owner
+    respuesta = mundo.buscar()
+    assert mundo.groq == []
+    assert len(respuesta["ofertas"]) == 5
