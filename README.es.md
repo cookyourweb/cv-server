@@ -9,9 +9,33 @@
 > commit): [`CONTRIBUTING.md`](CONTRIBUTING.md). ¿Vienes a **usar** el servicio y no a
 > leer el código? La guía está en [`docs/USAGE-GUIDE.md`](docs/USAGE-GUIDE.md).
 
-**Qué es.** Un servicio que genera el CV y la carta de presentación adaptados a cada
-oferta con LLMs, diseñado para no inventar experiencia. Flask en producción, migrándose a FastAPI de
-forma incremental.
+**Qué es.** El motor de un copiloto para buscar empleo. Cada mañana busca ofertas nuevas para
+cada usuaria, las puntúa contra su perfil y, cuando ella aprueba una, escribe un CV y una carta
+adaptados a esa oferta **sin inventar experiencia**. Las usuarias lo gestionan todo desde un panel
+web ([empleo.cookyourwebai.es](https://empleo.cookyourwebai.es), solo por invitación). FastAPI en
+Render, Postgres en Neon y el panel en Angular en Vercel.
+
+### Hoy, en producción
+
+- Búsqueda diaria por usuaria, puntuada contra su perfil y sin duplicados, guardada en Postgres.
+- CV y carta adaptados a cada oferta y revisados por guardrails deterministas contra el CV Master de la usuaria.
+- Panel multiusuaria: entrada con Google, cada usuaria ve solo sus datos, consentimientos explícitos y su propia clave de IA (paga ella su uso de IA).
+- Datos migrados de Notion a Postgres en diciembre de 2026, con vuelta atrás probada.
+
+### Hoja de ruta
+
+Cada punto se marca en el mismo pull request que lo lleva a producción.
+
+- [x] Búsqueda diaria, puntuación y deduplicación por usuaria
+- [x] CV y carta adaptados con guardrails contra invenciones
+- [x] Panel multiusuaria con consentimientos y clave de IA propia
+- [x] Migración de Notion a Postgres con vuelta atrás
+- [ ] Aprobar en el panel → CV y carta generados, revisados y enviados por correo
+- [ ] Sustituir n8n por una cola de tareas en Postgres y un reloj externo
+- [ ] Desarrollo y staging en contenedores (Docker)
+- [ ] Agente de navegador que rellena las plataformas de empleo (Ashby, Teamtailor…) en el Chrome de la propia usuaria; el clic final lo da ella
+- [ ] Sistema multiagente por oferta aprobada: analista, redactor, bucle verificador y envío, con trazas y evals
+- [ ] Copiloto de carrera: agenda de entrevistas, preparación y plan para practicar lo que le falta
 
 **Por qué importa.** Un CV con una frase inventada es indefendible en una entrevista, y
 un servicio abierto en internet no puede fiarse de quién dice ser quien lo llama.
@@ -24,9 +48,10 @@ un servicio abierto en internet no puede fiarse de quién dice ser quien lo llam
 | Que solo entre quien está invitada | Token de Google verificado (OIDC) para personas, clave de máquina para n8n | [Acceso por invitación](#acceso-por-invitación) |
 
 ```
-Notion (ofertas + perfil) ─┐
-                           ├── /generar-cv ── LLM ── guardrails ── Google Drive
-CV Master (Google Docs) ───┘
+Fuentes ─────► búsqueda diaria ► cv-server (FastAPI) ◄──► Postgres (Neon)
+                                    │        ▲
+CV Master (Google Docs) ────────────┘        └──── panel (Angular)
+/generar-cv ── LLM ── guardrails ── Google Drive
 ```
 
 **Modelos.** En producción, el CV y la carta los escribe `claude-sonnet-4-6`. Si Claude
