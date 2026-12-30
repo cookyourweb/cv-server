@@ -19,6 +19,24 @@ TOP_K = 4
 MAX_PREGUNTA = 500
 
 
+def _partir_por_palabras(texto: str, tamano: int) -> list[str]:
+    """Pieces of up to `tamano` characters, cut between words. Whitespace is kept as it was,
+    so a long list keeps its line breaks. A "word" longer than a chunk (a URL, a hash) is cut
+    hard so no piece exceeds `tamano`."""
+    tokens = []  # each token is a word plus the whitespace after it
+    for t in re.findall(r"\S+\s*", texto):
+        tokens += [t[i:i + tamano] for i in range(0, len(t), tamano)]
+    piezas, actual = [], ""
+    for t in tokens:
+        if actual and len(actual) + len(t.rstrip()) > tamano:
+            piezas.append(actual.rstrip())
+            actual = ""
+        actual += t
+    if actual.strip():
+        piezas.append(actual.rstrip())
+    return piezas
+
+
 def chunkear(texto: str, tamano: int = TAMANO_CHUNK, solape: int = SOLAPE) -> list[str]:
     """Divide texto en trozos de ~tamano chars con solape. Por párrafos primero."""
     if not texto or not texto.strip():
@@ -33,10 +51,12 @@ def chunkear(texto: str, tamano: int = TAMANO_CHUNK, solape: int = SOLAPE) -> li
         else:
             if actual:
                 trozos.append(actual)
-            # Si un párrafo es más grande que tamano, partirlo por frases
+            # A paragraph longer than a chunk is cut at word boundaries into pieces of up to
+            # `tamano`, with NO overlap of their own: the pass below adds the overlap to every
+            # chunk. Cutting every (tamano - solape) characters applied it twice (160 repeated
+            # characters) and split words in half.
             if len(p) > tamano:
-                for i in range(0, len(p), tamano - solape):
-                    trozos.append(p[i:i + tamano])
+                trozos.extend(_partir_por_palabras(p, tamano))
                 actual = ""
             else:
                 actual = p
