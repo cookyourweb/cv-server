@@ -2,17 +2,103 @@
 
 # cv-server
 
+**The engine of an AI job-search copilot: it finds postings, ranks them against your profile and tailors your CV to each one, without inventing a single line of experience.**
+
+**Live in production · invitation-only beta · Dec 2026** · [empleo.cookyourwebai.es](https://empleo.cookyourwebai.es)
+
 [![tests](https://github.com/cookyourweb/cv-server/actions/workflows/tests.yml/badge.svg)](https://github.com/cookyourweb/cv-server/actions/workflows/tests.yml)
 [![license: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue.svg)](LICENSE)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![PostgreSQL + pgvector](https://img.shields.io/badge/PostgreSQL-pgvector-4169E1?logo=postgresql&logoColor=white)
+![status: beta](https://img.shields.io/badge/status-beta-orange)
+
+Created and maintained by **[Verónica Serna Pérez](#author)** · [cookyourwebai.es](https://cookyourwebai.es) · [LinkedIn](https://www.linkedin.com/in/veronica4web)
+
+<!-- screenshot: panel-demo.png -->
 
 > How work is done here (red-green-commit cycle, pre-commit hook and commit rules):
 > [`CONTRIBUTING.md`](CONTRIBUTING.md). Here to **use** the service rather than read the
 > code? The guide is in [`docs/USAGE-GUIDE.md`](docs/USAGE-GUIDE.md). The linked
 > documents in this repo are in Spanish.
 
-**What it is.** A service that uses LLMs to generate a CV and cover letter tailored to
-each job posting, designed not to invent experience. Flask in production, migrating to
-FastAPI incrementally.
+**What it is.** The engine of a job-search copilot. Every morning it finds new job postings
+for each user, scores them against her profile, and, when she approves one, writes a CV and a
+cover letter tailored to that posting **without inventing experience**. Users manage everything
+from a web panel ([empleo.cookyourwebai.es](https://empleo.cookyourwebai.es), invitation only).
+FastAPI on Render, Postgres on Neon, Angular panel on Vercel.
+
+### Today, in production
+
+- Daily search per user, scored against her profile and deduplicated, stored in Postgres.
+- CV and cover letter tailored to each posting, checked by deterministic guardrails against the user's CV Master.
+- Multi-user panel: Google sign-in, each user sees only her own data, explicit consents, and her own AI key (she pays her own AI usage).
+- Data migrated from Notion to Postgres in December 2026, with a tested way back.
+
+### Roadmap
+
+Each item is ticked in the same pull request that ships it to production.
+
+- [x] Daily search, scoring and deduplication per user
+- [x] Tailored CV and cover letter with anti-invention guardrails
+- [x] Multi-user panel with consents and bring-your-own AI key
+- [x] Notion → Postgres migration with rollback
+- [ ] Approve in the panel → CV and letter generated, reviewed and sent by email
+- [ ] Replace n8n with a Postgres job queue and an external scheduler
+- [ ] Containerised development and staging (Docker)
+- [ ] Browser agent that fills job platforms (Ashby, Teamtailor…) inside the user's own Chrome; she gives the final click
+- [ ] Multi-agent pipeline per approved posting: analyst, writer, verifier loop and sender, with traces and evals
+- [ ] Career copilot: interview scheduling, interview preparation and a practice plan for the skills she is missing
+
+## AI architecture
+
+### Today, in production
+
+```mermaid
+flowchart LR
+  CV["Her CV<br/>PDF or DOCX"] --> EX["Profile extraction<br/>LLM, consent-gated"]
+  EX --> DB[("Profile + CV Master<br/>Postgres")]
+  SRC["Job sources<br/>Remotive · Tecnoempleo · Google Jobs"] --> S["Daily search<br/>dedup + filters"]
+  DB --> S
+  S --> R["Ranking against her profile<br/>LLM, or heuristic without one"]
+  R --> P["Panel<br/>her scored postings"]
+  P -. "posting she picks" .-> G["CV + cover letter generation"]
+  DB --> G
+  G --> M{{"Model chain<br/>Claude Sonnet → Groq"}}
+  M --> GR["Deterministic guardrails<br/>checked against the CV Master"]
+  GR --> OUT["Tailored CV + warnings"]
+  K["Her own AI key<br/>encrypted at rest"] -.-> R
+  K -.-> M
+  C["Consent gate<br/>no consent, no LLM"] -.-> EX
+  C -.-> R
+```
+
+- **Guardrails, not trust.** The model writes; six deterministic detectors compare the output with the CV Master and return warnings ([details](#the-interesting-problem)).
+- **Fallback chain.** Invited users get Claude, then Groq, and nothing else. With her own key, only her provider is called, once, with no fallback to the owner's keys (`llm.py`).
+- **Bring your own key.** Each user can store her own Anthropic or Groq key, encrypted with AES-GCM (`byok.py`), so she pays her own AI usage.
+- **Consent gating.** Without the `enviar_cv_a_ia` consent, profile extraction does not run, the daily ranking skips the LLM and her stored CV Master is not handed to generation (`acceso_busqueda.py`, `fuente_master.py`, `alta_core.py`).
+
+### Roadmap target (NOT BUILT YET)
+
+> This diagram is the design direction, not running code. Items move to the diagram above only when they ship.
+
+```mermaid
+flowchart LR
+  A["Posting approved<br/>in the panel"] --> O["Orchestrator"]
+  O --> AN["Analyst<br/>requirements vs profile"]
+  AN --> W["Writer<br/>CV + letter"]
+  W --> V{"Verifier<br/>guardrails + evals"}
+  V -- "fails: feedback" --> W
+  V -- "passes" --> SE["Sender<br/>email"]
+  O --> BA["Browser agent<br/>fills Ashby, Teamtailor…<br/>in her own Chrome"]
+  BA --> U(["She gives<br/>the final click"])
+  O --> CC["Career copilot"]
+  CC --> I["Interview scheduling"]
+  CC --> PR["Interview prep +<br/>skill-gap practice"]
+  O -.-> T[("Traces + evals")]
+```
+
+The writer and verifier form an **evaluator-optimizer** loop: the verifier sends concrete feedback back to the writer until the draft passes or a retry limit is reached. A human stays in control at the two irreversible points: approving the posting and clicking "submit".
 
 **Why it matters.** A CV with one invented sentence cannot be defended in an interview,
 and a service exposed to the internet cannot trust callers to be who they say they are.
@@ -25,9 +111,10 @@ and a service exposed to the internet cannot trust callers to be who they say th
 | Letting in only invited users | Verified Google token (OIDC) for people, a machine key for n8n | [Invitation-only access](#invitation-only-access) |
 
 ```
-Notion (postings + profile) ─┐
-                             ├── /generar-cv ── LLM ── guardrails ── Google Drive
-CV Master (Google Docs) ─────┘
+Job sources ──► daily search ──► cv-server (FastAPI) ◄──► Postgres (Neon)
+                                    │        ▲
+CV Master (Google Docs) ────────────┘        └──── panel (Angular)
+/generar-cv ── LLM ── guardrails ── Google Drive
 ```
 
 **Models.** In production, the CV and the cover letter are written by `claude-sonnet-4-6`.
@@ -563,6 +650,16 @@ prompted it**, with a date, not a hypothetical case.
 `Python` · `Flask` and `FastAPI` · `Pydantic` · `Claude API` · `Notion API` ·
 `Google Drive API` · `python-docx` · `pytest` · `Docker` · `Kubernetes (GKE)` · `Helm` ·
 `Terraform` · `GitHub Actions` · `Render`
+
+## Author
+
+Created and maintained by **Verónica Serna Pérez**: [cookyourwebai.es](https://cookyourwebai.es) · [LinkedIn](https://www.linkedin.com/in/veronica4web).
+
+**How it is built.** She designs the architecture and owns every merge and every deploy. AI coding agents implement in small pull requests under strict TDD: the failing test first, then the code.
+
+### Want to collaborate?
+
+Read [`CONTRIBUTING.md`](CONTRIBUTING.md) first, then open an issue describing what you want to change before sending a pull request.
 
 ## License
 

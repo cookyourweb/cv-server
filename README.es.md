@@ -2,16 +2,102 @@
 
 # cv-server
 
+**El motor de un copiloto de IA para buscar empleo: encuentra ofertas, las ordena según tu perfil y adapta tu CV a cada una sin inventar ni una línea de experiencia.**
+
+**En producción · beta solo por invitación · dic 2026** · [empleo.cookyourwebai.es](https://empleo.cookyourwebai.es)
+
 [![tests](https://github.com/cookyourweb/cv-server/actions/workflows/tests.yml/badge.svg)](https://github.com/cookyourweb/cv-server/actions/workflows/tests.yml)
 [![license: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue.svg)](LICENSE)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![PostgreSQL + pgvector](https://img.shields.io/badge/PostgreSQL-pgvector-4169E1?logo=postgresql&logoColor=white)
+![status: beta](https://img.shields.io/badge/status-beta-orange)
+
+Creado y mantenido por **[Verónica Serna Pérez](#autora)** · [cookyourwebai.es](https://cookyourwebai.es) · [LinkedIn](https://www.linkedin.com/in/veronica4web)
+
+<!-- screenshot: panel-demo.png -->
 
 > Cómo se trabaja aquí (ciclo rojo-verde-commit, hook de pre-commit y reglas de
 > commit): [`CONTRIBUTING.md`](CONTRIBUTING.md). ¿Vienes a **usar** el servicio y no a
 > leer el código? La guía está en [`docs/USAGE-GUIDE.md`](docs/USAGE-GUIDE.md).
 
-**Qué es.** Un servicio que genera el CV y la carta de presentación adaptados a cada
-oferta con LLMs, diseñado para no inventar experiencia. Flask en producción, migrándose a FastAPI de
-forma incremental.
+**Qué es.** El motor de un copiloto para buscar empleo. Cada mañana busca ofertas nuevas para
+cada usuaria, las puntúa contra su perfil y, cuando ella aprueba una, escribe un CV y una carta
+adaptados a esa oferta **sin inventar experiencia**. Las usuarias lo gestionan todo desde un panel
+web ([empleo.cookyourwebai.es](https://empleo.cookyourwebai.es), solo por invitación). FastAPI en
+Render, Postgres en Neon y el panel en Angular en Vercel.
+
+### Hoy, en producción
+
+- Búsqueda diaria por usuaria, puntuada contra su perfil y sin duplicados, guardada en Postgres.
+- CV y carta adaptados a cada oferta y revisados por guardrails deterministas contra el CV Master de la usuaria.
+- Panel multiusuaria: entrada con Google, cada usuaria ve solo sus datos, consentimientos explícitos y su propia clave de IA (paga ella su uso de IA).
+- Datos migrados de Notion a Postgres en diciembre de 2026, con vuelta atrás probada.
+
+### Hoja de ruta
+
+Cada punto se marca en el mismo pull request que lo lleva a producción.
+
+- [x] Búsqueda diaria, puntuación y deduplicación por usuaria
+- [x] CV y carta adaptados con guardrails contra invenciones
+- [x] Panel multiusuaria con consentimientos y clave de IA propia
+- [x] Migración de Notion a Postgres con vuelta atrás
+- [ ] Aprobar en el panel → CV y carta generados, revisados y enviados por correo
+- [ ] Sustituir n8n por una cola de tareas en Postgres y un reloj externo
+- [ ] Desarrollo y staging en contenedores (Docker)
+- [ ] Agente de navegador que rellena las plataformas de empleo (Ashby, Teamtailor…) en el Chrome de la propia usuaria; el clic final lo da ella
+- [ ] Sistema multiagente por oferta aprobada: analista, redactor, bucle verificador y envío, con trazas y evals
+- [ ] Copiloto de carrera: agenda de entrevistas, preparación y plan para practicar lo que le falta
+
+## Arquitectura de IA
+
+### Hoy, en producción
+
+```mermaid
+flowchart LR
+  CV["Su CV<br/>PDF o DOCX"] --> EX["Extracción del perfil<br/>LLM, con consentimiento"]
+  EX --> DB[("Perfil + CV Master<br/>Postgres")]
+  SRC["Fuentes de ofertas<br/>Remotive · Tecnoempleo · Google Jobs"] --> S["Búsqueda diaria<br/>sin duplicados + filtros"]
+  DB --> S
+  S --> R["Ranking contra su perfil<br/>LLM, o heurística sin él"]
+  R --> P["Panel<br/>sus ofertas puntuadas"]
+  P -. "oferta que elige" .-> G["Generación de CV + carta"]
+  DB --> G
+  G --> M{{"Cadena de modelos<br/>Claude Sonnet → Groq"}}
+  M --> GR["Guardrails deterministas<br/>contra el CV Master"]
+  GR --> OUT["CV adaptado + avisos"]
+  K["Su propia clave de IA<br/>cifrada en reposo"] -.-> R
+  K -.-> M
+  C["Puerta de consentimiento<br/>sin consentimiento, sin LLM"] -.-> EX
+  C -.-> R
+```
+
+- **Guardrails, no confianza.** El modelo escribe; seis detectores deterministas comparan la salida con el CV Master y devuelven avisos ([detalle](#el-problema-interesante)).
+- **Cadena de respaldo.** Las usuarias invitadas usan Claude, luego Groq, y nada más. Con su propia clave solo se llama a su proveedor, una vez, sin caer en las claves de la dueña (`llm.py`).
+- **Clave propia (BYOK).** Cada usuaria puede guardar su clave de Anthropic o de Groq, cifrada con AES-GCM (`byok.py`), y así paga ella su uso de IA.
+- **Consentimiento como puerta.** Sin el consentimiento `enviar_cv_a_ia`, la extracción del perfil no se ejecuta, el ranking diario no usa el LLM y su CV Master guardado no pasa a la generación (`acceso_busqueda.py`, `fuente_master.py`, `alta_core.py`).
+
+### Objetivo de la hoja de ruta (TODAVÍA NO CONSTRUIDO)
+
+> Este diagrama es la dirección de diseño, no código en marcha. Cada pieza pasa al diagrama de arriba solo cuando llega a producción.
+
+```mermaid
+flowchart LR
+  A["Oferta aprobada<br/>en el panel"] --> O["Orquestador"]
+  O --> AN["Analista<br/>requisitos vs perfil"]
+  AN --> W["Redactor<br/>CV + carta"]
+  W --> V{"Verificador<br/>guardrails + evals"}
+  V -- "falla: feedback" --> W
+  V -- "pasa" --> SE["Envío<br/>correo"]
+  O --> BA["Agente de navegador<br/>rellena Ashby, Teamtailor…<br/>en su propio Chrome"]
+  BA --> U(["El clic final<br/>lo da ella"])
+  O --> CC["Copiloto de carrera"]
+  CC --> I["Agenda de entrevistas"]
+  CC --> PR["Preparación +<br/>práctica de lo que le falta"]
+  O -.-> T[("Trazas + evals")]
+```
+
+El redactor y el verificador forman un bucle **evaluador-optimizador**: el verificador devuelve feedback concreto al redactor hasta que el borrador pasa o se alcanza un límite de reintentos. Una persona mantiene el control en los dos puntos irreversibles: aprobar la oferta y pulsar «enviar».
 
 **Por qué importa.** Un CV con una frase inventada es indefendible en una entrevista, y
 un servicio abierto en internet no puede fiarse de quién dice ser quien lo llama.
@@ -24,9 +110,10 @@ un servicio abierto en internet no puede fiarse de quién dice ser quien lo llam
 | Que solo entre quien está invitada | Token de Google verificado (OIDC) para personas, clave de máquina para n8n | [Acceso por invitación](#acceso-por-invitación) |
 
 ```
-Notion (ofertas + perfil) ─┐
-                           ├── /generar-cv ── LLM ── guardrails ── Google Drive
-CV Master (Google Docs) ───┘
+Fuentes ─────► búsqueda diaria ► cv-server (FastAPI) ◄──► Postgres (Neon)
+                                    │        ▲
+CV Master (Google Docs) ────────────┘        └──── panel (Angular)
+/generar-cv ── LLM ── guardrails ── Google Drive
 ```
 
 **Modelos.** En producción, el CV y la carta los escribe `claude-sonnet-4-6`. Si Claude
@@ -274,6 +361,16 @@ con fecha, no un caso hipotético.
 
 `Python` · `Flask` y `FastAPI` · `Pydantic` · `Claude API` · `Notion API` ·
 `Google Drive API` · `python-docx` · `pytest` · `Render`
+
+## Autora
+
+Creado y mantenido por **Verónica Serna Pérez**: [cookyourwebai.es](https://cookyourwebai.es) · [LinkedIn](https://www.linkedin.com/in/veronica4web).
+
+**Cómo se construye.** Ella diseña la arquitectura y decide cada merge y cada despliegue. Agentes de IA de programación implementan en pull requests pequeños con TDD estricto: primero el test que falla, después el código.
+
+### ¿Quieres colaborar?
+
+Lee primero [`CONTRIBUTING.md`](CONTRIBUTING.md) y abre un issue contando qué quieres cambiar antes de mandar un pull request.
 
 ## Licencia
 
