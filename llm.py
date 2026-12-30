@@ -24,8 +24,13 @@ aqui estan cubiertos por `tests/test_modelos_retirados.py`.
 Lee sus credenciales del entorno igual que el servidor: no importa nada de
 `server`. Extraido el 28-ago-2026.
 """
+import contextvars
 import logging
 import os
+import time
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FuturoSinRespuesta
+from contextlib import contextmanager
 from typing import NamedTuple, Protocol
 
 import anthropic
@@ -117,8 +122,9 @@ class CascadaCasera:
 
     def completar(self, prompt: str) -> RespuestaLLM:
         # ── 1. Groq ──────────────────────────────
+        espera = _espera_maxima(30)  # outside the try: an exhausted budget is not "Groq failed"
         try:
-            resp = requests.post(
+            resp = _con_tope_de_reloj(espera, requests.post,
                 "https://api.groq.com/openai/v1/chat/completions",
                 headers={
                     "Content-Type":  "application/json",
@@ -130,7 +136,7 @@ class CascadaCasera:
                     "max_tokens": 4096,
                     "temperature": 0.7,
                 },
-                timeout=30,
+                timeout=espera,
             )
             resp.raise_for_status()
             content = resp.json()["choices"][0]["message"]["content"]
@@ -141,14 +147,15 @@ class CascadaCasera:
 
         # ── 2. Gemini (fallback) ──────────────────
         if GEMINI_API_KEY:
+            espera = _espera_maxima(30)
             try:
-                resp = requests.post(
+                resp = _con_tope_de_reloj(espera, requests.post,
                     f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent",
                     # En cabecera, nunca en la URL: una URL acaba en los mensajes
                     # de error y de ahi en los registros.
                     headers={"x-goog-api-key": GEMINI_API_KEY},
                     json={"contents": [{"parts": [{"text": prompt}]}]},
-                    timeout=30,
+                    timeout=espera,
                 )
                 resp.raise_for_status()
                 content = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
@@ -159,8 +166,9 @@ class CascadaCasera:
 
         # ── 3. Claude (fallback) ──────────────────
         if CLAUDE_API_KEY:
+            espera = _espera_maxima(30)
             try:
-                resp = requests.post(
+                resp = _con_tope_de_reloj(espera, requests.post,
                     "https://api.anthropic.com/v1/messages",
                     headers={
                         "Content-Type":      "application/json",
@@ -172,7 +180,7 @@ class CascadaCasera:
                         "max_tokens": 4096,
                         "messages":   [{"role": "user", "content": prompt}],
                     },
-                    timeout=30,
+                    timeout=espera,
                 )
                 resp.raise_for_status()
                 content = resp.json()["content"][0]["text"]
@@ -228,7 +236,10 @@ class CascadaLiteLLM:
 
         _alinear_credenciales_para_litellm()
 
-        resp = litellm.completion(
+        # ONE cap for the whole LiteLLM call: its internal fallbacks share it.
+        espera = _espera_maxima(30)
+        resp = _con_tope_de_reloj(
+            espera, litellm.completion,
             model=f"groq/{GROQ_MODEL}",
             messages=[{"role": "user", "content": prompt}],
             fallbacks=[
@@ -237,7 +248,7 @@ class CascadaLiteLLM:
             ],
             max_tokens=4096,
             temperature=0.7,
-            timeout=30,
+            timeout=espera,
         )
         # `resp.model` es el que RESPONDIO, que con fallbacks no tiene por que
         # ser el primario. Mantiene el contrato de `RespuestaLLM`.
@@ -274,22 +285,100 @@ def call_llm(prompt: str) -> RespuestaLLM:
 # ── Capa CALIDAD: Claude primario para el CV (lo que va a empresas) ──
 _anthropic_client = None
 
+# Render serves Flask with gunicorn `--timeout 120`. The SDK default (600 s plus 2 retries)
+# let a hung Claude call outlive the worker, so the Groq fallback never ran. 75 s covers a
+# full 4096-token CV and leaves room for the fallback inside the 120 s.
+TIMEOUT_CALIDAD_S = 75
+
+# ── One total budget for the whole chain (deadline propagation) ──
+# Each link had its own timeout and nobody watched the sum: Claude 75 + Groq 30 + Gemini 30
+# + Haiku 30 = 165 s, past gunicorn's 120. Now `call_llm_calidad` opens ONE budget and every
+# link asks `_espera_maxima` how long it may wait: its own cap or what is left, whichever is
+# smaller. The budget lives in a ContextVar, so it reaches the cascade without changing any
+# signature, and it is per request: concurrent requests never share it.
+# 100 and not 110: gunicorn's clock starts when the request arrives, and the database, the
+# quota and the DOCX also run inside those 120 s.
+PRESUPUESTO_CALIDAD_S = 100
+ESPERA_MINIMA_S = 10         # below this a new provider cannot write a CV: don't even try
+
+_ahora = time.monotonic  # indirection so tests can use a fake clock
+_fin_del_plazo: contextvars.ContextVar[float | None] = contextvars.ContextVar(
+    "fin_del_plazo", default=None)
+
+
+class PlazoAgotado(RuntimeError):
+    """The chain ran out of budget. A RuntimeError, so the cascade's contract still holds."""
+
+
+@contextmanager
+def plazo_total(segundos: float):
+    """Opens a budget. A nested one can only shorten the outer one, never extend it."""
+    fin = _ahora() + segundos
+    exterior = _fin_del_plazo.get()
+    token = _fin_del_plazo.set(fin if exterior is None else min(fin, exterior))
+    try:
+        yield
+    finally:
+        _fin_del_plazo.reset(token)
+
+
+def _espera_maxima(tope_propio: float) -> float:
+    """How long the next provider may wait. Outside a budget, its own cap, as before."""
+    fin = _fin_del_plazo.get()
+    if fin is None:
+        return tope_propio
+    queda = fin - _ahora()
+    if queda < ESPERA_MINIMA_S:
+        raise PlazoAgotado(f"Sin tiempo para otro proveedor: quedan {max(queda, 0):.0f} s del presupuesto")
+    return min(tope_propio, queda)
+
+
+# A hard wall-clock cap. `requests` and httpx time each socket operation, not the whole call,
+# so a response that drips in can outlive the timeout it was given. Inside a budget, each
+# provider call runs in a worker thread and we stop WAITING at `espera`, whatever the socket
+# does. The cost, accepted: the abandoned thread lives on until its own socket timeout, and the
+# provider may still bill a call that finishes after the cut. Outside a budget: a plain call.
+_hilos_llm = ThreadPoolExecutor(max_workers=8, thread_name_prefix="llm-plazo")
+
+
+def _con_tope_de_reloj(espera: float, funcion, *args, **kwargs):
+    if _fin_del_plazo.get() is None:
+        return funcion(*args, **kwargs)
+    contexto = contextvars.copy_context()  # the worker thread sees the same budget
+    futuro = _hilos_llm.submit(contexto.run, funcion, *args, **kwargs)
+    try:
+        return futuro.result(timeout=espera)
+    except FuturoSinRespuesta:
+        futuro.cancel()  # only helps if it was still queued; a running call is abandoned
+        if _fin_del_plazo.get() - _ahora() < ESPERA_MINIMA_S:
+            raise PlazoAgotado(f"El proveedor no respondió y se agotó el presupuesto ({espera:.0f} s)") from None
+        raise TimeoutError(f"El proveedor no respondió en {espera:.0f} s") from None
+
+
+def _cliente_calidad(api_key: str):
+    return anthropic.Anthropic(api_key=api_key, timeout=TIMEOUT_CALIDAD_S, max_retries=0)
+
+
 def get_anthropic_client():
     global _anthropic_client
     if _anthropic_client is None:
         if not CLAUDE_API_KEY:
             raise RuntimeError("CLAUDE_API_KEY no configurada")
-        _anthropic_client = anthropic.Anthropic(api_key=CLAUDE_API_KEY)
+        _anthropic_client = _cliente_calidad(CLAUDE_API_KEY)
     return _anthropic_client
 
 
 def call_claude(prompt: str, model: str, max_tokens: int = 4096, api_key: str | None = None) -> str:
     """Llama a Claude vía SDK oficial. Para CV/carta donde la calidad importa."""
-    cliente = get_anthropic_client() if api_key is None else anthropic.Anthropic(api_key=api_key)
-    resp = cliente.messages.create(
+    cliente = get_anthropic_client() if api_key is None else _cliente_calidad(api_key)
+    espera = _espera_maxima(TIMEOUT_CALIDAD_S)
+    resp = _con_tope_de_reloj(
+        espera, cliente.messages.create,
         model=model,
         max_tokens=max_tokens,
         messages=[{"role": "user", "content": prompt}],
+        # A request option of the SDK, not an API parameter: ADR-002 still holds.
+        timeout=espera,
     )
     texto = TextoConConsumo("".join(b.text for b in resp.content if b.type == "text"))
     uso = getattr(resp, "usage", None)
@@ -300,7 +389,15 @@ def call_claude(prompt: str, model: str, max_tokens: int = 4096, api_key: str | 
 
 def call_llm_calidad(prompt: str, model: str = CV_MODEL, max_tokens: int = 4096) -> RespuestaLLM:
     """Claude primario; si falla (rate limit, red o sin key) cae a Groq.
-    Para el CV y textos que van a una empresa — mejor que Groq, ~$0,02/CV."""
+    Para el CV y textos que van a una empresa — mejor que Groq, ~$0,02/CV.
+
+    The whole chain, fallbacks included, runs inside ONE budget (`PRESUPUESTO_CALIDAD_S`).
+    If it runs out, `PlazoAgotado` instead of gunicorn killing the worker."""
+    with plazo_total(PRESUPUESTO_CALIDAD_S):
+        return _calidad_dentro_del_plazo(prompt, model, max_tokens)
+
+
+def _calidad_dentro_del_plazo(prompt: str, model: str, max_tokens: int) -> RespuestaLLM:
     try:
         contenido = call_claude(prompt, model=model, max_tokens=max_tokens)
         logger.info("LLM calidad: Claude OK (%s)", model)
