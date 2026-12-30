@@ -134,3 +134,15 @@ def test_an_unreadable_own_key_never_falls_back_to_the_server_key(mundo, monkeyp
     monkeypatch.setattr(RepositorioDeUsuaria, "obtener_clave_api", rota)
     mundo.buscar()
     assert mundo.groq == []
+
+
+# --- paid sources ------------------------------------------------------------------------------
+
+def test_the_paid_job_source_is_only_searched_for_an_owner(mundo):
+    mundo.claves["groq"] = "gsk_la_suya"
+    mundo.buscar()
+    assert mundo.serpapi == 0
+
+    mundo.exenta = True
+    mundo.buscar()
+    assert mundo.serpapi == 1

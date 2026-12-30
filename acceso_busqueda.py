@@ -25,9 +25,9 @@ def acceso_de_busqueda(usuario_id) -> dict:
             propia = byok.resolver_clave_propia(repo, "groq")
     except Exception as error:
         logger.warning("search access check failed: %s", type(error).__name__)
-        return {"api_key": None}
+        return {"api_key": None, "usar_serpapi": False}
     if propia is not None:
         api_key = propia["clave"]  # None when unreadable: never replaced by the server's
     else:
         api_key = os.getenv("GROQ_API_KEY") if propietaria else None
-    return {"api_key": api_key}
+    return {"api_key": api_key, "usar_serpapi": propietaria}

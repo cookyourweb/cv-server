@@ -343,7 +343,7 @@ def buscar_ofertas_reales(req: BuscarOfertasRequest):
         return real_jobs.buscar_ofertas_reales(
             perfil=req.perfil, rol=req.rol, stack=req.stack,
             salario_min=req.salario_min, modalidad=req.modalidad,
-            ciudad=req.ciudad, top_n=req.top_n, api_key=os.getenv("GROQ_API_KEY"))
+            ciudad=req.ciudad, top_n=req.top_n, api_key=os.getenv("GROQ_API_KEY"), usar_serpapi=True)
     except Exception as e:
         import logging; logging.getLogger(__name__).warning("buscar_ofertas_reales: error %s", type(e).__name__)
         raise HTTPException(status_code=500, detail="servicio no disponible")

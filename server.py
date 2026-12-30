@@ -1617,7 +1617,7 @@ def buscar_ofertas_reales_endpoint():
 
     try:
         ofertas = buscar_ofertas_reales(perfil=perfil, rol=rol, stack=stack, salario_min=salario_min, modalidad=modalidad, ciudad=ciudad, top_n=top_n,
-                                        api_key=os.getenv("GROQ_API_KEY"))
+                                        api_key=os.getenv("GROQ_API_KEY"), usar_serpapi=True)
         return jsonify({"ok": True, "ofertas": ofertas, "total": len(ofertas)})
     except Exception as e:
         privacidad.registrar_fallo(logger, "Real job search failed", e)

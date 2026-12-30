@@ -714,6 +714,7 @@ def buscar_ofertas_reales(
     api_key: str = None,
     model: str = None,
     progress_cb=None,
+    usar_serpapi: bool = False,
 ) -> dict:
     """
     Pipeline completo: buscar → dedup → filtrar stack → filtrar modalidad → rankear.
@@ -754,7 +755,8 @@ def buscar_ofertas_reales(
     if progress_cb: progress_cb({"stage": "searching", "source": "remotive", "count": len(ofertas_raw)})
     ofertas_raw.extend(buscar_tecnoempleo(rol=rol_busqueda, max_results=20))
     if progress_cb: progress_cb({"stage": "searching", "source": "tecnoempleo", "count": len(ofertas_raw)})
-    ofertas_raw.extend(buscar_google_jobs(rol=rol_busqueda, max_results=20))
+    if usar_serpapi:  # paid by the operator: the free sources are for everybody
+        ofertas_raw.extend(buscar_google_jobs(rol=rol_busqueda, max_results=20))
     if progress_cb: progress_cb({"stage": "searching", "source": "google_jobs", "count": len(ofertas_raw)})
 
     if not ofertas_raw:
