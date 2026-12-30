@@ -1,0 +1,202 @@
+{
+  "preguntas": 26,
+  "hit@1": 0.6923076923076923,
+  "recall@4": 1.0,
+  "mrr": 0.8365384615384616,
+  "fallos": [],
+  "con_respuesta_similitud_min": 0.725954657689464,
+  "sin_respuesta_similitud_max": 0.7612237064630523,
+  "variante": "actual",
+  "chunks": 7,
+  "modelo": "gemini-embedding-001",
+  "tamano_chunk": 500,
+  "solape": 80,
+  "detalle": [
+    {
+      "id": "p01",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7752161915354595
+    },
+    {
+      "id": "p02",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7911561697141204
+    },
+    {
+      "id": "p03",
+      "tiene_respuesta": true,
+      "posicion": 2,
+      "similitud_top": 0.7976302211564507
+    },
+    {
+      "id": "p04",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7785740712448244
+    },
+    {
+      "id": "p05",
+      "tiene_respuesta": true,
+      "posicion": 2,
+      "similitud_top": 0.769567342927939
+    },
+    {
+      "id": "p06",
+      "tiene_respuesta": true,
+      "posicion": 4,
+      "similitud_top": 0.762701619359901
+    },
+    {
+      "id": "p07",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7655820735308156
+    },
+    {
+      "id": "p08",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7880877965208285
+    },
+    {
+      "id": "p09",
+      "tiene_respuesta": true,
+      "posicion": 2,
+      "similitud_top": 0.725954657689464
+    },
+    {
+      "id": "p10",
+      "tiene_respuesta": true,
+      "posicion": 2,
+      "similitud_top": 0.772348869345082
+    },
+    {
+      "id": "p11",
+      "tiene_respuesta": true,
+      "posicion": 2,
+      "similitud_top": 0.7679568942899262
+    },
+    {
+      "id": "p12",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7867821019660232
+    },
+    {
+      "id": "p13",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7807521985950783
+    },
+    {
+      "id": "p14",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.8290614137866056
+    },
+    {
+      "id": "p15",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7967056260957238
+    },
+    {
+      "id": "p16",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7680998653530571
+    },
+    {
+      "id": "p17",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7562919452017531
+    },
+    {
+      "id": "p18",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7420123581095011
+    },
+    {
+      "id": "p19",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7646622563224625
+    },
+    {
+      "id": "p20",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7870164567372675
+    },
+    {
+      "id": "p21",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7418826529273028
+    },
+    {
+      "id": "p22",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7436419601857619
+    },
+    {
+      "id": "p23",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.8203572568831077
+    },
+    {
+      "id": "p24",
+      "tiene_respuesta": true,
+      "posicion": 2,
+      "similitud_top": 0.7603742850063261
+    },
+    {
+      "id": "p25",
+      "tiene_respuesta": true,
+      "posicion": 1,
+      "similitud_top": 0.7770549110783305
+    },
+    {
+      "id": "p26",
+      "tiene_respuesta": true,
+      "posicion": 2,
+      "similitud_top": 0.7737357424434793
+    },
+    {
+      "id": "n01",
+      "tiene_respuesta": false,
+      "posicion": null,
+      "similitud_top": 0.7539504905311506
+    },
+    {
+      "id": "n02",
+      "tiene_respuesta": false,
+      "posicion": null,
+      "similitud_top": 0.7353277307052294
+    },
+    {
+      "id": "n03",
+      "tiene_respuesta": false,
+      "posicion": null,
+      "similitud_top": 0.7612237064630523
+    },
+    {
+      "id": "n04",
+      "tiene_respuesta": false,
+      "posicion": null,
+      "similitud_top": 0.7256493877492993
+    },
+    {
+      "id": "n05",
+      "tiene_respuesta": false,
+      "posicion": null,
+      "similitud_top": 0.710151807329812
+    }
+  ]
+}
