@@ -1,8 +1,10 @@
 name: deploy
 
+# Manual only. Production runs on Render, which deploys on its own; the GKE cluster this
+# workflow targets is shut down (Nov 2026) and its GCP project has no billing, so every
+# push to main went red with a 403 and the red stopped meaning anything. Run it by hand
+# from the Actions tab if the cluster is brought back.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 # Permisos mínimos: solo lo que el job de deploy necesita.
