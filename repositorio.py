@@ -190,6 +190,11 @@ class RepositorioDeUsuaria:
             f"{', '.join(f'{c} = EXCLUDED.{c}' for c in columnas)}, actualizado_en = now()"),
             {**cambios, "u": self._usuario_id})
 
+    def correos(self) -> list[str]:
+        """Every mailbox of her account."""
+        return list(self._c.execute(text("SELECT email FROM usuario_emails WHERE usuario_id = :u"),
+                                    {"u": self._usuario_id}).scalars())
+
     # --- consent ---------------------------------------------------------------------------
 
     def registrar_consentimiento(self, tipo: str, version: str) -> None:

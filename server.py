@@ -36,6 +36,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 
 # Búsqueda de ofertas reales (Fase 3.0)
 import limite_peticiones
+from acceso_busqueda import acceso_de_busqueda
 from real_jobs import buscar_ofertas_reales
 
 # ─────────────────────────────────────────────
@@ -1615,7 +1616,8 @@ def buscar_ofertas_reales_endpoint():
     top_n = datos.get("top_n", 5)
 
     try:
-        ofertas = buscar_ofertas_reales(perfil=perfil, rol=rol, stack=stack, salario_min=salario_min, modalidad=modalidad, ciudad=ciudad, top_n=top_n)
+        ofertas = buscar_ofertas_reales(perfil=perfil, rol=rol, stack=stack, salario_min=salario_min, modalidad=modalidad, ciudad=ciudad, top_n=top_n,
+                                        api_key=os.getenv("GROQ_API_KEY"), usar_serpapi=True)
         return jsonify({"ok": True, "ofertas": ofertas, "total": len(ofertas)})
     except Exception as e:
         privacidad.registrar_fallo(logger, "Real job search failed", e)
@@ -1683,7 +1685,7 @@ def buscar_para_usuaria():
     errores = []
     try:
         resultado = buscar_ofertas_reales(
-            perfil=perfil, top_n=top_n)
+            perfil=perfil, top_n=top_n, **acceso_de_busqueda(usuario_id))
     except Exception as e:
         logger.error("Error buscando ofertas para %s: %s", usuario_id, type(e).__name__)
         errores.append("busqueda de ofertas no disponible")

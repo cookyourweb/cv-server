@@ -67,6 +67,11 @@ def encuadrar_oferta(empresa: str, puesto: str, descripcion: str, contacto: str 
     )
 
 
+def campo_de_oferta(texto) -> str:
+    """Any other short field of an offer (tag, location, salary): one line, same treatment."""
+    return _preparar(texto, MAX_CONTACTO, una_linea=True)
+
+
 def exceso_de_longitud(datos: dict) -> str | None:
     """Mensaje de error 400 si algun campo de texto supera su tope; `None` si todo cabe."""
     for campo, tope in _TOPES:
