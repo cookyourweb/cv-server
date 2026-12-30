@@ -256,7 +256,7 @@ How to switch it on, connect each client and turn it off: [runbook](docs/RUNBOOK
 | `POST /cv` | Google token | Upload a CV (multipart field `archivo`, PDF or DOCX, 2 MB): stored encrypted, one master per language (201 `{idioma, formato, caracteres}`; 403 without the `almacenar_cv` consent, 413, 415, 422) |
 | `GET /cv` | Google token | The caller's masters, metadata only (`idioma`, `formato`, `subido_en`) |
 | `DELETE /cv/{idioma}` | Google token | Delete the caller's master in `es` or `en` (204, 404) |
-| `POST /extraccion` | Google token | Owner-paid extraction of profile proposals, empty body. Source: her latest uploaded CV; without one, her own Drive master (English first, then Spanish) if her account may link Drive. 200 `{estado: "propuesta", propuestas: [{campo, valor, cita}], fuente: subido\|drive}` or `{estado: "manual", motivo: desactivada\|ya_usada\|tope\|proveedor\|indisponible\|cv_no_disponible}`; 403 without the `enviar_cv_a_ia` consent, 404 without a CV from either source |
+| `POST /extraccion` | Google token | Extraction of profile proposals, empty body. Source: her latest uploaded CV; without one, her own Drive master (English first, then Spanish) if her account may link Drive. Runs on her own AI key when she saved one (repeatable, 10 per hour), otherwise once on the owner's ([D38](openspec/changes/migracion-notion-neon/design.md)). 200 `{estado: "propuesta", propuestas: [{campo, valor, cita}], fuente: subido\|drive}` or `{estado: "manual", motivo: desactivada\|ya_usada\|tope\|demasiadas_lecturas\|clave_invalida\|limite_de_tu_clave\|proveedor\|indisponible\|cv_no_disponible}`, plus `puede_con_su_clave: true` on `ya_usada` and `tope` only; 403 without the `enviar_cv_a_ia` consent, 404 without a CV from either source |
 | `POST /interes` | Google token | "Tell me about packs / access through my academy" lead, body `{tipo: "paquetes"\|"academia", organizacion?: string up to 120}`. One row per user and kind, idempotent (201 `{tipo, organizacion}`; 422 on anything else); deleted with the account |
 | `GET /ofertas/{id}/encaje` | Google token | Rule-based match of one of the caller's offers against her profile and master ([ADR-009](docs/ADR-009-rule-based-match.md)). 200 `{cubiertos, huecos, no_evaluables, alcanzable, cobertura}`; 404 (identical for not hers, nobody's and missing), 409 with neither profile nor master, 503 if Notion fails |
 | `POST /encajes` | Google token | Same for `{"ids": [...]}` (max 50, 51 is 422): `{"<id>": {alcanzable, cobertura}}` keyed by the id as sent (summary only); ids that are not hers are silently omitted, empty ids give `{}` |
@@ -371,11 +371,16 @@ re-activates the same row (`revocado_en` cleared, `otorgado_en` restarted): the 
 offer the manual form. Only the encrypted text is stored (ADR-007), and neither the text nor
 the file name is ever logged.
 
-**Extraction gates.** The owner pays for one extraction per user. `extraccion.py` refuses it,
-in this order, when the switch is off (`EXTRACCION_ACTIVA=false` or the `ajustes` row), when the
-user already used her attempt, or when the month's spend plus a pessimistic estimate would pass
-5 EUR; the estimate covers the primary model and its fallback (Claude then Groq, 1200 output tokens each). A failed provider chain keeps the
-attempt but its estimate still counts toward the cap.
+**Extraction gates.** Who pays each run (`extracciones.origen`): `propia`, her own key, whenever she has one
+saved (the one saved last, as in generation), with no fallback to the owner's keys; `exenta`, an owner account
+on the server's key with no limits (`BYOK_PROPIETARIAS`, which ignores her stored key, or `CUOTA_EXENTAS`
+without a saved key); `bienvenida`, one per user on the owner's key. `extraccion.py` refuses, in this order:
+the switch is off (`EXTRACCION_ACTIVA=false` or the `ajustes` row, for every origin); for `bienvenida`, she
+already used it, or the month's welcome spend plus a pessimistic estimate would pass 5 EUR; for `propia`, she
+ran 10 in the last hour. The estimate covers the primary model and its fallback (Claude then Groq, 1200 output
+tokens each). A failed run keeps the welcome use but its estimate still counts toward the cap. A failure of her
+key answers `clave_invalida` (401, 403, unreadable stored key), `limite_de_tu_clave` (402, 429) or
+`proveedor` (anything else, including Anthropic's 400 for an empty credit balance).
 
 **Extraction call.** `POST /extraccion` checks the kill switch FIRST (before consent and CV, so
 a switched-off extraction asks nothing of the user), then the consent and the stored CV, then
