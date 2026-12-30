@@ -129,7 +129,7 @@ def test_a_put_without_the_optional_fields_keeps_them(c):  # noqa: F811
 
 RUTAS = [
     ("GET", "/perfil", {}), ("PUT", "/perfil", {"json": BASE}),
-    ("POST", "/consentimientos", {"json": {"tipo": "enviar_cv_a_ia", "version": "v2"}}),
+    ("POST", "/consentimientos", {"json": {"tipo": "enviar_cv_a_ia", "version": "v3"}}),
     ("DELETE", "/consentimientos/almacenar_cv", {}),
     ("POST", "/interes", {"json": {"tipo": "paquetes"}}),
     ("DELETE", "/cuenta", {}),

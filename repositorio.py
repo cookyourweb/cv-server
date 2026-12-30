@@ -19,7 +19,9 @@ from sqlalchemy import text
 # The panel keeps the same constant in src/app/alta/dominio.ts.
 # v2 (Oct 2026): the text now covers the generation of every CV and letter (not only the one-off
 # extraction), says how to delete the CV or withdraw the consent, and asks for being of age.
-VERSION_DE_CONSENTIMIENTO = "v2"
+# v3 (Dec 2026, D39): with her own AI key (D38) the extraction is repeatable and runs on her own
+# Anthropic or Groq account, so the CV is no longer sent "once".
+VERSION_DE_CONSENTIMIENTO = "v3"
 TIPOS_DE_CONSENTIMIENTO = ("almacenar_cv", "enviar_cv_a_ia")
 
 _Texto = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
