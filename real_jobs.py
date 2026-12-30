@@ -531,11 +531,10 @@ def rankear_con_groq(
         return [{**o, "score": 70, "motivo": "Encaje básico por filtro de stack"}
                 for o in ofertas]
 
-    api_key = api_key or os.getenv("GROQ_API_KEY", "")
     model = model or os.getenv("GROQ_MODEL", GROQ_MODEL_DEFAULT)
 
     if not api_key:
-        logger.warning("No hay GROQ_API_KEY — usando fallback heurístico")
+        logger.info("Sin clave de Groq — usando fallback heurístico")
         return _ranking_fallback(ofertas, top_n)
 
     # Construir lista compacta para el prompt (sin descripción larga)

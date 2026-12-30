@@ -33,6 +33,7 @@ import rutas_maquina
 import rutas_ficha
 import rutas_ofertas
 import real_jobs
+import acceso_busqueda
 import base_de_datos
 import time
 import alta_core
@@ -342,7 +343,7 @@ def buscar_ofertas_reales(req: BuscarOfertasRequest):
         return real_jobs.buscar_ofertas_reales(
             perfil=req.perfil, rol=req.rol, stack=req.stack,
             salario_min=req.salario_min, modalidad=req.modalidad,
-            ciudad=req.ciudad, top_n=req.top_n)
+            ciudad=req.ciudad, top_n=req.top_n, api_key=os.getenv("GROQ_API_KEY"))
     except Exception as e:
         import logging; logging.getLogger(__name__).warning("buscar_ofertas_reales: error %s", type(e).__name__)
         raise HTTPException(status_code=500, detail="servicio no disponible")
@@ -432,7 +433,8 @@ def buscar_para_usuaria(req: BuscarParaUsuariaRequest):
 
     errores = []
     try:
-        resultado = real_jobs.buscar_ofertas_reales(perfil=perfil, top_n=req.top_n)
+        resultado = real_jobs.buscar_ofertas_reales(
+            perfil=perfil, top_n=req.top_n, **acceso_busqueda.acceso_de_busqueda(usuario_id))
     except Exception as e:
         errores.append("busqueda de ofertas no disponible")
         resultado = {"ok": False, "ofertas": [], "total_encontradas": 0, "total_filtradas": 0}
@@ -639,7 +641,9 @@ async def buscar_para_usuaria_progress(usuario_id: str, email: str = "", top_n: 
             if perfil is None:
                 enqueue({"stage": "error", "detail": "perfil no encontrado"})
                 return
-            resultado = real_jobs.buscar_ofertas_reales(perfil=perfil, top_n=top_n, progress_cb=progress_cb)
+            resultado = real_jobs.buscar_ofertas_reales(
+                perfil=perfil, top_n=top_n, progress_cb=progress_cb,
+                **acceso_busqueda.acceso_de_busqueda(usuario_id))
             enqueue({"stage": "done", "summary": {"ok": resultado.get("ok"), "creadas": len(resultado.get("ofertas", []))}})
         except Exception as e:
             enqueue({"stage": "error", "detail": "error interno"})
