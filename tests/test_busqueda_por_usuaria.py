@@ -78,8 +78,7 @@ def mundo(monkeypatch):
     monkeypatch.setattr(server, "ofertas_de_la_fuente", lambda: type("F", (), {
         "campo_id": "id", "etiqueta": "oferta",
         "crear_para_usuaria": lambda _self, *a: ("o1", False)})())
-    monkeypatch.setattr(real_jobs, "buscar_remotive", lambda **kw: list(m.ofertas))
-    monkeypatch.setattr(real_jobs, "buscar_tecnoempleo", lambda **kw: [])
+    monkeypatch.setattr(real_jobs, "buscar_adzuna", lambda **kw: list(m.ofertas))
 
     def get(url, **kw):
         assert "serpapi" in url

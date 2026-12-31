@@ -43,7 +43,7 @@ def test_the_log_still_says_what_failed(monkeypatch, caplog):
 
 
 # ── The other providers in real_jobs: same rule, log the type, never the message ────────
-# Today their URLs carry no key, but an exception message is third-party text: it can carry
+# Adzuna does carry its keys in the URL, and in any case an exception message is third-party text: it can carry
 # a URL, a header or response content. The SerpApi leak came from exactly that pattern.
 
 import pytest
@@ -56,12 +56,13 @@ def _falla(*args, **kwargs):
 
 
 @pytest.mark.parametrize("llamar", [
-    lambda: real_jobs.buscar_remotive("python"),
-    lambda: real_jobs.buscar_tecnoempleo("python"),
+    lambda: real_jobs.buscar_adzuna("python"),
     lambda: real_jobs.rankear_con_groq([{"titulo": f"Dev {i}", "empresa": "X"} for i in range(3)],
                                        top_n=1, api_key="k", model="m"),  # more offers than top_n, or no call
-], ids=["remotive", "tecnoempleo", "groq"])
+], ids=["adzuna", "groq"])
 def test_no_provider_failure_logs_the_exception_message(monkeypatch, caplog, llamar):
+    monkeypatch.setenv("ADZUNA_APP_ID", "id")  # without keys Adzuna would return before failing
+    monkeypatch.setenv("ADZUNA_APP_KEY", "key")
     monkeypatch.setattr(real_jobs.requests, "get", _falla)
     monkeypatch.setattr(real_jobs.requests, "post", _falla)
 

@@ -2,29 +2,31 @@
 """
 real_jobs.py — Búsqueda de ofertas REALES (sustituye al LLM inventando ofertas)
 
-Fase 1: Integración con Remotive API (https://remotive.com/api-documentation)
-- Sin API key
-- Sin rate limits estrictos (recomendación: max 4 req/día por término)
-- Solo ofertas remotas
+Main source: the Adzuna API for Spain (https://developer.adzuna.com).
+- Needs ADZUNA_APP_ID and ADZUNA_APP_KEY (free tier). Offers link to Adzuna's page.
+- One search per role of the user, offers from the last ADZUNA_MAX_DIAS days.
+- Google Jobs (SerpApi) stays as an optional second source.
+Remotive and the Tecnoempleo RSS were dropped on 31 Dec 2026: Remotive ignores the
+search term (always the same 10 jobs) and Tecnoempleo answers 403.
 
 Funciones públicas:
     buscar_ofertas_reales(perfil_usuario) → list[dict]   # función orquestadora
-    buscar_remotive(rol, max_results)     → list[dict]   # llamada raw a Remotive
+    buscar_adzuna(rol, max_results)       → list[dict]   # llamada raw a Adzuna
     rankear_con_groq(ofertas, perfil, ...) → list[dict]  # ranking con LLM
 
 Schema de oferta normalizada (devuelta por estas funciones):
     {
-        "id":              "remotive-2089995",        # source-id único
-        "source":          "remotive",                # de qué fuente viene
+        "id":              "adzuna-4975123",          # source-id único
+        "source":          "adzuna",                  # de qué fuente viene
         "empresa":         "Lemon.io",
         "puesto":          "Head of Engineering",
         "descripcion":     "..." (texto plano, máx 1000 chars),
         "tags":            ["AI/ML", "startup", ...],
-        "modalidad":       "Remoto",                  # siempre "Remoto" en Remotive
+        "modalidad":       "Remoto" | "Híbrido" | "",  # inferred from the text
         "ubicacion":       "USA timezones, European timezones",
         "salario":         "$120k - $150k" o "" si vacío,
         "tipo_contrato":   "full_time" | "part_time" | "freelance" | "contract",
-        "link":            "https://remotive.com/...",
+        "link":            "https://www.adzuna.es/land/ad/...",
         "fecha_publicacion": "2026-04-24",
         "logo_empresa":    "https://...",
         # Añadidos por rankear_con_groq():
@@ -39,7 +41,6 @@ import json
 import logging
 import requests
 from html import unescape
-import xml.etree.ElementTree as ET
 
 import match
 from llm import describir_error
@@ -51,8 +52,9 @@ logger = logging.getLogger(__name__)
 # CONFIGURACIÓN
 # ─────────────────────────────────────────────
 
-REMOTIVE_API_URL = "https://remotive.com/api/remote-jobs"
-REMOTIVE_TIMEOUT = 15  # segundos
+ADZUNA_API_URL = "https://api.adzuna.com/v1/api/jobs/es/search/1"
+ADZUNA_TIMEOUT = 15  # seconds
+ADZUNA_MAX_DIAS = 7  # only offers published in the last week
 
 GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_MODEL_DEFAULT = "openai/gpt-oss-120b"  # llama-3.3-70b-versatile lo retiro Groq el 16-ago-2026
@@ -79,77 +81,101 @@ def limpiar_html(texto: str, max_chars: int = 1000) -> str:
     return limpio
 
 
-def normalizar_oferta_remotive(raw: dict) -> dict:
-    """Convierte el JSON crudo de Remotive a nuestro schema unificado."""
-    fecha_raw = raw.get("publication_date", "")
-    fecha_iso = fecha_raw.split("T")[0] if fecha_raw else ""
+def _modalidad_del_texto(texto: str) -> str:
+    """Adzuna has no remote field: infer it from the title and description."""
+    t = (texto or "").lower()
+    if any(p in t for p in ("híbrid", "hibrid", "hybrid")):
+        return "Híbrido"
+    if any(p in t for p in ("remoto", "remote", "teletrabajo")):
+        return "Remoto"
+    return ""
 
+
+def normalizar_oferta_adzuna(raw: dict) -> dict:
+    """Turn one raw Adzuna result into our unified schema."""
+    titulo = (raw.get("title") or "").strip()
+    descripcion = limpiar_html(raw.get("description", ""), max_chars=1000)
+    minimo, maximo = raw.get("salary_min"), raw.get("salary_max")
+    salario = ""
+    if minimo:
+        salario = f"{int(minimo)}-{int(maximo)} EUR" if maximo and maximo != minimo else f"{int(minimo)} EUR"
     return {
-        "id":               f"remotive-{raw.get('id', '')}",
-        "source":           "remotive",
-        "empresa":          raw.get("company_name", "").strip(),
-        "puesto":           raw.get("title", "").strip(),
-        "descripcion":      limpiar_html(raw.get("description", ""), max_chars=1000),
-        "tags":             [t.strip() for t in (raw.get("tags") or []) if t.strip()],
-        "modalidad":        "Remoto",  # Remotive solo tiene ofertas remotas
-        "ubicacion":        raw.get("candidate_required_location", "").strip(),
-        "salario":          (raw.get("salary") or "").strip().replace("-", "").strip(),
-        "tipo_contrato":    raw.get("job_type", ""),
-        "link":             raw.get("url", ""),
-        "fecha_publicacion": fecha_iso,
-        "logo_empresa":     raw.get("company_logo", ""),
+        "id":                f"adzuna-{raw.get('id', '')}",
+        "source":            "adzuna",
+        "empresa":           ((raw.get("company") or {}).get("display_name") or "").strip(),
+        "puesto":            titulo,
+        "descripcion":       descripcion,
+        "tags":              [],
+        "modalidad":         _modalidad_del_texto(f"{titulo} {descripcion}"),
+        "ubicacion":         ((raw.get("location") or {}).get("display_name") or "").strip(),
+        "salario":           salario,
+        "tipo_contrato":     raw.get("contract_type") or "",
+        "link":              raw.get("redirect_url") or "",
+        "fecha_publicacion": (raw.get("created") or "").split("T")[0],
+        "logo_empresa":      "",
     }
 
 
 # ══════════════════════════════════════════════
-# REMOTIVE — fuente de ofertas reales
+# ADZUNA — fuente de ofertas reales
 # ══════════════════════════════════════════════
 
-def buscar_remotive(
-    rol: str = "",
-    categoria: str = "software-dev",
-    max_results: int = 20,
-) -> list:
-    """
-    Busca ofertas en Remotive y devuelve lista normalizada.
-
-    Args:
-        rol: término de búsqueda libre (ej. "frontend developer")
-        categoria: filtro de categoría Remotive. Categorías válidas:
-            software-dev, customer-support, design, marketing, sales,
-            product, business, finance-legal, human-resources,
-            qa, writing, data, devops-sysadmin, all-other-remote-jobs
-        max_results: número máximo de ofertas a devolver
-
-    Returns:
-        Lista de ofertas normalizadas (dict con schema unificado).
-        Lista vacía si la API falla.
-    """
-    params = {"category": categoria}
-    if rol:
-        params["search"] = rol
-
+def buscar_adzuna(rol: str = "", max_results: int = 20) -> list:
+    """Search Adzuna Spain for one role. Empty list without keys or on any error."""
+    app_id = os.getenv("ADZUNA_APP_ID", "")
+    app_key = os.getenv("ADZUNA_APP_KEY", "")
+    if not (app_id and app_key):
+        logger.warning("No ADZUNA_APP_ID/ADZUNA_APP_KEY — skipping Adzuna")
+        return []
+    params = {
+        "app_id": app_id,
+        "app_key": app_key,
+        "what": rol or "software developer",
+        "results_per_page": max_results,
+        "max_days_old": ADZUNA_MAX_DIAS,
+        "sort_by": "date",
+        "content-type": "application/json",
+    }
     try:
-        resp = requests.get(REMOTIVE_API_URL, params=params, timeout=REMOTIVE_TIMEOUT)
+        resp = requests.get(ADZUNA_API_URL, params=params, timeout=ADZUNA_TIMEOUT)
         resp.raise_for_status()
         data = resp.json()
     except Exception as e:
-        logger.error("Remotive API falló: %s", describir_error(e))
+        # Type and HTTP code only: the keys travel in the query string, so the error
+        # message carries them.
+        logger.error("Adzuna falló: %s", describir_error(e))
         return []
-
-    jobs_raw = data.get("jobs", []) or []
-    logger.info("Remotive devolvió %d ofertas (rol='%s', categoria='%s')",
-                len(jobs_raw), rol, categoria)
-
     ofertas = []
-    for raw in jobs_raw[:max_results]:
+    for raw in (data.get("results") or [])[:max_results]:
         try:
-            ofertas.append(normalizar_oferta_remotive(raw))
+            oferta = normalizar_oferta_adzuna(raw)
         except Exception as e:
-            logger.warning("Error normalizando oferta Remotive: %s", e)
+            logger.warning("Error normalizando oferta Adzuna: %s", describir_error(e))
             continue
-
+        if oferta["puesto"]:
+            ofertas.append(oferta)
+    logger.info("Adzuna: %d ofertas (rol='%s')", len(ofertas), rol)
     return ofertas
+
+
+SEPARADORES_DE_ROL = r"[·•,;/|]"
+
+
+def terminos_de_busqueda(rol: str, stack: list, maximo: int = 3) -> list:
+    """What to search for one user: each role of their role list, at most `maximo`.
+
+    A role list like "AI Engineer · Full-Stack Developer · ..." sent as one query matches
+    nothing, because the source wants every word. One query per role does.
+    """
+    terminos, vistos = [], set()
+    for parte in re.split(SEPARADORES_DE_ROL, rol or ""):
+        termino = parte.strip()
+        if termino and termino.lower() not in vistos:
+            vistos.add(termino.lower())
+            terminos.append(termino)
+    if not terminos and stack:
+        terminos = [str(stack[0]).strip()]
+    return terminos[:maximo] or ["software developer"]
 
 
 # ══════════════════════════════════════════════
@@ -368,51 +394,6 @@ def filtrar_por_modalidad(
 
     logger.info("Filtrado por modalidad: %d ofertas (de %d)", len(salida), len(ofertas))
     return salida
-
-
-def buscar_tecnoempleo(rol: str = "", max_results: int = 20) -> list:
-    """Busca ofertas en Tecnoempleo RSS. Devuelve lista normalizada (puede estar vacía)."""
-    url = "https://www.tecnoempleo.com/rss/ofertas-empleo.xml"
-    if rol:
-        url = f"https://www.tecnoempleo.com/rss/ofertas-empleo.xml?k={rol}"
-    try:
-        resp = requests.get(url, timeout=15)
-        resp.raise_for_status()
-    except Exception as e:
-        logger.error("Tecnoempleo RSS falló: %s", describir_error(e))
-        return []
-    try:
-        root = ET.fromstring(resp.content)
-    except Exception as e:
-        logger.error("Tecnoempleo XML inválido: %s", describir_error(e))
-        return []
-    ofertas = []
-    for item in root.iter("item"):
-        titulo = (item.findtext("title") or "").strip()
-        link = (item.findtext("link") or "").strip()
-        desc = (item.findtext("description") or "").strip()
-        fecha = (item.findtext("pubDate") or "").strip()
-        if not titulo:
-            continue
-        ofertas.append({
-            "id": f"tecnoempleo-{hash(titulo + link)}",
-            "source": "tecnoempleo",
-            "empresa": "",
-            "puesto": titulo,
-            "descripcion": limpiar_html(desc, max_chars=1000),
-            "tags": [],
-            "modalidad": "Remoto",
-            "ubicacion": "",
-            "salario": "",
-            "tipo_contrato": "",
-            "link": link,
-            "fecha_publicacion": fecha,
-            "logo_empresa": "",
-        })
-        if len(ofertas) >= max_results:
-            break
-    logger.info("Tecnoempleo: %d ofertas (rol='%s')", len(ofertas), rol)
-    return ofertas
 
 
 def buscar_google_jobs(rol: str = "", api_key: str = None, max_results: int = 20) -> list:
@@ -754,16 +735,15 @@ def buscar_ofertas_reales(
         if isinstance(pu, str):
             perfil_texto = perfil_texto or pu
 
-    rol_busqueda = rol or (stack[0] if stack else "")
+    terminos = terminos_de_busqueda(rol, stack)
 
-    # 1. Buscar en todas las fuentes disponibles
+    # 1. Buscar en todas las fuentes disponibles: one Adzuna search per role of the user
     ofertas_raw = []
-    ofertas_raw.extend(buscar_remotive(rol=rol_busqueda, max_results=20))
-    if progress_cb: progress_cb({"stage": "searching", "source": "remotive", "count": len(ofertas_raw)})
-    ofertas_raw.extend(buscar_tecnoempleo(rol=rol_busqueda, max_results=20))
-    if progress_cb: progress_cb({"stage": "searching", "source": "tecnoempleo", "count": len(ofertas_raw)})
+    for termino in terminos:
+        ofertas_raw.extend(buscar_adzuna(rol=termino, max_results=20))
+    if progress_cb: progress_cb({"stage": "searching", "source": "adzuna", "count": len(ofertas_raw)})
     if usar_serpapi:  # paid by the operator: the free sources are for everybody
-        ofertas_raw.extend(buscar_google_jobs(rol=rol_busqueda, max_results=20))
+        ofertas_raw.extend(buscar_google_jobs(rol=terminos[0], max_results=20))
     if progress_cb: progress_cb({"stage": "searching", "source": "google_jobs", "count": len(ofertas_raw)})
 
     if not ofertas_raw:
@@ -839,7 +819,7 @@ def buscar_ofertas_reales(
         "ofertas":           top,
         "total_encontradas": total_encontradas,
         "total_filtradas":   len(filtradas),
-        "fuente":            "remotive",
+        "fuente":            "adzuna",
     }
 
 
@@ -850,12 +830,11 @@ def buscar_ofertas_reales(
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 
-    print("\n🔍 TEST 1 — Buscar 'frontend' en Remotive (raw)\n")
-    ofertas = buscar_remotive(rol="frontend", max_results=5)
+    print("\n🔍 TEST 1 — Buscar 'frontend' en Adzuna (raw)\n")
+    ofertas = buscar_adzuna(rol="frontend", max_results=5)
     print(f"   → {len(ofertas)} ofertas encontradas")
     for i, o in enumerate(ofertas[:3], 1):
         print(f"   {i}. {o['empresa']} · {o['puesto']}")
-        print(f"      tags: {', '.join(o['tags'][:5])}")
         print(f"      ubicación: {o['ubicacion']}")
 
     print("\n🎯 TEST 2 — Pipeline completo (perfil de Verónica)\n")
