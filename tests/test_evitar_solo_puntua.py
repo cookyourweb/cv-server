@@ -19,8 +19,7 @@ PERFIL = {"rol": "AI Engineer", "stack": ["react"], "modalidad": ["remoto"], "ub
 @pytest.fixture
 def fuentes(monkeypatch):
     ofertas = []
-    monkeypatch.setattr(real_jobs, "buscar_remotive", lambda **_kw: [dict(o) for o in ofertas])
-    monkeypatch.setattr(real_jobs, "buscar_tecnoempleo", lambda **_kw: [])
+    monkeypatch.setattr(real_jobs, "buscar_adzuna", lambda **_kw: [dict(o) for o in ofertas])
     monkeypatch.setattr(real_jobs, "buscar_google_jobs", lambda **_kw: [])
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     return ofertas
