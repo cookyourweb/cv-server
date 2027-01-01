@@ -39,6 +39,8 @@ import os
 import re
 import json
 import logging
+import threading
+import time
 import requests
 from html import unescape
 
@@ -55,6 +57,10 @@ logger = logging.getLogger(__name__)
 ADZUNA_API_URL = "https://api.adzuna.com/v1/api/jobs/es/search/1"
 ADZUNA_TIMEOUT = 15  # seconds
 ADZUNA_MAX_DIAS = 7  # only offers published in the last week
+ADZUNA_INTERVALO = 1.0  # seconds between two calls: Adzuna answers 503 to bursts
+ADZUNA_REINTENTOS = 2  # extra tries for a throttled call (HTTP 429 or 503)
+ADZUNA_ESPERA_REINTENTO = 2.0  # seconds before the first retry; doubles each time
+_CODIGOS_DE_SATURACION = (429, 503)
 
 GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_MODEL_DEFAULT = "openai/gpt-oss-120b"  # llama-3.3-70b-versatile lo retiro Groq el 16-ago-2026
@@ -120,6 +126,37 @@ def normalizar_oferta_adzuna(raw: dict) -> dict:
 # ADZUNA — fuente de ofertas reales
 # ══════════════════════════════════════════════
 
+_esperar = time.sleep  # replaced in the tests
+_ahora = time.monotonic
+_turno_adzuna = threading.Lock()  # several users can search at once
+_ultima_llamada_adzuna = [0.0]
+
+
+def _pedir_a_adzuna(params: dict) -> dict:
+    """One Adzuna call, spaced from the previous one and retried while it is throttled.
+
+    On 1 Jan 2027, from Render, the first search worked and the next four, sent in the
+    same second, got HTTP 503. Any other error is raised at once.
+    """
+    espera = ADZUNA_ESPERA_REINTENTO
+    for intento in range(ADZUNA_REINTENTOS + 1):
+        with _turno_adzuna:
+            falta = _ultima_llamada_adzuna[0] + ADZUNA_INTERVALO - _ahora()
+            if falta > 0:
+                _esperar(falta)
+            try:
+                resp = requests.get(ADZUNA_API_URL, params=params, timeout=ADZUNA_TIMEOUT)
+            finally:
+                _ultima_llamada_adzuna[0] = _ahora()
+        if resp.status_code in _CODIGOS_DE_SATURACION and intento < ADZUNA_REINTENTOS:
+            logger.warning("Adzuna saturado (HTTP %d), reintento en %.0f s", resp.status_code, espera)
+            _esperar(espera)
+            espera *= 2
+            continue
+        resp.raise_for_status()
+        return resp.json()
+
+
 def buscar_adzuna(rol: str = "", max_results: int = 20) -> list:
     """Search Adzuna Spain for one role. Empty list without keys or on any error."""
     app_id = os.getenv("ADZUNA_APP_ID", "")
@@ -137,9 +174,7 @@ def buscar_adzuna(rol: str = "", max_results: int = 20) -> list:
         "content-type": "application/json",
     }
     try:
-        resp = requests.get(ADZUNA_API_URL, params=params, timeout=ADZUNA_TIMEOUT)
-        resp.raise_for_status()
-        data = resp.json()
+        data = _pedir_a_adzuna(params)
     except Exception as e:
         # Type and HTTP code only: the keys travel in the query string, so the error
         # message carries them.

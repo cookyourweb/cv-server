@@ -166,3 +166,66 @@ def test_the_pipeline_no_longer_calls_remotive_or_tecnoempleo(claves, peticiones
 
     assert all("adzuna" in url for url, _ in peticiones)
     assert resultado["fuente"] == "adzuna"
+
+
+# --- when Adzuna throttles ------------------------------------------------------------------------
+# 1 Jan 2027: from Render, the first search worked and the next four, in the same second,
+# got HTTP 503. Adzuna cuts bursts, so space the calls and retry a throttled one.
+
+@pytest.fixture
+def esperas(monkeypatch):
+    hechas = []
+    monkeypatch.setattr(real_jobs, "_esperar", hechas.append)
+    monkeypatch.setattr(real_jobs, "_ultima_llamada_adzuna", [0.0])
+    return hechas
+
+
+def _respuestas(monkeypatch, codigos):
+    pendientes = list(codigos)
+    llamadas = []
+
+    def get(url, params=None, **kw):
+        llamadas.append(params["what"])
+        codigo = pendientes.pop(0)
+        return Respuesta({"results": [RAW]} if codigo == 200 else {}, codigo=codigo)
+
+    monkeypatch.setattr(requests, "get", get)
+    return llamadas
+
+
+@pytest.mark.parametrize("codigo", [503, 429])
+def test_a_throttled_search_is_retried_and_its_offers_arrive(claves, esperas, monkeypatch, codigo):
+    llamadas = _respuestas(monkeypatch, [codigo, 200])
+    ofertas = real_jobs.buscar_adzuna("developer")
+    assert len(llamadas) == 2
+    assert [o["empresa"] for o in ofertas] == ["Acme Labs"]
+
+
+def test_each_retry_waits_longer_than_the_previous_one(claves, esperas, monkeypatch):
+    _respuestas(monkeypatch, [503, 503, 200])
+    real_jobs.buscar_adzuna("developer")
+    reintentos = [s for s in esperas if s >= real_jobs.ADZUNA_ESPERA_REINTENTO]
+    assert len(reintentos) == 2 and reintentos[1] > reintentos[0]
+
+
+def test_it_gives_up_after_the_last_retry(claves, esperas, monkeypatch, caplog):
+    llamadas = _respuestas(monkeypatch, [503] * 10)
+    with caplog.at_level(logging.DEBUG):
+        assert real_jobs.buscar_adzuna("developer") == []
+    assert len(llamadas) == 1 + real_jobs.ADZUNA_REINTENTOS
+    assert CLAVE not in caplog.text
+
+
+def test_a_rejected_key_is_not_retried(claves, esperas, monkeypatch):
+    llamadas = _respuestas(monkeypatch, [401, 200])
+    assert real_jobs.buscar_adzuna("developer") == []
+    assert len(llamadas) == 1
+
+
+def test_back_to_back_searches_are_spaced_out(claves, esperas, monkeypatch):
+    reloj = [1000.0]
+    monkeypatch.setattr(real_jobs, "_ahora", lambda: reloj[0])
+    _respuestas(monkeypatch, [200, 200])
+    real_jobs.buscar_adzuna("developer")
+    real_jobs.buscar_adzuna("frontend")  # same instant: must wait the gap
+    assert esperas == [pytest.approx(real_jobs.ADZUNA_INTERVALO)]
