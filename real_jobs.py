@@ -195,6 +195,15 @@ def buscar_adzuna(rol: str = "", max_results: int = 20) -> list:
 
 SEPARADORES_DE_ROL = r"[·•,;/|]"
 
+# Roles that say nothing on their own: Adzuna finds the word anywhere in an ad, so
+# "Developer" brings support analysts and sales managers. They are searched with the
+# user's main skill instead ("Python Developer").
+ROLES_GENERICOS = {
+    "developer", "software developer", "engineer", "software engineer", "programmer",
+    "desarrollador", "desarrolladora", "desarrollador de software", "desarrolladora de software",
+    "programador", "programadora", "ingeniero de software", "ingeniera de software",
+}
+
 
 def terminos_de_busqueda(rol: str, stack: list, maximo: int = 3) -> list:
     """What to search for one user: each role of their role list, at most `maximo`.
@@ -202,9 +211,12 @@ def terminos_de_busqueda(rol: str, stack: list, maximo: int = 3) -> list:
     A role list like "AI Engineer · Full-Stack Developer · ..." sent as one query matches
     nothing, because the source wants every word. One query per role does.
     """
+    habilidad = str(stack[0]).strip() if stack else ""
     terminos, vistos = [], set()
     for parte in re.split(SEPARADORES_DE_ROL, rol or ""):
         termino = parte.strip()
+        if habilidad and termino.lower() in ROLES_GENERICOS:
+            termino = f"{habilidad} {termino}"
         if termino and termino.lower() not in vistos:
             vistos.add(termino.lower())
             terminos.append(termino)

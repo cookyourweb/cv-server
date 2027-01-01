@@ -155,7 +155,7 @@ def test_two_users_with_different_roles_get_different_searches(claves, peticione
     segunda = _palabras_buscadas(peticiones)
 
     assert primera == ["Frontend Tech Lead"]
-    assert segunda == ["Developer"]
+    assert segunda == ["Python Developer"]
 
 
 def test_the_pipeline_no_longer_calls_remotive_or_tecnoempleo(claves, peticiones, monkeypatch):
@@ -229,3 +229,24 @@ def test_back_to_back_searches_are_spaced_out(claves, esperas, monkeypatch):
     real_jobs.buscar_adzuna("developer")
     real_jobs.buscar_adzuna("frontend")  # same instant: must wait the gap
     assert esperas == [pytest.approx(real_jobs.ADZUNA_INTERVALO)]
+
+
+# --- generic roles ---------------------------------------------------------------------------------
+# 1 Jan 2027: the role "Developer" brought a Support Analyst and a CX Sales Manager, because
+# Adzuna finds the word anywhere in the ad. With the main skill the search is about the user.
+
+def test_a_generic_role_is_searched_with_the_main_skill():
+    assert real_jobs.terminos_de_busqueda("Developer", ["Python", "Angular"]) == ["Python Developer"]
+
+
+@pytest.mark.parametrize("rol", ["developer", "Desarrolladora", "Programador", "Software Engineer"])
+def test_generic_roles_in_either_language_get_the_skill(rol):
+    assert real_jobs.terminos_de_busqueda(rol, ["React"]) == [f"React {rol}"]
+
+
+def test_a_specific_role_is_left_as_it_is():
+    assert real_jobs.terminos_de_busqueda("Frontend Tech Lead", ["Angular"]) == ["Frontend Tech Lead"]
+
+
+def test_a_generic_role_without_skills_is_searched_alone():
+    assert real_jobs.terminos_de_busqueda("Developer", []) == ["Developer"]
