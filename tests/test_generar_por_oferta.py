@@ -16,6 +16,7 @@ from repositorio_candidaturas import RepositorioCandidaturas
 from test_busqueda_catalogo import _crear, _oferta, bd, llamadas  # noqa: F401
 from test_fuente_datos import _cuenta, sin_notion  # noqa: F401
 from test_migracion_0001 import c, motor  # noqa: F401
+from test_ofertas_por_id import sin_cuentas_previas  # noqa: F401
 
 CLAVE = {"X-Clave-Maquina": "clave-de-prueba"}
 RUTAS = ("/generar-cv", "/generar-carta")
@@ -78,6 +79,7 @@ def test_the_offer_of_B_is_generated_with_Bs_profile_whatever_the_body_says(bd, 
 
 @pytest.mark.bd
 @pytest.mark.parametrize("ruta", RUTAS)
+@pytest.mark.usefixtures("sin_cuentas_previas")
 def test_without_oferta_id_and_two_users_the_answer_is_422(bd, modelo, ruta):  # noqa: F811
     _, email, _ = _cuenta(bd)
     datos = {"email": email, "empresa": "Acme", "puesto": "Dev"}
