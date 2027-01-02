@@ -19,6 +19,17 @@ def _ofertas():
     return fuente_datos.fuente().ofertas
 
 
+@pytest.fixture
+def sin_cuentas_previas(bd):  # noqa: F811
+    """`exige_id()` counts EVERY active account in the database, not only the test's own.
+
+    Deactivate whatever was there before the test. The update lives in the `bd` transaction,
+    which is rolled back, so no existing row changes.
+    """
+    bd.execute(text("INSERT INTO ficha_usuaria (usuario_id, activo) SELECT id, false FROM usuarios "
+                    "ON CONFLICT (usuario_id) DO UPDATE SET activo = false"))
+
+
 # --- Postgres -------------------------------------------------------------------------------------
 
 @pytest.mark.bd
@@ -52,6 +63,7 @@ def test_the_cv_link_goes_to_that_row_and_a_new_one_replaces_it(bd):  # noqa: F8
 
 
 @pytest.mark.bd
+@pytest.mark.usefixtures("sin_cuentas_previas")
 def test_an_unknown_offer_is_404_and_an_account_without_mailbox_422(bd):  # noqa: F811
     with pytest.raises(CVError) as error:
         _ofertas().leer_por_id(str(uuid.uuid4()))
