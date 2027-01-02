@@ -1,4 +1,4 @@
-"""Postgres adapter of the ports in `fuente_datos`: users are the Neon accounts.
+"""Postgres adapter of the ports in `cvserver.puertos`: users are the Neon accounts.
 
 Offers are a shared catalogue row plus her personal row (F1-5b).
 
@@ -19,8 +19,8 @@ import encaje_semantico
 import notion
 import vectores
 from catalogo_ofertas import CatalogoOfertas
+from cvserver.puertos import AltaSinInvitacion
 from errores import CVError
-from fuente_datos import AltaSinInvitacion
 from repositorio import RepositorioDeUsuaria
 from repositorio_candidaturas import RepositorioCandidaturas
 from usuarias import BaseDeDatosNoDisponible, id_por_emails

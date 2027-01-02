@@ -1,4 +1,4 @@
-"""Notion adapter of the ports in `fuente_datos`: a thin wrapper of `notion.py`."""
+"""Notion adapter of the ports in `cvserver.puertos`: a thin wrapper of `notion.py`."""
 import logging
 
 from sqlalchemy.exc import SQLAlchemyError
