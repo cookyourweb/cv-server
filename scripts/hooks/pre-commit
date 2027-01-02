@@ -1,36 +1,47 @@
 #!/usr/bin/env bash
-# Hook de pre-commit: la suite tiene que estar en verde ANTES de commitear.
+# pre-commit hook: the suite has to be green BEFORE committing.
 #
-# Vive en el repositorio, no en `.git/hooks`, para que viaje con el proyecto y se
-# pueda leer y revisar como cualquier otro fichero. Se activa una vez con:
+# It lives in the repository, not in `.git/hooks`, so it travels with the project and can be
+# read and reviewed like any other file. Enable it once per clone:
 #
 #     git config core.hooksPath scripts/hooks
 #
-# Para saltarlo en un caso justificado: `git commit --no-verify`. Si hace falta a
-# menudo, el problema son los tests, no el hook.
+# It fails closed: if it cannot run the suite, there is no commit. To skip it in a justified
+# case use `git commit --no-verify`. If that is needed often, the problem is the tests.
 set -euo pipefail
 
 RAIZ="$(git rev-parse --show-toplevel)"
 cd "$RAIZ"
 
-if [ -x "venv/bin/python" ]; then
-  PY="venv/bin/python"
-elif command -v python3 >/dev/null 2>&1; then
-  PY="python3"
-else
-  echo "pre-commit: no encuentro python, me aparto" >&2
-  exit 0
+# Only the project's own virtualenv: a system python3 does not have the dependencies.
+PY=""
+for candidate in .venv/bin/python venv/bin/python; do
+  if [ -x "$candidate" ]; then
+    PY="$candidate"
+    break
+  fi
+done
+
+if [ -z "$PY" ]; then
+  echo "pre-commit: COMMIT ABORTED, no interpreter at .venv/bin/python or venv/bin/python." >&2
+  echo "Create the virtualenv and install the dependencies; the suite cannot be skipped." >&2
+  exit 1
 fi
 
 if ! "$PY" -c "import pytest" >/dev/null 2>&1; then
-  echo "pre-commit: pytest no esta instalado, me aparto" >&2
-  exit 0
+  echo "pre-commit: COMMIT ABORTED, pytest is not installed for $PY." >&2
+  exit 1
 fi
 
-echo "pre-commit: corriendo la suite…"
-if ! "$PY" -m pytest -q; then
+# Git exports GIT_DIR, GIT_INDEX_FILE, etc. to hooks. Tests that create their own repositories
+# would inherit them and act on this one.
+# shellcheck disable=SC2046  # one variable name per word is what `unset` needs
+unset $(git rev-parse --local-env-vars)
+
+echo "pre-commit: running the suite with $PY..."
+if ! env -u DATABASE_URL PYTHON_DOTENV_DISABLED=1 "$PY" -m pytest -q; then
   echo >&2
-  echo "COMMIT ABORTADO: la suite esta en rojo." >&2
-  echo "Arreglalo, o usa --no-verify si sabes por que lo saltas." >&2
+  echo "COMMIT ABORTED: the suite is red." >&2
+  echo "Fix it, or use --no-verify if you know why you are skipping it." >&2
   exit 1
 fi
