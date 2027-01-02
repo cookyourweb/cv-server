@@ -14,6 +14,9 @@ from sqlalchemy import text
 import vectores
 
 _RASTREO = {"fbclid", "gclid", "msclkid", "ref", "refid", "trk", "trackingid", "mc_cid", "mc_eid"}
+# Parameters that only track the visit on one job site. Adzuna's `se` is a session code that
+# changes on every API call, so the same offer came back as new every day (1-2 Jan 2027).
+_RASTREO_POR_SITIO = {"adzuna.": {"se"}}
 _COLUMNAS = ("url", "descripcion", "ubicacion", "modalidad", "salario_publicado", "tipo_contrato",
              "idioma", "fuente", "fecha_publicacion", "contacto_nombre", "contacto_email",
              "contacto_telefono")
@@ -29,8 +32,9 @@ def normalizar_url(url, identidad: str = "") -> str:
     host = (partes.hostname or "").lower().removeprefix("www.")
     if partes.port:
         host = f"{host}:{partes.port}"
+    del_sitio = {p for sitio, ps in _RASTREO_POR_SITIO.items() if host.startswith(sitio) for p in ps}
     query = sorted((k, v) for k, v in parse_qsl(partes.query, keep_blank_values=True)
-                   if not k.lower().startswith("utm_") and k.lower() not in _RASTREO)
+                   if not k.lower().startswith("utm_") and k.lower() not in _RASTREO | del_sitio)
     return urlunsplit((partes.scheme.lower(), host, partes.path.lower().rstrip("/"), urlencode(query), ""))
 
 
