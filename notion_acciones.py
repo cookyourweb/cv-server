@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 import requests
 
 import notion
-import transiciones
+from cvserver.dominio import transiciones
 from errores import CVError
 from repositorio_candidaturas import motivo_de_no_envio
 

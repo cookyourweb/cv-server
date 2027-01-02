@@ -14,7 +14,7 @@ import uuid
 from sqlalchemy import text
 
 import encaje_semantico
-import transiciones
+from cvserver.dominio import transiciones
 
 EDITABLES = ("notas", "fase", "seguimiento", "fecha_entrevista", "formato_tecnico",
              "palabras_clave", "verificada", "link_prep", "encaje", "avisos")

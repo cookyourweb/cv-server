@@ -6,7 +6,7 @@ from datetime import date, timedelta
 import pytest
 from sqlalchemy import text
 
-import transiciones
+from cvserver.dominio import transiciones
 from scripts.migrar_notion import ESTADOS
 from test_autenticacion import par_a  # noqa: F401
 from test_migracion_0001 import c, motor  # noqa: F401

@@ -17,7 +17,7 @@ from sqlalchemy import text
 import base_de_datos
 import fuente_datos
 import notion
-import transiciones
+from cvserver.dominio import transiciones
 from repositorio_candidaturas import motivo_de_no_envio
 from rutas_ofertas import _registro as registro_del_panel
 from server import CVError
