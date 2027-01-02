@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import SQLAlchemyError
 
 import base_de_datos
-import transiciones
+from cvserver.dominio import transiciones
 from repositorio_candidaturas import RepositorioCandidaturas
 from server import CVError
 

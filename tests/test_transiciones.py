@@ -1,7 +1,7 @@
 """The transitions table (F1-6a, D14): every action against every state, no I/O."""
 import pytest
 
-import transiciones
+from cvserver.dominio import transiciones
 
 ESTADOS = ("Pendiente", "Aprobado", "En proceso", "Enviado", "Enviado a empresa", "Entrevista",
            "Rechazado", "Descartado", "Caducada", "Contactada directamente")
