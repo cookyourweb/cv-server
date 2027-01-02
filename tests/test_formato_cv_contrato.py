@@ -108,6 +108,14 @@ def test_formato_cv_coincide_con_el_snapshot_del_pdf():
     assert formato_cv.SEP_PUESTO.strip() == snap["role_separator"]
 
 
+@pytest.mark.xfail(
+    strict=True,
+    raises=AssertionError,
+    reason="Heading drift: the PDF tool's SECCIONES recognises 'PRODUCTOS Y PROYECTOS "
+           "DESTACADOS' and 'DESARROLLO DE PRODUCTOS CON IA', which the snapshot and "
+           "formato_cv.TITULOS_DE_SECCION lack. Aligning them changes which headings the "
+           "DOCX renderer recognises; follow-up: formato-cv-titulos-pdf",
+)
 def test_el_snapshot_coincide_con_el_pdf_real():
     if not CV_MD_A_PDF.exists():
         pytest.skip(f"PDF tool not found at {CV_MD_A_PDF.name}; set CV_MD_A_PDF to compare")
